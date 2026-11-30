@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
@@ -21,17 +21,10 @@ import {
 import { FamilyGate } from './components/ui/FamilyGate';
 import { MemberSelectOverlay } from './components/ui/MemberSelectOverlay';
 import { FamilyIsland3D } from './components/three/FamilyIsland3D';
-import { HomeRoom3D } from './components/three/rooms/HomeRoom3D';
-import { GarageRoom3D } from './components/three/rooms/GarageRoom3D';
-import { ShopRoom3D } from './components/three/rooms/ShopRoom3D';
-import { EducationRoom3D } from './components/three/rooms/EducationRoom3D';
-import { TravelRoom3D } from './components/three/rooms/TravelRoom3D';
 import { ZoneDetailDrawer } from './components/ui/ZoneDetailDrawer';
 import { QuickAddModal } from './components/ui/QuickAddModal';
 import { PeriodPill } from './components/ui/PeriodPill';
-import { ReportModal } from './components/ui/ReportModal';
-import { RecurringModal } from './components/ui/RecurringModal';
-import { FamilySettingsModal } from './components/ui/FamilySettingsModal';
+import { UndoToast } from './components/ui/UndoToast';
 import {
   FAMILY_MEMBERS,
   ZONES,
@@ -39,6 +32,32 @@ import {
   formatVND,
   type ZoneId,
 } from './types/finance';
+
+// Lazy-load 5 interior 3D rooms & secondary modals for faster mobile 4G startup!
+const HomeRoom3D = lazy(() =>
+  import('./components/three/rooms/HomeRoom3D').then((m) => ({ default: m.HomeRoom3D }))
+);
+const GarageRoom3D = lazy(() =>
+  import('./components/three/rooms/GarageRoom3D').then((m) => ({ default: m.GarageRoom3D }))
+);
+const ShopRoom3D = lazy(() =>
+  import('./components/three/rooms/ShopRoom3D').then((m) => ({ default: m.ShopRoom3D }))
+);
+const EducationRoom3D = lazy(() =>
+  import('./components/three/rooms/EducationRoom3D').then((m) => ({ default: m.EducationRoom3D }))
+);
+const TravelRoom3D = lazy(() =>
+  import('./components/three/rooms/TravelRoom3D').then((m) => ({ default: m.TravelRoom3D }))
+);
+const ReportModal = lazy(() =>
+  import('./components/ui/ReportModal').then((m) => ({ default: m.ReportModal }))
+);
+const RecurringModal = lazy(() =>
+  import('./components/ui/RecurringModal').then((m) => ({ default: m.RecurringModal }))
+);
+const FamilySettingsModal = lazy(() =>
+  import('./components/ui/FamilySettingsModal').then((m) => ({ default: m.FamilySettingsModal }))
+);
 
 export default function App() {
   const {
@@ -151,7 +170,7 @@ export default function App() {
 
   return (
     <div className="relative w-full h-full overflow-hidden">
-      {/* 3D World Renderer: Main Island OR Interior 3D Room */}
+      {/* 3D World Renderer: Main Island OR Lazy-Loaded Interior 3D Room */}
       <div className="absolute inset-0">
         {activeWorld === 'island' && (
           <FamilyIsland3D
@@ -165,51 +184,53 @@ export default function App() {
           />
         )}
 
-        {activeWorld === 'home' && (
-          <HomeRoom3D
-            activeMember={activeMember}
-            selectedCategory={selectedCategory}
-            transactions={periodTransactions}
-            onSelectCategory={setSelectedCategory}
-          />
-        )}
+        <Suspense fallback={null}>
+          {activeWorld === 'home' && (
+            <HomeRoom3D
+              activeMember={activeMember}
+              selectedCategory={selectedCategory}
+              transactions={periodTransactions}
+              onSelectCategory={setSelectedCategory}
+            />
+          )}
 
-        {(activeWorld === 'car' || activeWorld === 'motorbike') && (
-          <GarageRoom3D
-            vehicleType={activeWorld}
-            activeMember={activeMember}
-            selectedCategory={selectedCategory}
-            transactions={periodTransactions}
-            onSelectCategory={setSelectedCategory}
-          />
-        )}
+          {(activeWorld === 'car' || activeWorld === 'motorbike') && (
+            <GarageRoom3D
+              vehicleType={activeWorld}
+              activeMember={activeMember}
+              selectedCategory={selectedCategory}
+              transactions={periodTransactions}
+              onSelectCategory={setSelectedCategory}
+            />
+          )}
 
-        {activeWorld === 'shopping' && (
-          <ShopRoom3D
-            activeMember={activeMember}
-            selectedCategory={selectedCategory}
-            transactions={periodTransactions}
-            onSelectCategory={setSelectedCategory}
-          />
-        )}
+          {activeWorld === 'shopping' && (
+            <ShopRoom3D
+              activeMember={activeMember}
+              selectedCategory={selectedCategory}
+              transactions={periodTransactions}
+              onSelectCategory={setSelectedCategory}
+            />
+          )}
 
-        {activeWorld === 'education' && (
-          <EducationRoom3D
-            activeMember={activeMember}
-            selectedCategory={selectedCategory}
-            transactions={periodTransactions}
-            onSelectCategory={setSelectedCategory}
-          />
-        )}
+          {activeWorld === 'education' && (
+            <EducationRoom3D
+              activeMember={activeMember}
+              selectedCategory={selectedCategory}
+              transactions={periodTransactions}
+              onSelectCategory={setSelectedCategory}
+            />
+          )}
 
-        {activeWorld === 'travel' && (
-          <TravelRoom3D
-            activeMember={activeMember}
-            selectedCategory={selectedCategory}
-            transactions={periodTransactions}
-            onSelectCategory={setSelectedCategory}
-          />
-        )}
+          {activeWorld === 'travel' && (
+            <TravelRoom3D
+              activeMember={activeMember}
+              selectedCategory={selectedCategory}
+              transactions={periodTransactions}
+              onSelectCategory={setSelectedCategory}
+            />
+          )}
+        </Suspense>
       </div>
 
       {/* Smooth Portal Transition Veil */}
@@ -395,11 +416,18 @@ export default function App() {
         />
       )}
 
-      {/* Quick Add, Report, Recurring & Settings Modals */}
+      {/* Quick Add, Lazy Modals & Undo Delete Toast */}
       <QuickAddModal />
-      <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} />
-      <RecurringModal open={recurringOpen} onClose={() => setRecurringOpen(false)} />
-      <FamilySettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <Suspense fallback={null}>
+        {reportOpen && <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} />}
+        {recurringOpen && (
+          <RecurringModal open={recurringOpen} onClose={() => setRecurringOpen(false)} />
+        )}
+        {settingsOpen && (
+          <FamilySettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        )}
+      </Suspense>
+      <UndoToast />
     </div>
   );
 }

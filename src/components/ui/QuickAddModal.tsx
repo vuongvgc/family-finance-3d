@@ -11,6 +11,7 @@ import {
   type ZoneId,
 } from '../../types/finance';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { playCoinSound } from '../../lib/soundEffects';
 
 const EXPENSE_QUICK_AMOUNTS = [50_000, 100_000, 200_000, 500_000, 1_000_000, 5_000_000];
 const INCOME_QUICK_AMOUNTS = [1_000_000, 5_000_000, 10_000_000, 15_000_000, 20_000_000, 30_000_000];
@@ -134,6 +135,9 @@ export function QuickAddModal() {
       await updateTransaction(editingTransaction.id, payload);
     } else {
       await addTransaction(payload);
+      if (txType === 'expense' && category === 'savings') {
+        playCoinSound();
+      }
     }
     setSaving(false);
     closeQuickAdd();

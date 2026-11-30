@@ -401,6 +401,7 @@ interface FinanceStore {
   quickAddOpen: boolean;
   quickAddPreset: { tx_type?: TransactionType; zone?: ZoneId; category?: string } | null;
   editingTransaction: Transaction | null;
+  lastDeleted: Transaction | null;
   transactions: Transaction[];
   loading: boolean;
   error: string | null;
@@ -462,6 +463,8 @@ interface FinanceStore {
     }
   ) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
+  undoDelete: () => Promise<void>;
+  dismissUndo: () => void;
 }
 
 const initialNow = new Date();
@@ -483,6 +486,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   quickAddOpen: false,
   quickAddPreset: null,
   editingTransaction: null,
+  lastDeleted: null,
   transactions: [],
   loading: false,
   error: null,
@@ -1156,6 +1160,8 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     const { session, transactions } = get();
     if (!session) return;
 
+    const targetTx = transactions.find((t) => t.id === id) ?? null;
+
     if (session.mode === 'neon' && session.token) {
       try {
         await neonDeleteTransaction(session.token, id);
@@ -1174,7 +1180,15 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     }
 
     const updated = transactions.filter((t) => t.id !== id);
-    set({ transactions: updated });
+    set({ transactions: updated, lastDeleted: targetTx });
+
+    if (targetTx) {
+      setTimeout(() => {
+        if (get().lastDeleted?.id === targetTx.id) {
+          set({ lastDeleted: null });
+        }
+      }, 6000);
+    }
 
     if (session.mode === 'local') {
       const families = loadLocalFamilies();
@@ -1184,4 +1198,22 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       }
     }
   },
+
+  undoDelete: async () => {
+    const { lastDeleted, addTransaction } = get();
+    if (!lastDeleted) return;
+    set({ lastDeleted: null });
+    await addTransaction({
+      tx_type: lastDeleted.tx_type ?? (lastDeleted.zone === 'income' ? 'income' : 'expense'),
+      payment_method: lastDeleted.payment_method ?? 'cash',
+      member_id: lastDeleted.member_id,
+      zone: lastDeleted.zone,
+      category: lastDeleted.category,
+      amount: lastDeleted.amount,
+      note: lastDeleted.note,
+      spent_at: lastDeleted.spent_at,
+    });
+  },
+
+  dismissUndo: () => set({ lastDeleted: null }),
 }));
