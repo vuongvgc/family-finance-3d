@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   FAMILY_MEMBERS,
+  ZONES,
   type FamilySession,
   type MemberFilter,
   type MemberId,
@@ -406,6 +407,7 @@ interface FinanceStore {
   quickAddPreset: { tx_type?: TransactionType; zone?: ZoneId; category?: string } | null;
   editingTransaction: Transaction | null;
   lastDeleted: Transaction | null;
+  lastBurst: { id: number; zone: ZoneId; isSavings: boolean; color: string } | null;
   transactions: Transaction[];
   loading: boolean;
   error: string | null;
@@ -491,6 +493,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   quickAddPreset: null,
   editingTransaction: null,
   lastDeleted: null,
+  lastBurst: null,
   transactions: [],
   loading: false,
   error: null,
@@ -1032,6 +1035,25 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       spent_at: spent_at ? new Date(spent_at).toISOString() : new Date().toISOString(),
     };
 
+    const triggerBurst = () => {
+      if (zone !== 'income') {
+        const burstId = Date.now();
+        set({
+          lastBurst: {
+            id: burstId,
+            zone,
+            isSavings: category === 'savings',
+            color: ZONES[zone].color,
+          },
+        });
+        setTimeout(() => {
+          if (get().lastBurst?.id === burstId) {
+            set({ lastBurst: null });
+          }
+        }, 1800);
+      }
+    };
+
     if (session.mode === 'neon' && session.token) {
       try {
         const res = await neonAddTransaction(session.token, {
@@ -1045,6 +1067,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           spent_at: newTx.spent_at,
         });
         set({ transactions: [res.transaction, ...transactions] });
+        triggerBurst();
       } catch (err) {
         set({ error: err instanceof Error ? err.message : 'Lỗi lưu giao dịch.' });
       }
@@ -1072,11 +1095,13 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         return;
       }
       set({ transactions: [data as Transaction, ...transactions] });
+      triggerBurst();
       return;
     }
 
     const updated = [newTx, ...transactions];
     set({ transactions: updated });
+    triggerBurst();
     const families = loadLocalFamilies();
     if (families[session.family_code]) {
       families[session.family_code].transactions = updated;

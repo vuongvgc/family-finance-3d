@@ -1,6 +1,6 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Float, Html, OrbitControls, RoundedBox } from '@react-three/drei';
+import { ContactShadows, Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import {
@@ -11,6 +11,7 @@ import {
   type Transaction,
   type ZoneId,
 } from '../../types/finance';
+import { useFinanceStore } from '../../store/useFinanceStore';
 import {
   CozyHouse,
   CuteCar,
@@ -24,6 +25,8 @@ import { ChibiCharacter } from './ChibiCharacter';
 import { getSkyColors, SceneLighting, type TimeOfDay } from './SceneLighting';
 import { ResponsiveFov } from './ResponsiveFov';
 import { getSeasonMeta, SeasonalDecorations } from './SeasonalDecorations';
+import { LivingWorldEffects } from './LivingWorldEffects';
+import { TransactionBurst3D } from './TransactionBurst3D';
 
 interface FamilyIsland3DProps {
   activeMember: MemberFilter;
@@ -53,6 +56,13 @@ function CameraRig({ selectedZone }: { selectedZone: ZoneId | null }) {
   const { camera } = useThree();
   const desiredPos = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.pos));
   const desiredTarget = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.target));
+  const introDone = useRef(false);
+
+  useEffect(() => {
+    // Cinematic fly-in start position high above the island
+    camera.position.set(16.5, 15.5, 17.5);
+    introDone.current = false;
+  }, [camera]);
 
   useFrame(() => {
     const preset = selectedZone ? CAMERA_PRESETS[selectedZone] : CAMERA_PRESETS.overview;
@@ -60,8 +70,15 @@ function CameraRig({ selectedZone }: { selectedZone: ZoneId | null }) {
     desiredTarget.current.set(...preset.target);
 
     if (selectedZone) {
-      camera.position.lerp(desiredPos.current, 0.07);
+      introDone.current = true;
+      camera.position.lerp(desiredPos.current, 0.08);
+    } else if (!introDone.current) {
+      camera.position.lerp(desiredPos.current, 0.065);
+      if (camera.position.distanceTo(desiredPos.current) < 0.15) {
+        introDone.current = true;
+      }
     }
+
     if (controlsRef.current) {
       controlsRef.current.target.lerp(desiredTarget.current, 0.08);
       controlsRef.current.update();
@@ -73,9 +90,12 @@ function CameraRig({ selectedZone }: { selectedZone: ZoneId | null }) {
       ref={controlsRef}
       enablePan={false}
       minDistance={4.5}
-      maxDistance={20}
+      maxDistance={22}
       minPolarAngle={Math.PI / 5}
       maxPolarAngle={Math.PI / 2.25}
+      onStart={() => {
+        introDone.current = true;
+      }}
     />
   );
 }
@@ -168,6 +188,7 @@ export function FamilyIsland3D({
     [filteredTx]
   );
 
+  const lastBurst = useFinanceStore((s) => s.lastBurst);
   const isOverBudget = totalSpent > monthlyBudget;
   const sky = getSkyColors(timeOfDay, isOverBudget);
   const seasonMeta = getSeasonMeta(selectedMonth);
@@ -323,32 +344,11 @@ export function FamilyIsland3D({
         <StylizedTree position={[3.9, 0, -2.8]} scale={1.05} />
         <StylizedTree position={[3.9, 0, 0.6]} scale={0.85} />
 
-        {/* Floating Clouds */}
-        <Float speed={1.1} floatIntensity={0.3} rotationIntensity={0}>
-          <group position={[-4.2, 3.8, -3.5]}>
-            <mesh>
-              <sphereGeometry args={[0.55, 16, 16]} />
-              <meshStandardMaterial color={isOverBudget ? '#cbd5e1' : '#ffffff'} roughness={0.95} />
-            </mesh>
-            <mesh position={[0.48, -0.08, 0]}>
-              <sphereGeometry args={[0.4, 16, 16]} />
-              <meshStandardMaterial color={isOverBudget ? '#cbd5e1' : '#ffffff'} roughness={0.95} />
-            </mesh>
-          </group>
-        </Float>
+        {/* Living World: Orbiting Airplane, Drifting Clouds, Floating Rocks & Night Stars */}
+        <LivingWorldEffects timeOfDay={timeOfDay} isOverBudget={isOverBudget} />
 
-        <Float speed={1.3} floatIntensity={0.35} rotationIntensity={0}>
-          <group position={[4.5, 4.1, -3.2]}>
-            <mesh>
-              <sphereGeometry args={[0.5, 16, 16]} />
-              <meshStandardMaterial color={isOverBudget ? '#cbd5e1' : '#ffffff'} roughness={0.95} />
-            </mesh>
-            <mesh position={[-0.45, -0.1, 0]}>
-              <sphereGeometry args={[0.35, 16, 16]} />
-              <meshStandardMaterial color={isOverBudget ? '#cbd5e1' : '#ffffff'} roughness={0.95} />
-            </mesh>
-          </group>
-        </Float>
+        {/* 3D Coin Shower & Energy Burst when recording a transaction */}
+        <TransactionBurst3D burst={lastBurst} />
 
         <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.32} scale={12} blur={2.1} far={5} />
       </group>
