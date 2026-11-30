@@ -72,7 +72,7 @@ export function CharacterStage3D({
       <fog attach="fog" args={['#dbeafe', 12, 24]} />
 
       <SceneLighting mood="sunny" sparkles={true} ecoMode={ecoMode} sceneKey="stage" />
-      <ResponsiveFov desktopFov={42} mobileFov={58} />
+      <ResponsiveFov desktopFov={42} mobileFov={64} />
 
       {/* Soft pastel floating stage */}
       <group position={[0, -0.85, 0]}>

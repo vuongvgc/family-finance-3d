@@ -138,6 +138,8 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
             <button
               type="button"
               onClick={onClose}
+              aria-label="Đóng chi tiết khu vực"
+              title="Đóng"
               className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
             >
               <X className="w-4 h-4" />

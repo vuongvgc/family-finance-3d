@@ -1,9 +1,18 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
 export function PeriodPill() {
   const { periodMode, selectedYear, selectedMonth, togglePeriodMode, stepPeriod } =
-    useFinanceStore();
+    useFinanceStore(
+      useShallow((s) => ({
+        periodMode: s.periodMode,
+        selectedYear: s.selectedYear,
+        selectedMonth: s.selectedMonth,
+        togglePeriodMode: s.togglePeriodMode,
+        stepPeriod: s.stepPeriod,
+      }))
+    );
 
   const label =
     periodMode === 'month'
@@ -16,7 +25,7 @@ export function PeriodPill() {
         type="button"
         onClick={() => stepPeriod(-1)}
         title={periodMode === 'month' ? 'Tháng trước' : 'Năm trước'}
-        className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+        className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
       >
         <ChevronLeft className="w-4 h-4" />
       </button>
@@ -25,7 +34,7 @@ export function PeriodPill() {
         type="button"
         onClick={togglePeriodMode}
         title="Bấm để chuyển giữa Tháng và Năm"
-        className="px-1.5 py-1.5 rounded-xl text-xs font-extrabold text-slate-800 hover:bg-sky-50 hover:text-sky-700 transition-colors whitespace-nowrap cursor-pointer"
+        className="px-1 sm:px-1.5 py-1 rounded-xl text-[11px] sm:text-xs font-extrabold text-slate-800 hover:bg-sky-50 hover:text-sky-700 transition-colors whitespace-nowrap cursor-pointer"
       >
         {label}
       </button>
@@ -34,7 +43,7 @@ export function PeriodPill() {
         type="button"
         onClick={() => stepPeriod(1)}
         title={periodMode === 'month' ? 'Tháng sau' : 'Năm sau'}
-        className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+        className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
       >
         <ChevronRight className="w-4 h-4" />
       </button>

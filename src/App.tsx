@@ -218,6 +218,8 @@ export default function App() {
     });
   }, [recurringTemplates, transactions]);
 
+  const pageVisible = usePageVisible();
+
   if (screen === 'gate' || !session) {
     return <FamilyGate />;
   }
@@ -234,7 +236,6 @@ export default function App() {
   const activeZoneMeta = isInsideRoom ? ZONES[activeWorld] : null;
   const isInGarage = activeWorld === 'car' || activeWorld === 'motorbike';
   const seasonMeta = getSeasonMeta(selectedMonth);
-  const pageVisible = usePageVisible();
 
   // Pause 3D WebGL loop completely (0% GPU/battery) when backgrounded or while typing in modals/drawers!
   const isCanvasPaused =
@@ -277,28 +278,28 @@ export default function App() {
         }`}
       />
 
-      {/* Top Glass HUD (Mobile-first 2-row layout: NEVER overflows 390px!) */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-3 flex flex-col gap-2 max-w-full">
-        {/* Row 1: Back + PeriodPill + 3 Action Icons */}
-        <div className="flex items-center justify-between gap-1.5">
+      {/* Top Glass HUD (Mobile-first 2-row layout: NEVER overflows 360px-390px!) */}
+      <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-3 flex flex-col gap-2 max-w-full">
+        {/* Row 1: Back + PeriodPill + 4 Action Icons */}
+        <div className="flex items-center justify-between gap-1">
           <button
             type="button"
             onClick={isInsideRoom ? handleBackToIsland : () => setScreen('select_member')}
-            className="pointer-events-auto flex items-center gap-1 px-3 h-10 rounded-2xl bg-white/90 backdrop-blur-md shadow-md border border-white/80 text-slate-800 font-bold text-xs hover:bg-white shrink-0 cursor-pointer"
+            className="pointer-events-auto flex items-center gap-1 px-2.5 sm:px-3 h-9 sm:h-10 rounded-2xl bg-white/90 backdrop-blur-md shadow-md border border-white/80 text-slate-800 font-bold text-[11px] sm:text-xs hover:bg-white shrink-0 cursor-pointer"
             title={isInsideRoom ? 'Về bản đồ' : 'Đổi người'}
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span>{isInsideRoom ? 'Về bản đồ' : 'Đổi người'}</span>
           </button>
 
-          <div className="pointer-events-auto flex items-center gap-1.5">
+          <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5">
             <PeriodPill />
             <div className="flex items-center gap-0.5 p-1 rounded-2xl bg-white/90 backdrop-blur-md shadow-md border border-white/80">
               <button
                 type="button"
                 onClick={() => setReportOpen(true)}
                 title="Báo cáo nhanh & Xuất Excel"
-                className="w-8 h-8 flex items-center justify-center rounded-xl text-indigo-600 hover:bg-indigo-50 cursor-pointer"
+                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-indigo-600 hover:bg-indigo-50 cursor-pointer"
               >
                 <BarChart3 className="w-4 h-4" />
               </button>
@@ -306,7 +307,7 @@ export default function App() {
                 type="button"
                 onClick={() => setRecurringOpen(true)}
                 title="Khoản cố định hằng tháng"
-                className="w-8 h-8 flex items-center justify-center rounded-xl text-sky-600 hover:bg-sky-50 cursor-pointer"
+                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-sky-600 hover:bg-sky-50 cursor-pointer"
               >
                 <Repeat className="w-4 h-4" />
               </button>
@@ -318,7 +319,7 @@ export default function App() {
                     ? `Đang tự động theo giờ (${activeTimeOfDay === 'night' ? 'Đêm' : activeTimeOfDay === 'sunset' ? 'Chiều' : 'Ngày'}) — Bấm để đổi`
                     : 'Bấm để đổi cảnh Sáng / Chiều / Đêm / Tự động'
                 }
-                className="w-8 h-8 flex items-center justify-center rounded-xl text-amber-500 hover:bg-amber-50 cursor-pointer"
+                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-amber-500 hover:bg-amber-50 cursor-pointer"
               >
                 {activeTimeOfDay === 'night' ? (
                   <Moon className="w-4 h-4 text-indigo-600" />
@@ -332,7 +333,7 @@ export default function App() {
                 type="button"
                 onClick={() => setSettingsOpen(true)}
                 title="Cài đặt gia đình"
-                className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 <Settings className="w-4 h-4" />
               </button>
