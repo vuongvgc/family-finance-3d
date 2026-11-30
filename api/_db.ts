@@ -5,6 +5,14 @@ export function getDatabaseUrl(): string | null {
   return process.env.DATABASE_URL || process.env.POSTGRES_URL || null;
 }
 
+export function isInviteCodeRequired(): boolean {
+  return Boolean(process.env.ADMIN_INVITE_CODE?.trim());
+}
+
+export function hashIp(ip: string): string {
+  return crypto.createHash('sha256').update(ip || 'unknown').digest('hex').slice(0, 32);
+}
+
 export function getSql() {
   const url = getDatabaseUrl();
   if (!url) {
@@ -59,6 +67,19 @@ export async function ensureSchema() {
   await sql`
     create index if not exists idx_transactions_family_spent
       on transactions (family_id, spent_at desc)
+  `;
+
+  await sql`
+    create table if not exists registration_logs (
+      id text primary key,
+      ip_hash text not null,
+      created_at timestamptz not null default now()
+    )
+  `;
+
+  await sql`
+    create index if not exists idx_registration_logs_ip_time
+      on registration_logs (ip_hash, created_at desc)
   `;
 
   schemaInitialized = true;

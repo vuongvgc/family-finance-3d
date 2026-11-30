@@ -386,6 +386,7 @@ export function filterTransactionsByPeriod(
 interface FinanceStore {
   session: FamilySession | null;
   cloudMode: 'neon' | 'supabase' | 'local';
+  inviteRequired: boolean;
   screen: AppScreen;
   activeMember: MemberFilter;
   activeWorld: 'island' | ZoneId;
@@ -405,7 +406,13 @@ interface FinanceStore {
   hydrate: () => Promise<void>;
   syncNow: () => Promise<void>;
   joinFamily: (code: string, pin: string) => Promise<void>;
-  createFamily: (code: string, name: string, pin: string, budget?: number) => Promise<void>;
+  createFamily: (
+    code: string,
+    name: string,
+    pin: string,
+    budget?: number,
+    inviteCode?: string
+  ) => Promise<void>;
   leaveFamily: () => void;
 
   setScreen: (screen: AppScreen) => void;
@@ -446,6 +453,7 @@ const initialNow = new Date();
 export const useFinanceStore = create<FinanceStore>((set, get) => ({
   session: null,
   cloudMode: isSupabaseConfigured ? 'supabase' : 'local',
+  inviteRequired: false,
   screen: 'gate',
   activeMember: 'all',
   activeWorld: 'island',
@@ -465,13 +473,14 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   clearError: () => set({ error: null }),
 
   hydrate: async () => {
-    const neonReady = await checkNeonCloud();
+    const health = await checkNeonCloud();
+    const neonReady = health.cloud;
     const detectedCloud: 'neon' | 'supabase' | 'local' = neonReady
       ? 'neon'
       : isSupabaseConfigured
         ? 'supabase'
         : 'local';
-    set({ cloudMode: detectedCloud });
+    set({ cloudMode: detectedCloud, inviteRequired: health.inviteRequired });
 
     const saved = loadSavedSession();
     if (!saved) {
@@ -719,7 +728,13 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     });
   },
 
-  createFamily: async (rawCode: string, rawName: string, rawPin: string, budget = 25_000_000) => {
+  createFamily: async (
+    rawCode: string,
+    rawName: string,
+    rawPin: string,
+    budget = 25_000_000,
+    inviteCode?: string
+  ) => {
     const code = rawCode.trim().toUpperCase().replace(/\s+/g, '-');
     const name = rawName.trim() || `Gia đình ${code}`;
     const pin = rawPin.trim();
@@ -736,6 +751,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           code,
           name,
           pin,
+          invite_code: inviteCode?.trim(),
           budget,
           member_names: { ...DEFAULT_MEMBER_NAMES },
           recurring_templates: DEFAULT_RECURRING_TEMPLATES,

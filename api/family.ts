@@ -3,7 +3,9 @@ import crypto from 'node:crypto';
 import {
   ensureSchema,
   getSql,
+  hashIp,
   hashPin,
+  isInviteCodeRequired,
   signFamilyToken,
   verifyFamilyToken,
   verifyPin,
@@ -21,6 +23,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         code?: string;
         name?: string;
         pin?: string;
+        invite_code?: string;
         budget?: number;
         member_names?: Record<string, string>;
         recurring_templates?: unknown[];
@@ -36,6 +39,45 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       if (body.action === 'create') {
+        // Layer 1: Optional Admin Invite Code lock (when ADMIN_INVITE_CODE is set in Vercel Env)
+        if (isInviteCodeRequired()) {
+          const expectedInvite = process.env.ADMIN_INVITE_CODE!.trim();
+          const providedInvite = (body.invite_code || '').trim();
+          if (!providedInvite || providedInvite !== expectedInvite) {
+            await new Promise((r) => setTimeout(r, 500));
+            return res.status(403).json({
+              error: 'Mã mời tạo sổ không đúng. Vui lòng liên hệ chủ app để lấy mã mời!',
+            });
+          }
+        }
+
+        // Layer 2: Automatic IP Rate Limit (max 3 families / IP / 24h) + Global Cap (max 50 families)
+        const forwarded = req.headers['x-forwarded-for'];
+        const clientIp =
+          (Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0])?.trim() ||
+          req.socket?.remoteAddress ||
+          'unknown';
+        const ipHash = hashIp(clientIp);
+
+        const recentRegs = await sql`
+          select count(*)::int as cnt
+          from registration_logs
+          where ip_hash = ${ipHash}
+            and created_at > now() - interval '24 hours'
+        `;
+        if (Number(recentRegs[0]?.cnt || 0) >= 3) {
+          return res.status(429).json({
+            error: 'Mỗi thiết bị chỉ được tạo tối đa 3 sổ gia đình trong 24 giờ.',
+          });
+        }
+
+        const totalFamilies = await sql`select count(*)::int as cnt from families`;
+        if (Number(totalFamilies[0]?.cnt || 0) >= 50) {
+          return res.status(429).json({
+            error: 'Hệ thống đã đạt giới hạn số gia đình cho phép.',
+          });
+        }
+
         const existing = await sql`
           select id from families where family_code = ${cleanCode} limit 1
         `;
@@ -55,6 +97,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await sql`
           insert into families (id, family_code, family_name, pin_hash, monthly_budget, member_names, recurring_templates)
           values (${id}, ${cleanCode}, ${familyName}, ${pinHash}, ${budget}, ${memberNames}::jsonb, ${recurringTemplates}::jsonb)
+        `;
+
+        await sql`
+          insert into registration_logs (id, ip_hash)
+          values (${crypto.randomUUID()}, ${ipHash})
         `;
 
         const token = signFamilyToken(id);

@@ -3,20 +3,22 @@ import { ShieldCheck, KeyRound, Home, Sparkles, PlusCircle, LogIn, Cloud, HardDr
 import { useFinanceStore } from '../../store/useFinanceStore';
 
 export function FamilyGate() {
-  const { joinFamily, createFamily, cloudMode, loading, error, clearError } = useFinanceStore();
+  const { joinFamily, createFamily, cloudMode, inviteRequired, loading, error, clearError } =
+    useFinanceStore();
   const isCloud = cloudMode === 'neon' || cloudMode === 'supabase';
   const [tab, setTab] = useState<'join' | 'create'>('join');
 
   const [code, setCode] = useState('NHA-WINIE');
   const [pin, setPin] = useState('1234');
   const [familyName, setFamilyName] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (tab === 'join') {
       await joinFamily(code, pin);
     } else {
-      await createFamily(code, familyName, pin);
+      await createFamily(code, familyName, pin, undefined, inviteCode);
     }
   };
 
@@ -162,6 +164,22 @@ export function FamilyGate() {
               />
             </div>
           </div>
+
+          {tab === 'create' && inviteRequired && (
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wide">
+                Mã mời tạo sổ
+              </label>
+              <input
+                type="password"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                placeholder="Nhập mã mời từ chủ app"
+                required
+                className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 focus:border-sky-500 focus:bg-white outline-none text-sm font-bold text-slate-800"
+              />
+            </div>
+          )}
 
           {error && (
             <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">

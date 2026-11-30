@@ -16,16 +16,16 @@ export interface NeonFamilyPayload {
   recurring_templates?: RecurringTemplate[];
 }
 
-export async function checkNeonCloud(): Promise<boolean> {
+export async function checkNeonCloud(): Promise<{ cloud: boolean; inviteRequired: boolean }> {
   try {
     const res = await fetch('/api/health', { cache: 'no-store' });
-    if (!res.ok) return false;
+    if (!res.ok) return { cloud: false, inviteRequired: false };
     const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) return false;
-    const data = (await res.json()) as { cloud?: boolean };
-    return Boolean(data.cloud);
+    if (!ct.includes('application/json')) return { cloud: false, inviteRequired: false };
+    const data = (await res.json()) as { cloud?: boolean; inviteRequired?: boolean };
+    return { cloud: Boolean(data.cloud), inviteRequired: Boolean(data.inviteRequired) };
   } catch {
-    return false;
+    return { cloud: false, inviteRequired: false };
   }
 }
 
@@ -41,6 +41,7 @@ export async function neonCreateFamily(input: {
   code: string;
   name: string;
   pin: string;
+  invite_code?: string;
   budget: number;
   member_names: Record<MemberId, string>;
   recurring_templates: RecurringTemplate[];
