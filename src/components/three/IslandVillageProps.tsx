@@ -8,62 +8,45 @@ import type { TimeOfDay } from './SceneLighting';
 interface IslandVillageProps {
   timeOfDay: TimeOfDay;
   budgetRatio: number; // totalSpent / monthlyBudget
-  savingsRatio: number; // 0..1
+  savingsRatio: number; // 0..1+
 }
 
 /** Colorful 3D Hot Air Balloon that rises higher as monthly savings grow! */
 function SavingsHotAirBalloon({ savingsRatio }: { savingsRatio: number }) {
   const ref = useRef<THREE.Group>(null);
-  const clamped = Math.min(1, Math.max(0, savingsRatio));
-  const targetY = 2.9 + clamped * 1.9;
+  const clamped = Math.min(1.5, Math.max(0, savingsRatio));
+  const targetY = 3.0 + clamped * 1.4;
 
   useFrame(({ clock }) => {
     if (!ref.current) return;
     const t = clock.getElapsedTime();
     ref.current.position.y = THREE.MathUtils.lerp(
       ref.current.position.y,
-      targetY + Math.sin(t * 1.1) * 0.22,
+      targetY + Math.sin(t * 1.1) * 0.2,
       0.05
     );
     ref.current.rotation.y = Math.sin(t * 0.4) * 0.25;
   });
 
   return (
-    <group ref={ref} position={[-4.9, targetY, -3.2]} scale={0.9}>
-      {/* Multi-band Balloon Envelope */}
-      <mesh position={[0, 0.85, 0]} castShadow scale={[1, 1.18, 1]}>
-        <sphereGeometry args={[0.72, 20, 16]} />
+    <group ref={ref} position={[-5.0, targetY, -3.2]} scale={0.9}>
+      <mesh position={[0, 0.85, 0]} castShadow scale={[1, 1.16, 1]}>
+        <sphereGeometry args={[0.7, 20, 16]} />
         <meshStandardMaterial color="#f43f5e" roughness={0.35} />
       </mesh>
-      {/* Middle Golden Stripe */}
-      <mesh position={[0, 0.85, 0]} scale={[1.02, 0.36, 1.02]}>
-        <sphereGeometry args={[0.72, 20, 12]} />
+      <mesh position={[0, 0.85, 0]} scale={[1.02, 0.34, 1.02]}>
+        <sphereGeometry args={[0.7, 20, 12]} />
         <meshStandardMaterial color="#facc15" roughness={0.35} />
       </mesh>
-      {/* Lower Sky Blue Collar */}
       <mesh position={[0, 0.22, 0]} castShadow>
-        <cylinderGeometry args={[0.42, 0.22, 0.36, 16]} />
+        <cylinderGeometry args={[0.4, 0.2, 0.34, 16]} />
         <meshStandardMaterial color="#38bdf8" roughness={0.35} />
       </mesh>
-      {/* Glowing Burner Flame */}
       <mesh position={[0, -0.02, 0]}>
         <sphereGeometry args={[0.09, 10, 10]} />
         <meshStandardMaterial color="#fef08a" emissive="#f59e0b" emissiveIntensity={1.2} />
       </mesh>
-      {/* Ropes */}
-      {[
-        [-0.14, -0.18, -0.14],
-        [0.14, -0.18, -0.14],
-        [-0.14, -0.18, 0.14],
-        [0.14, -0.18, 0.14],
-      ].map(([x, y, z], idx) => (
-        <mesh key={idx} position={[x, y, z]}>
-          <cylinderGeometry args={[0.01, 0.01, 0.34, 6]} />
-          <meshStandardMaterial color="#78350f" />
-        </mesh>
-      ))}
-      {/* Wicker Basket */}
-      <RoundedBox args={[0.34, 0.26, 0.34]} radius={0.04} position={[0, -0.42, 0]} castShadow>
+      <RoundedBox args={[0.32, 0.25, 0.32]} radius={0.04} position={[0, -0.36, 0]} castShadow>
         <meshStandardMaterial color="#b45309" roughness={0.85} />
       </RoundedBox>
     </group>
@@ -73,25 +56,25 @@ function SavingsHotAirBalloon({ savingsRatio }: { savingsRatio: number }) {
 /** Soft Pastel 3D Rainbow arching behind the island when spending is healthy (< 80% budget) */
 function BudgetRainbow3D() {
   const bands = [
-    { r: 5.5, color: '#fb7185' },
-    { r: 5.3, color: '#fb923c' },
-    { r: 5.1, color: '#facc15' },
-    { r: 4.9, color: '#4ade80' },
-    { r: 4.7, color: '#38bdf8' },
+    { r: 5.2, color: '#fb7185' },
+    { r: 5.02, color: '#fb923c' },
+    { r: 4.84, color: '#facc15' },
+    { r: 4.66, color: '#4ade80' },
+    { r: 4.48, color: '#38bdf8' },
   ];
 
   return (
-    <Float speed={0.6} floatIntensity={0.08} rotationIntensity={0}>
-      <group position={[0, -0.4, -5.6]}>
+    <Float speed={0.6} floatIntensity={0.06} rotationIntensity={0}>
+      <group position={[0, -0.3, -5.2]}>
         {bands.map((b) => (
           <mesh key={b.r}>
-            <torusGeometry args={[b.r, 0.09, 10, 48, Math.PI]} />
+            <torusGeometry args={[b.r, 0.085, 10, 48, Math.PI]} />
             <meshStandardMaterial
               color={b.color}
               emissive={b.color}
               emissiveIntensity={0.2}
               transparent
-              opacity={0.55}
+              opacity={0.5}
               roughness={0.5}
             />
           </mesh>
@@ -106,7 +89,7 @@ function OverBudgetRain3D() {
   const ref = useRef<THREE.Group>(null);
   const drops = useMemo(
     () =>
-      Array.from({ length: 36 }).map(() => ({
+      Array.from({ length: 34 }).map(() => ({
         x: (Math.random() - 0.5) * 9,
         z: (Math.random() - 0.5) * 7.5,
         phase: Math.random(),
@@ -138,28 +121,28 @@ function OverBudgetRain3D() {
   );
 }
 
-/** Real Kenney Streetlamp that lights up warmly at Night */
+/** Real Kenney Streetlamp that lights up warmly at Sunset & Night */
 function StreetLamp({
   position,
   rotation = [0, 0, 0],
-  isNight,
+  isLit,
 }: {
   position: [number, number, number];
   rotation?: [number, number, number];
-  isNight: boolean;
+  isLit: boolean;
 }) {
   return (
     <group position={position} rotation={rotation}>
       <Suspense fallback={null}>
         <GlbModel url="/models/city-roads/light-curved.glb" targetSize={1.55} />
       </Suspense>
-      {isNight && (
+      {isLit && (
         <>
-          <mesh position={[0.25, 1.42, 0]}>
-            <sphereGeometry args={[0.09, 10, 10]} />
+          <mesh position={[0.22, 1.4, 0]}>
+            <sphereGeometry args={[0.085, 10, 10]} />
             <meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={1.6} />
           </mesh>
-          <pointLight position={[0.25, 1.35, 0]} intensity={1.5} distance={4.2} color="#fde047" />
+          <pointLight position={[0.22, 1.32, 0]} intensity={1.4} distance={4.0} color="#fde047" />
         </>
       )}
     </group>
@@ -171,38 +154,27 @@ export function IslandVillageProps({
   budgetRatio,
   savingsRatio,
 }: IslandVillageProps) {
-  const isNight = timeOfDay === 'night';
+  const isLit = timeOfDay === 'night' || timeOfDay === 'sunset';
   const showRainbow = timeOfDay === 'day' && budgetRatio < 0.8;
   const showRain = budgetRatio >= 1;
 
   return (
     <group>
-      {/* Real Kenney Wooden Fences along front-left & back edges */}
+      {/* Real Kenney Wooden Fences & Windmill */}
       <Suspense fallback={null}>
-        <GlbModel
-          url="/models/city-suburban/fence.glb"
-          position={[-3.95, 0, 3.65]}
-          rotation={[0, 0, 0]}
-          targetSize={1.15}
-        />
-        <GlbModel
-          url="/models/city-suburban/fence.glb"
-          position={[-2.75, 0, 3.65]}
-          rotation={[0, 0, 0]}
-          targetSize={1.15}
-        />
-        {/* Real Kenney Fantasy-Town Windmill near the scenic back-right corner */}
+        <GlbModel url="/models/city-suburban/fence.glb" position={[-2.1, 0, -3.55]} targetSize={1.35} />
+        <GlbModel url="/models/city-suburban/fence.glb" position={[0.6, 0, -3.55]} targetSize={1.35} />
         <GlbModel
           url="/models/fantasy-town/windmill.glb"
-          position={[3.85, 0, -2.55]}
-          rotation={[0, -0.65, 0]}
-          targetSize={2.05}
+          position={[3.9, 0, -2.75]}
+          rotation={[0, -0.55, 0]}
+          targetSize={2.35}
         />
       </Suspense>
 
-      {/* Real Kenney Curved Streetlamps along the garden path */}
-      <StreetLamp position={[-1.35, 0, 1.95]} rotation={[0, 0.3, 0]} isNight={isNight} />
-      <StreetLamp position={[3.35, 0, 2.7]} rotation={[0, Math.PI, 0]} isNight={isNight} />
+      {/* Real Kenney Curved Streetlamps */}
+      <StreetLamp position={[-1.35, 0, 1.95]} rotation={[0, 0.3, 0]} isLit={isLit} />
+      <StreetLamp position={[3.35, 0, 2.7]} rotation={[0, Math.PI, 0]} isLit={isLit} />
 
       {/* Hot Air Balloon rising with Family Savings */}
       <SavingsHotAirBalloon savingsRatio={savingsRatio} />
