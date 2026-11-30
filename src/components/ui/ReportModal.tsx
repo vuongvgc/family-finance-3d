@@ -67,6 +67,9 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
     let expense = 0;
     let savings = 0;
     let creditCard = 0;
+    let needs = 0; // 50% Thiết yếu
+    let wants = 0; // 30% Hưởng thụ
+    let future = 0; // 20% Tích lũy & Phát triển
     const byZone: Record<ZoneId, number> = {
       home: 0,
       car: 0,
@@ -86,21 +89,34 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
         }
         if (tx.category === 'savings') {
           savings += tx.amount;
+          future += tx.amount;
         } else {
           expense += tx.amount;
           byMember[tx.member_id] = (byMember[tx.member_id] || 0) + tx.amount;
           if (tx.zone !== 'income') {
             byZone[tx.zone] += tx.amount;
           }
+          // Classify into 50/30/20 buckets
+          if (tx.category === 'debt' || tx.category === 'edu_parents') {
+            future += tx.amount;
+          } else if (tx.zone === 'shopping' || tx.zone === 'travel') {
+            wants += tx.amount;
+          } else {
+            needs += tx.amount;
+          }
         }
       }
     }
 
+    const totalOutflow = needs + wants + future || 1;
     return {
       income,
       expense,
       savings,
       creditCard,
+      needsPct: Math.round((needs / totalOutflow) * 100),
+      wantsPct: Math.round((wants / totalOutflow) * 100),
+      futurePct: Math.round((future / totalOutflow) * 100),
       remaining: income - expense - savings,
       byZone,
       byMember,
@@ -365,6 +381,43 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
                 )}
               </div>
             )}
+
+            {/* 50 / 30 / 20 Financial Health Meter */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-slate-800">
+                  ⚖️ Sức khỏe tài chính (Chuẩn 50 / 30 / 20)
+                </span>
+              </div>
+              <div className="h-3 rounded-full overflow-hidden flex bg-slate-200">
+                <div
+                  className="bg-sky-500 h-full transition-all"
+                  style={{ width: `${summary.needsPct}%` }}
+                  title="Thiết yếu"
+                />
+                <div
+                  className="bg-amber-400 h-full transition-all"
+                  style={{ width: `${summary.wantsPct}%` }}
+                  title="Hưởng thụ"
+                />
+                <div
+                  className="bg-emerald-500 h-full transition-all"
+                  style={{ width: `${summary.futurePct}%` }}
+                  title="Tích lũy & Phát triển"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-1 text-[11px] font-bold">
+                <div className="text-sky-700">
+                  🔵 Thiết yếu: {summary.needsPct}%
+                </div>
+                <div className="text-amber-700 text-center">
+                  🟡 Hưởng thụ: {summary.wantsPct}%
+                </div>
+                <div className="text-emerald-700 text-right">
+                  🟢 Tích lũy: {summary.futurePct}%
+                </div>
+              </div>
+            </div>
 
             {/* Breakdown by 6 Zones */}
             <div>

@@ -1,0 +1,163 @@
+import type {
+  MemberId,
+  PaymentMethod,
+  TransactionType,
+  ZoneId,
+} from '../types/finance';
+
+export interface ParsedQuickEntry {
+  tx_type?: TransactionType;
+  payment_method?: PaymentMethod;
+  member_id?: MemberId;
+  zone?: ZoneId;
+  category?: string;
+  amount?: number;
+  note: string;
+}
+
+/**
+ * Offline Vietnamese 1-line expense/income parser (0 API cost).
+ * Examples:
+ * - "cafe sáng 45k" -> home / daily_meals / 45,000
+ * - "đổ xăng ô tô 900k thẻ" -> car / car_fuel / 900,000 / credit_card
+ * - "mua sữa winie 650k" -> winie / shopping / shop_winie / 650,000
+ * - "lương chồng 25tr" -> income / chong / salary / 25,000,000
+ */
+export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const lower = trimmed.toLowerCase();
+  const result: ParsedQuickEntry = { note: trimmed };
+
+  // 1. Parse amount: supports "1.5tr", "1,5tr", "25tr", "45k", "900k", "250.000", "250000"
+  const amountRegex = /(\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|m|k|ngàn|nghin|nghìn|đ|d)?\b/gi;
+  let matchedAmountStr = '';
+  let bestAmount = 0;
+
+  for (const match of trimmed.matchAll(amountRegex)) {
+    const numRaw = match[1];
+    const unit = (match[2] || '').toLowerCase();
+    let val = 0;
+
+    if (unit === 'tr' || unit === 'triệu' || unit === 'trieu' || unit === 'm') {
+      val = Math.round(parseFloat(numRaw.replace(',', '.')) * 1_000_000);
+    } else if (unit === 'k' || unit === 'ngàn' || unit === 'nghin' || unit === 'nghìn') {
+      val = Math.round(parseFloat(numRaw.replace(',', '.')) * 1_000);
+    } else {
+      const digits = numRaw.replace(/[.,]/g, '');
+      const parsed = Number(digits);
+      if (parsed >= 1000) val = parsed;
+    }
+
+    if (val > bestAmount) {
+      bestAmount = val;
+      matchedAmountStr = match[0];
+    }
+  }
+
+  if (bestAmount > 0) {
+    result.amount = bestAmount;
+  }
+
+  // 2. Payment method
+  if (/(thẻ|the tin dung|tín dụng|credit|quẹt thẻ|quet the)/i.test(lower)) {
+    result.payment_method = 'credit_card';
+  }
+
+  // 3. Family member detection
+  if (/(winie|winnie|bé|con gái|con trai)/i.test(lower)) {
+    result.member_id = 'winie';
+  } else if (/(ngoại|bà ngoại|ông ngoại)/i.test(lower)) {
+    result.member_id = 'ngoai';
+  } else if (/(nội|bà nội|ông nội)/i.test(lower)) {
+    result.member_id = 'noi';
+  } else if (/(vợ|mẹ)/i.test(lower)) {
+    result.member_id = 'vo';
+  } else if (/(chồng|ba|bố)/i.test(lower)) {
+    result.member_id = 'chong';
+  }
+
+  // 4. Income detection
+  if (/(lương|luong|thưởng|thuong|hoa hồng|freelance|thu nhập|cổ tức)/i.test(lower)) {
+    result.tx_type = 'income';
+    if (/(lương|luong)/i.test(lower)) result.category = 'salary';
+    else if (/(thưởng|thuong|hoa hồng)/i.test(lower)) result.category = 'bonus';
+    else result.category = 'side_income';
+  } else {
+    result.tx_type = 'expense';
+
+    // 5. Expense zone & category detection
+    if (/(ô tô|o to|oto|xe hơi|xe hoi|vetc|epass|đăng kiểm)/i.test(lower)) {
+      result.zone = 'car';
+      if (/(xăng|xang)/i.test(lower)) result.category = 'car_fuel';
+      else if (/(rửa|bảo dưỡng|nhớt|sửa)/i.test(lower)) result.category = 'car_maintenance';
+      else result.category = 'car_other';
+    } else if (/(xe máy|xe may|tay ga|vespa|vá vỏ|thay nhớt)/i.test(lower)) {
+      result.zone = 'motorbike';
+      if (/(xăng|xang)/i.test(lower)) result.category = 'bike_fuel';
+      else if (/(nhớt|sửa|rửa|vá)/i.test(lower)) result.category = 'bike_maintenance';
+      else result.category = 'bike_other';
+    } else if (/(xăng|xang)/i.test(lower)) {
+      // Heuristic: >= 300k xăng is usually car, < 300k is motorbike
+      if (bestAmount >= 300_000) {
+        result.zone = 'car';
+        result.category = 'car_fuel';
+      } else {
+        result.zone = 'motorbike';
+        result.category = 'bike_fuel';
+      }
+    } else if (/(tiết kiệm|heo đất|quỹ dự phòng|gửi tiết kiệm)/i.test(lower)) {
+      result.zone = 'home';
+      result.category = 'savings';
+    } else if (/(trả góp|nợ|vay|ngân hàng)/i.test(lower)) {
+      result.zone = 'home';
+      result.category = 'debt';
+    } else if (/(tiền điện|tiền nước|điện nước|wifi|internet|mạng|phí quản lý|tiền rác)/i.test(lower)) {
+      result.zone = 'home';
+      result.category = 'utilities';
+    } else if (/(nhậu|bia|bạn bè|tụ tập|giao lưu)/i.test(lower)) {
+      result.zone = 'travel';
+      result.category = 'friends_hangout';
+    } else if (/(du lịch|vé máy bay|khách sạn|resort|homestay|đi biển)/i.test(lower)) {
+      result.zone = 'travel';
+      result.category = 'travel_trip';
+    } else if (/(nhà hàng|xem phim|khu vui chơi|cả nhà đi ăn|tiệc)/i.test(lower)) {
+      result.zone = 'travel';
+      result.category = 'travel_dining';
+    } else if (/(học phí|tiếng anh|khóa học|chứng chỉ|sách|học đàn|học bơi|học)/i.test(lower)) {
+      result.zone = 'education';
+      result.category =
+        result.member_id === 'winie' || /(học phí|tiếng anh|học đàn|học bơi)/i.test(lower)
+          ? 'edu_winie'
+          : 'edu_parents';
+    } else if (/(quà|biếu|thuốc bổ)/i.test(lower)) {
+      result.zone = 'shopping';
+      result.category = 'shop_gifts';
+    } else if (/(cafe|cà phê|ăn sáng|ăn trưa|ăn chiều|ăn tối|trà sữa|phở|bún|hủ tiếu|bánh mì)/i.test(lower)) {
+      result.zone = 'home';
+      result.category = 'daily_meals';
+    } else if (/(đi chợ|siêu thị|nấu cơm|thịt|cá|rau|trái cây)/i.test(lower)) {
+      result.zone = 'home';
+      result.category = 'food';
+    } else if (/(quần áo|giày|mỹ phẩm|đồ chơi|tã|sữa|gia dụng|mua)/i.test(lower)) {
+      result.zone = 'shopping';
+      result.category =
+        result.member_id === 'winie' || /(tã|đồ chơi|sữa)/i.test(lower)
+          ? 'shop_winie'
+          : /(gia dụng|nước giặt|bếp)/i.test(lower)
+            ? 'shop_home'
+            : 'shop_clothes';
+    }
+  }
+
+  // Clean note by stripping matched amount & trailing "thẻ" keyword
+  const cleanedNote = trimmed
+    .replace(matchedAmountStr, '')
+    .replace(/\b(thẻ tín dụng|quẹt thẻ|thẻ)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  result.note = cleanedNote || trimmed;
+  return result;
+}

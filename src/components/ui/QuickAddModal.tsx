@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Sparkles, X } from 'lucide-react';
 import {
   CATEGORIES,
   FAMILY_MEMBERS,
@@ -12,6 +12,7 @@ import {
 } from '../../types/finance';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { playCoinSound } from '../../lib/soundEffects';
+import { parseVietnameseQuickEntry } from '../../lib/quickParser';
 
 const EXPENSE_QUICK_AMOUNTS = [50_000, 100_000, 200_000, 500_000, 1_000_000, 5_000_000];
 const INCOME_QUICK_AMOUNTS = [1_000_000, 5_000_000, 10_000_000, 15_000_000, 20_000_000, 30_000_000];
@@ -35,6 +36,7 @@ export function QuickAddModal() {
   const [category, setCategory] = useState<string>('food');
   const [amountStr, setAmountStr] = useState<string>('');
   const [note, setNote] = useState<string>('');
+  const [quickLine, setQuickLine] = useState<string>('');
   const [dateStr, setDateStr] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
 
@@ -88,8 +90,22 @@ export function QuickAddModal() {
 
     setAmountStr('');
     setNote('');
+    setQuickLine('');
     setDateStr(new Date().toISOString().slice(0, 10));
   }, [quickAddOpen, quickAddPreset, editingTransaction, activeMember]);
+
+  const handleQuickLineChange = (val: string) => {
+    setQuickLine(val);
+    const parsed = parseVietnameseQuickEntry(val);
+    if (!parsed) return;
+    if (parsed.tx_type) setTxType(parsed.tx_type);
+    if (parsed.payment_method) setPaymentMethod(parsed.payment_method);
+    if (parsed.member_id) setMemberId(parsed.member_id);
+    if (parsed.zone) setZone(parsed.zone);
+    if (parsed.category) setCategory(parsed.category);
+    if (parsed.amount) setAmountStr(parsed.amount.toLocaleString('vi-VN'));
+    if (parsed.note) setNote(parsed.note);
+  };
 
   if (!quickAddOpen) return null;
 
@@ -185,7 +201,21 @@ export function QuickAddModal() {
 
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
           <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
-          {/* 1. Thành viên */}
+            {/* 0. Nhập siêu nhanh 1 dòng kiểu Zalo (chỉ hiện khi thêm mới) */}
+            {!editingTransaction && (
+              <div className="relative">
+                <Sparkles className="w-4 h-4 text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={quickLine}
+                  onChange={(e) => handleQuickLineChange(e.target.value)}
+                  placeholder='Gõ nhanh: "cafe sáng 45k", "xăng ô tô 900k thẻ"...'
+                  className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-amber-50/75 border border-amber-200 focus:border-amber-400 focus:bg-white outline-none text-xs font-bold text-slate-800 placeholder:text-amber-700/60"
+                />
+              </div>
+            )}
+
+            {/* 1. Thành viên */}
           <div>
             <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1.5">
               {txType === 'income' ? 'Thu nhập của ai?' : 'Ai chi / Chi cho ai?'}
