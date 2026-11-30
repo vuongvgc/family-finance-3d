@@ -11,6 +11,9 @@ import { CuteCar, CuteMotorbike } from '../IslandModels';
 import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
+import { ResponsiveFov } from '../ResponsiveFov';
+import { CanvasPerf } from '../CanvasPerf';
+import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../../lib/devicePerf';
 import { RoomStation } from './RoomStation';
 
 interface GarageRoom3DProps {
@@ -18,6 +21,7 @@ interface GarageRoom3DProps {
   activeMember: MemberFilter;
   selectedCategory: string | null;
   transactions: Transaction[];
+  paused?: boolean;
   onSelectCategory: (cat: string | null) => void;
 }
 
@@ -46,6 +50,7 @@ export function GarageRoom3D({
   activeMember,
   selectedCategory,
   transactions,
+  paused = false,
   onSelectCategory,
 }: GarageRoom3DProps) {
   const fuelCat = vehicleType === 'car' ? 'car_fuel' : 'bike_fuel';
@@ -73,17 +78,21 @@ export function GarageRoom3D({
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      frameloop={paused ? 'never' : 'always'}
+      dpr={OPTIMAL_DPR}
+      gl={OPTIMAL_GL_CONFIG}
       camera={{ position: [7.5, 6.8, 7.8], fov: 40 }}
       className="w-full h-full touch-none"
       onPointerMissed={() => {
         if (selectedCategory) onSelectCategory(null);
       }}
     >
+      <CanvasPerf />
       <color attach="background" args={['#e0f2fe']} />
       <fog attach="fog" args={['#e0f2fe', 13, 25]} />
 
       <SceneLighting mood="cool" sparkles={false} />
+      <ResponsiveFov desktopFov={40} mobileFov={54} />
 
       <group position={[0, -0.8, 0]}>
         {/* Modern Epoxy Garage Floor */}

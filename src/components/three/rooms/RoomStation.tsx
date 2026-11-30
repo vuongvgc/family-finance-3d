@@ -33,12 +33,22 @@ export function RoomStation({
   const animRef = useRef<THREE.Group>(null);
 
   useFrame(({ clock }) => {
-    if (!animRef.current) return;
-    const s = isSelected ? 1.08 : hovered ? 1.04 : 1;
-    animRef.current.scale.lerp(new THREE.Vector3(s, s, s), 0.12);
-    animRef.current.position.y = isSelected
+    const group = animRef.current;
+    if (!group) return;
+    const targetScale = isSelected ? 1.08 : hovered ? 1.04 : 1;
+    const curScale = group.scale.x;
+    const scaleDiff = Math.abs(curScale - targetScale);
+
+    if (!isSelected && !hovered && scaleDiff < 0.001 && Math.abs(group.position.y) < 0.001) {
+      return;
+    }
+
+    if (scaleDiff >= 0.001) {
+      group.scale.setScalar(THREE.MathUtils.lerp(curScale, targetScale, 0.14));
+    }
+    group.position.y = isSelected
       ? Math.sin(clock.getElapsedTime() * 3.5) * 0.04
-      : THREE.MathUtils.lerp(animRef.current.position.y, 0, 0.12);
+      : THREE.MathUtils.lerp(group.position.y, 0, 0.14);
   });
 
   return (
@@ -80,10 +90,10 @@ export function RoomStation({
             e.stopPropagation();
             onSelect();
           }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full shadow-lg border backdrop-blur-md transition-all whitespace-nowrap cursor-pointer ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full shadow-md border will-change-transform transition-transform whitespace-nowrap cursor-pointer ${
             isSelected
               ? 'bg-slate-900 text-white border-slate-700 scale-110'
-              : 'bg-white/92 text-slate-800 border-white hover:scale-105'
+              : 'bg-white/95 text-slate-800 border-slate-200/80 hover:scale-105'
           }`}
         >
           <span className="text-sm">{emoji}</span>

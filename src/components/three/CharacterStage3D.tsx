@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Float, Html, OrbitControls } from '@react-three/drei';
 import {
@@ -13,6 +13,8 @@ import { ChibiCharacter } from './ChibiCharacter';
 import { SceneLighting } from './SceneLighting';
 import { GlbModel } from './GlbModel';
 import { ResponsiveFov } from './ResponsiveFov';
+import { CanvasPerf } from './CanvasPerf';
+import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG, usePageVisible } from '../../lib/devicePerf';
 
 interface CharacterStage3DProps {
   activeMember: MemberFilter;
@@ -33,30 +35,38 @@ export function CharacterStage3D({
   transactions,
   onSelectMember,
 }: CharacterStage3DProps) {
+  const pageVisible = usePageVisible();
   const memberNames = useFinanceStore((s) => s.memberNames);
-  const memberTotals = FAMILY_MEMBERS.reduce<Record<MemberId, number>>(
-    (acc, m) => {
-      acc[m.id] = transactions
-        .filter(
-          (t) =>
-            t.member_id === m.id &&
-            t.tx_type !== 'income' &&
-            t.zone !== 'income' &&
-            t.category !== 'savings'
-        )
-        .reduce((sum, t) => sum + t.amount, 0);
-      return acc;
-    },
-    { chong: 0, vo: 0, winie: 0, ngoai: 0, noi: 0 }
+  const memberTotals = useMemo(
+    () =>
+      FAMILY_MEMBERS.reduce<Record<MemberId, number>>(
+        (acc, m) => {
+          acc[m.id] = transactions
+            .filter(
+              (t) =>
+                t.member_id === m.id &&
+                t.tx_type !== 'income' &&
+                t.zone !== 'income' &&
+                t.category !== 'savings'
+            )
+            .reduce((sum, t) => sum + t.amount, 0);
+          return acc;
+        },
+        { chong: 0, vo: 0, winie: 0, ngoai: 0, noi: 0 }
+      ),
+    [transactions]
   );
 
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      frameloop={pageVisible ? 'always' : 'never'}
+      dpr={OPTIMAL_DPR}
+      gl={OPTIMAL_GL_CONFIG}
       camera={{ position: [0, 3.0, 10.2], fov: 44 }}
       className="w-full h-full touch-none"
     >
+      <CanvasPerf />
       <color attach="background" args={['#dbeafe']} />
       <fog attach="fog" args={['#dbeafe', 12, 24]} />
 
@@ -109,10 +119,10 @@ export function CharacterStage3D({
                 <button
                   type="button"
                   onClick={() => onSelectMember(member.id)}
-                  className={`flex flex-col items-center px-2.5 py-1 rounded-2xl shadow-md border transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex flex-col items-center px-2.5 py-1 rounded-2xl shadow-md border will-change-transform transition-transform whitespace-nowrap cursor-pointer ${
                     isSelected
                       ? 'bg-slate-900 text-white border-slate-700 scale-110'
-                      : 'bg-white/92 text-slate-800 border-white/80 hover:scale-105'
+                      : 'bg-white/95 text-slate-800 border-slate-200/80 hover:scale-105'
                   }`}
                 >
                   <span className="text-xs font-bold leading-tight">

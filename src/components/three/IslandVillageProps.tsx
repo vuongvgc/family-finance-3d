@@ -4,6 +4,19 @@ import { Float, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { GlbModel } from './GlbModel';
 import type { TimeOfDay } from './SceneLighting';
+import { PARTICLE_SCALE } from '../../lib/devicePerf';
+
+const RAIN_GEO = new THREE.CylinderGeometry(0.015, 0.015, 0.28, 5);
+const RAIN_MAT = new THREE.MeshBasicMaterial({ color: '#93c5fd', transparent: true, opacity: 0.65 });
+const LAMP_BULB_GEO = new THREE.SphereGeometry(0.085, 8, 8);
+const LAMP_HALO_GEO = new THREE.SphereGeometry(0.24, 10, 10);
+const LAMP_BULB_MAT = new THREE.MeshBasicMaterial({ color: '#fef08a' });
+const LAMP_HALO_MAT = new THREE.MeshBasicMaterial({
+  color: '#fde047',
+  transparent: true,
+  opacity: 0.28,
+  depthWrite: false,
+});
 
 interface IslandVillageProps {
   timeOfDay: TimeOfDay;
@@ -87,41 +100,38 @@ function BudgetRainbow3D() {
 /** Gentle 3D Raindrops falling over the island when spending exceeds budget */
 function OverBudgetRain3D() {
   const ref = useRef<THREE.Group>(null);
-  const drops = useMemo(
-    () =>
-      Array.from({ length: 34 }).map(() => ({
-        x: (Math.random() - 0.5) * 9,
-        z: (Math.random() - 0.5) * 7.5,
-        phase: Math.random(),
-        speed: 1.4 + Math.random() * 0.6,
-      })),
-    []
-  );
+  const drops = useMemo(() => {
+    const count = Math.max(16, Math.round(32 * PARTICLE_SCALE));
+    return Array.from({ length: count }).map(() => ({
+      x: (Math.random() - 0.5) * 9,
+      z: (Math.random() - 0.5) * 7.5,
+      phase: Math.random(),
+      speed: 1.4 + Math.random() * 0.6,
+    }));
+  }, []);
 
   useFrame(({ clock }) => {
     if (!ref.current) return;
     const t = clock.getElapsedTime();
-    ref.current.children.forEach((child, idx) => {
+    const children = ref.current.children;
+    for (let idx = 0; idx < children.length; idx++) {
       const d = drops[idx];
-      if (!d) return;
+      if (!d) continue;
       const p = (t * d.speed + d.phase) % 1;
-      child.position.set(d.x, 4.8 - p * 4.7, d.z);
-    });
+      children[idx].position.set(d.x, 4.8 - p * 4.7, d.z);
+    }
   });
 
   return (
     <group ref={ref}>
       {drops.map((_, idx) => (
-        <mesh key={idx}>
-          <cylinderGeometry args={[0.015, 0.015, 0.28, 6]} />
-          <meshStandardMaterial color="#93c5fd" transparent opacity={0.65} />
-        </mesh>
+        <mesh key={idx} geometry={RAIN_GEO} material={RAIN_MAT} />
       ))}
     </group>
   );
 }
 
-/** Real Kenney Streetlamp that lights up warmly at Sunset & Night */
+/** Real Kenney Streetlamp with zero-shader-cost emissive halo at Sunset & Night */
 function StreetLamp({
   position,
   rotation = [0, 0, 0],
@@ -138,11 +148,8 @@ function StreetLamp({
       </Suspense>
       {isLit && (
         <>
-          <mesh position={[0.22, 1.4, 0]}>
-            <sphereGeometry args={[0.085, 10, 10]} />
-            <meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={1.6} />
-          </mesh>
-          <pointLight position={[0.22, 1.32, 0]} intensity={1.4} distance={4.0} color="#fde047" />
+          <mesh position={[0.22, 1.4, 0]} geometry={LAMP_BULB_GEO} material={LAMP_BULB_MAT} />
+          <mesh position={[0.22, 1.38, 0]} geometry={LAMP_HALO_GEO} material={LAMP_HALO_MAT} />
         </>
       )}
     </group>

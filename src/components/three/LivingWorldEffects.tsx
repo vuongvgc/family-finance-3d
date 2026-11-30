@@ -3,6 +3,11 @@ import { useFrame } from '@react-three/fiber';
 import { Float, RoundedBox, Stars } from '@react-three/drei';
 import * as THREE from 'three';
 import type { TimeOfDay } from './SceneLighting';
+import { PARTICLE_SCALE } from '../../lib/devicePerf';
+
+const CLOUD_PUFF_MAIN = new THREE.SphereGeometry(0.52, 12, 12);
+const CLOUD_PUFF_RIGHT = new THREE.SphereGeometry(0.38, 10, 10);
+const CLOUD_PUFF_LEFT = new THREE.SphereGeometry(0.34, 10, 10);
 
 interface LivingWorldEffectsProps {
   timeOfDay: TimeOfDay;
@@ -85,16 +90,13 @@ function DriftingCloud({
 
   return (
     <group ref={ref} position={[initialX, y, z]} scale={scale}>
-      <mesh>
-        <sphereGeometry args={[0.52, 16, 16]} />
+      <mesh geometry={CLOUD_PUFF_MAIN}>
         <meshStandardMaterial color={color} roughness={0.95} />
       </mesh>
-      <mesh position={[0.45, -0.08, 0.06]}>
-        <sphereGeometry args={[0.38, 16, 16]} />
+      <mesh position={[0.45, -0.08, 0.06]} geometry={CLOUD_PUFF_RIGHT}>
         <meshStandardMaterial color={color} roughness={0.95} />
       </mesh>
-      <mesh position={[-0.42, -0.1, -0.05]}>
-        <sphereGeometry args={[0.34, 16, 16]} />
+      <mesh position={[-0.42, -0.1, -0.05]} geometry={CLOUD_PUFF_LEFT}>
         <meshStandardMaterial color={color} roughness={0.95} />
       </mesh>
     </group>
@@ -119,10 +121,18 @@ export function LivingWorldEffects({ timeOfDay, isOverBudget }: LivingWorldEffec
       {/* Starry Night Sky + Glowing Moon in Night Mode */}
       {isNight && (
         <>
-          <Stars radius={28} depth={20} count={900} factor={2.8} saturation={0.2} fade speed={0.8} />
+          <Stars
+            radius={28}
+            depth={20}
+            count={Math.round(800 * PARTICLE_SCALE)}
+            factor={2.8}
+            saturation={0.2}
+            fade
+            speed={0.8}
+          />
           <Float speed={1} floatIntensity={0.2} rotationIntensity={0}>
             <mesh position={[5.2, 6.2, -7.5]}>
-              <sphereGeometry args={[0.78, 24, 24]} />
+              <sphereGeometry args={[0.78, 18, 18]} />
               <meshStandardMaterial
                 color="#fef9c3"
                 emissive="#fde047"
@@ -146,7 +156,7 @@ export function LivingWorldEffects({ timeOfDay, isOverBudget }: LivingWorldEffec
       {FLOATING_ROCKS.map((rock, idx) => (
         <Float key={idx} speed={rock.speed} floatIntensity={0.35} rotationIntensity={0.15}>
           <group position={rock.pos} scale={rock.scale}>
-            <mesh castShadow>
+            <mesh>
               <dodecahedronGeometry args={[0.65, 0]} />
               <meshStandardMaterial color="#c2410c" roughness={0.95} />
             </mesh>

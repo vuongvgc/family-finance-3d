@@ -31,6 +31,8 @@ import { CutePet3D } from './CutePet3D';
 import { HologramBars3D } from './HologramBars3D';
 import { Fireworks3D } from './Fireworks3D';
 import { IslandVillageProps } from './IslandVillageProps';
+import { CanvasPerf } from './CanvasPerf';
+import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../lib/devicePerf';
 
 interface FamilyIsland3DProps {
   activeMember: MemberFilter;
@@ -40,6 +42,7 @@ interface FamilyIsland3DProps {
   selectedMonth: number;
   timeOfDay?: TimeOfDay;
   show3DBars?: boolean;
+  paused?: boolean;
   onSelectZone: (zone: ZoneId | null) => void;
 }
 
@@ -70,6 +73,18 @@ function CameraRig({ selectedZone }: { selectedZone: ZoneId | null }) {
   }, [camera]);
 
   useFrame(() => {
+    // Skip redundant camera/OrbitControls math once cinematic intro is done and user is freely orbiting
+    if (introDone.current && !selectedZone) {
+      if (
+        controlsRef.current &&
+        controlsRef.current.target.distanceToSquared(desiredTarget.current) > 0.0004
+      ) {
+        controlsRef.current.target.lerp(desiredTarget.current, 0.1);
+        controlsRef.current.update();
+      }
+      return;
+    }
+
     const preset = selectedZone ? CAMERA_PRESETS[selectedZone] : CAMERA_PRESETS.overview;
     desiredPos.current.set(...preset.pos);
     desiredTarget.current.set(...preset.target);
@@ -79,7 +94,7 @@ function CameraRig({ selectedZone }: { selectedZone: ZoneId | null }) {
       camera.position.lerp(desiredPos.current, 0.08);
     } else if (!introDone.current) {
       camera.position.lerp(desiredPos.current, 0.065);
-      if (camera.position.distanceTo(desiredPos.current) < 0.15) {
+      if (camera.position.distanceToSquared(desiredPos.current) < 0.0225) {
         introDone.current = true;
       }
     }
@@ -127,10 +142,10 @@ function ZoneLabel({
           e.stopPropagation();
           onSelect();
         }}
-        className={`group flex items-center gap-1 px-2.5 py-1 rounded-full shadow-lg border backdrop-blur-md transition-all whitespace-nowrap cursor-pointer ${
+        className={`group flex items-center gap-1 px-2.5 py-1 rounded-full shadow-md border will-change-transform transition-transform whitespace-nowrap cursor-pointer ${
           isSelected
             ? 'bg-slate-900 text-white border-slate-700 scale-110'
-            : 'bg-white/92 text-slate-800 border-white hover:scale-105'
+            : 'bg-white/95 text-slate-800 border-slate-200/80 hover:scale-105'
         }`}
       >
         <span className="text-xs">{meta.emoji}</span>
@@ -155,6 +170,7 @@ export function FamilyIsland3D({
   selectedMonth,
   timeOfDay = 'day',
   show3DBars = false,
+  paused = false,
   onSelectZone,
 }: FamilyIsland3DProps) {
   const filteredTx = useMemo(
@@ -204,13 +220,16 @@ export function FamilyIsland3D({
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      frameloop={paused ? 'never' : 'always'}
+      dpr={OPTIMAL_DPR}
+      gl={OPTIMAL_GL_CONFIG}
       camera={{ position: CAMERA_PRESETS.overview.pos, fov: 40 }}
       className="w-full h-full touch-none"
       onPointerMissed={() => {
         if (selectedZone) onSelectZone(null);
       }}
     >
+      <CanvasPerf />
       <color attach="background" args={[sky.bg]} />
       <fog attach="fog" args={[sky.fog, 15, 32]} />
 

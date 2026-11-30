@@ -14,6 +14,16 @@ interface GlbModelProps {
   ground?: boolean;
 }
 
+interface CachedBounds {
+  maxDim: number;
+  centerX: number;
+  centerZ: number;
+  minY: number;
+}
+
+// Cache bounding box measurements per GLB URL so vertex buffers are never re-scanned on room switches!
+const BOUNDS_CACHE = new Map<string, CachedBounds>();
+
 export function GlbModel({
   url,
   position = [0, 0, 0],
@@ -26,25 +36,35 @@ export function GlbModel({
 
   const { cloned, offset, computedScale } = useMemo(() => {
     const clone = scene.clone(true);
+    const shouldCastShadow = !url.includes('/rug.glb');
     clone.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
-        mesh.castShadow = true;
+        mesh.castShadow = shouldCastShadow;
         mesh.receiveShadow = true;
       }
     });
 
-    const box = new THREE.Box3().setFromObject(clone);
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
+    let bounds = BOUNDS_CACHE.get(url);
+    if (!bounds) {
+      const box = new THREE.Box3().setFromObject(clone);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      bounds = {
+        maxDim: Math.max(size.x, size.y, size.z) || 1,
+        centerX: center.x,
+        centerZ: center.z,
+        minY: box.min.y,
+      };
+      BOUNDS_CACHE.set(url, bounds);
+    }
 
-    const maxDim = Math.max(size.x, size.y, size.z) || 1;
-    const finalScale = targetSize ? (targetSize / maxDim) * scale : scale;
+    const finalScale = targetSize ? (targetSize / bounds.maxDim) * scale : scale;
 
     const computedOffset: [number, number, number] = ground
-      ? [-center.x * finalScale, -box.min.y * finalScale, -center.z * finalScale]
+      ? [-bounds.centerX * finalScale, -bounds.minY * finalScale, -bounds.centerZ * finalScale]
       : [0, 0, 0];
 
     return {
@@ -52,7 +72,7 @@ export function GlbModel({
       offset: computedOffset,
       computedScale: finalScale,
     };
-  }, [scene, scale, targetSize, ground]);
+  }, [url, scene, scale, targetSize, ground]);
 
   return (
     <group position={position} rotation={rotation}>

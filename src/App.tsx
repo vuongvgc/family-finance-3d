@@ -24,14 +24,13 @@ import {
   useFinanceStore,
 } from './store/useFinanceStore';
 import { FamilyGate } from './components/ui/FamilyGate';
-import { MemberSelectOverlay } from './components/ui/MemberSelectOverlay';
-import { FamilyIsland3D } from './components/three/FamilyIsland3D';
 import { resolveTimeOfDay, type TimeOfDay } from './components/three/SceneLighting';
 import { getSeasonMeta } from './components/three/SeasonalDecorations';
 import { ZoneDetailDrawer } from './components/ui/ZoneDetailDrawer';
 import { QuickAddModal } from './components/ui/QuickAddModal';
 import { PeriodPill } from './components/ui/PeriodPill';
 import { UndoToast } from './components/ui/UndoToast';
+import { usePageVisible } from './lib/devicePerf';
 import {
   FAMILY_MEMBERS,
   ZONES,
@@ -40,7 +39,13 @@ import {
   type ZoneId,
 } from './types/finance';
 
-// Lazy-load 5 interior 3D rooms & secondary modals for faster mobile 4G startup!
+// Lazy-load 3D worlds & secondary modals for instant mobile TTI!
+const MemberSelectOverlay = lazy(() =>
+  import('./components/ui/MemberSelectOverlay').then((m) => ({ default: m.MemberSelectOverlay }))
+);
+const FamilyIsland3D = lazy(() =>
+  import('./components/three/FamilyIsland3D').then((m) => ({ default: m.FamilyIsland3D }))
+);
 const HomeRoom3D = lazy(() =>
   import('./components/three/rooms/HomeRoom3D').then((m) => ({ default: m.HomeRoom3D }))
 );
@@ -79,6 +84,7 @@ export default function App() {
     showIncome,
     memberNames,
     recurringTemplates,
+    quickAddOpen,
     transactions,
     hydrate,
     syncNow,
@@ -202,39 +208,55 @@ export default function App() {
   }
 
   if (screen === 'select_member') {
-    return <MemberSelectOverlay />;
+    return (
+      <Suspense fallback={<div className="w-full h-full bg-sky-100" />}>
+        <MemberSelectOverlay />
+      </Suspense>
+    );
   }
 
   const isInsideRoom = activeWorld !== 'island';
   const activeZoneMeta = isInsideRoom ? ZONES[activeWorld] : null;
   const isInGarage = activeWorld === 'car' || activeWorld === 'motorbike';
   const seasonMeta = getSeasonMeta(selectedMonth);
+  const pageVisible = usePageVisible();
+
+  // Pause 3D WebGL loop completely (0% GPU/battery) when backgrounded or while typing in modals/drawers!
+  const isCanvasPaused =
+    !pageVisible ||
+    quickAddOpen ||
+    reportOpen ||
+    recurringOpen ||
+    settingsOpen ||
+    Boolean(selectedCategory);
 
   return (
     <div className="relative w-full h-full overflow-hidden">
       {/* 3D World Renderer: Main Island OR Lazy-Loaded Interior 3D Room */}
       <div className="absolute inset-0">
-        {activeWorld === 'island' && (
-          <FamilyIsland3D
-            activeMember={activeMember}
-            selectedZone={portalTarget}
-            transactions={periodTransactions}
-            monthlyBudget={
-              periodMode === 'year' ? session.monthly_budget * 12 : session.monthly_budget
-            }
-            selectedMonth={selectedMonth}
-            timeOfDay={activeTimeOfDay}
-            show3DBars={show3DBars}
-            onSelectZone={handleEnterZoneWorld}
-          />
-        )}
+        <Suspense fallback={<div className="w-full h-full bg-sky-100" />}>
+          {activeWorld === 'island' && (
+            <FamilyIsland3D
+              activeMember={activeMember}
+              selectedZone={portalTarget}
+              transactions={periodTransactions}
+              monthlyBudget={
+                periodMode === 'year' ? session.monthly_budget * 12 : session.monthly_budget
+              }
+              selectedMonth={selectedMonth}
+              timeOfDay={activeTimeOfDay}
+              show3DBars={show3DBars}
+              paused={isCanvasPaused}
+              onSelectZone={handleEnterZoneWorld}
+            />
+          )}
 
-        <Suspense fallback={null}>
           {activeWorld === 'home' && (
             <HomeRoom3D
               activeMember={activeMember}
               selectedCategory={selectedCategory}
               transactions={periodTransactions}
+              paused={isCanvasPaused}
               onSelectCategory={setSelectedCategory}
             />
           )}
@@ -245,6 +267,7 @@ export default function App() {
               activeMember={activeMember}
               selectedCategory={selectedCategory}
               transactions={periodTransactions}
+              paused={isCanvasPaused}
               onSelectCategory={setSelectedCategory}
             />
           )}
@@ -254,6 +277,7 @@ export default function App() {
               activeMember={activeMember}
               selectedCategory={selectedCategory}
               transactions={periodTransactions}
+              paused={isCanvasPaused}
               onSelectCategory={setSelectedCategory}
             />
           )}
@@ -263,6 +287,7 @@ export default function App() {
               activeMember={activeMember}
               selectedCategory={selectedCategory}
               transactions={periodTransactions}
+              paused={isCanvasPaused}
               onSelectCategory={setSelectedCategory}
             />
           )}
@@ -272,6 +297,7 @@ export default function App() {
               activeMember={activeMember}
               selectedCategory={selectedCategory}
               transactions={periodTransactions}
+              paused={isCanvasPaused}
               onSelectCategory={setSelectedCategory}
             />
           )}

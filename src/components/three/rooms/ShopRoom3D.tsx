@@ -9,12 +9,16 @@ import {
 import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
+import { ResponsiveFov } from '../ResponsiveFov';
+import { CanvasPerf } from '../CanvasPerf';
+import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../../lib/devicePerf';
 import { RoomStation } from './RoomStation';
 
 interface ShopRoom3DProps {
   activeMember: MemberFilter;
   selectedCategory: string | null;
   transactions: Transaction[];
+  paused?: boolean;
   onSelectCategory: (cat: string | null) => void;
 }
 
@@ -22,6 +26,7 @@ export function ShopRoom3D({
   activeMember,
   selectedCategory,
   transactions,
+  paused = false,
   onSelectCategory,
 }: ShopRoom3DProps) {
   const totals = useMemo(() => {
@@ -46,17 +51,21 @@ export function ShopRoom3D({
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      frameloop={paused ? 'never' : 'always'}
+      dpr={OPTIMAL_DPR}
+      gl={OPTIMAL_GL_CONFIG}
       camera={{ position: [7.6, 6.8, 7.8], fov: 40 }}
       className="w-full h-full touch-none"
       onPointerMissed={() => {
         if (selectedCategory) onSelectCategory(null);
       }}
     >
+      <CanvasPerf />
       <color attach="background" args={['#fce7f3']} />
       <fog attach="fog" args={['#fce7f3', 13, 25]} />
 
       <SceneLighting mood="pink" sparkles={true} />
+      <ResponsiveFov desktopFov={40} mobileFov={54} />
 
       <group position={[0, -0.8, 0]}>
         {/* Pastel Boutique Floor */}

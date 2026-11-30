@@ -9,12 +9,16 @@ import {
 import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
+import { ResponsiveFov } from '../ResponsiveFov';
+import { CanvasPerf } from '../CanvasPerf';
+import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../../lib/devicePerf';
 import { RoomStation } from './RoomStation';
 
 interface EducationRoom3DProps {
   activeMember: MemberFilter;
   selectedCategory: string | null;
   transactions: Transaction[];
+  paused?: boolean;
   onSelectCategory: (cat: string | null) => void;
 }
 
@@ -22,6 +26,7 @@ export function EducationRoom3D({
   activeMember,
   selectedCategory,
   transactions,
+  paused = false,
   onSelectCategory,
 }: EducationRoom3DProps) {
   const totals = useMemo(() => {
@@ -44,17 +49,21 @@ export function EducationRoom3D({
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      frameloop={paused ? 'never' : 'always'}
+      dpr={OPTIMAL_DPR}
+      gl={OPTIMAL_GL_CONFIG}
       camera={{ position: [7.4, 6.6, 7.6], fov: 40 }}
       className="w-full h-full touch-none"
       onPointerMissed={() => {
         if (selectedCategory) onSelectCategory(null);
       }}
     >
+      <CanvasPerf />
       <color attach="background" args={['#e0e7ff']} />
       <fog attach="fog" args={['#e0e7ff', 13, 25]} />
 
       <SceneLighting mood="cool" sparkles={true} />
+      <ResponsiveFov desktopFov={40} mobileFov={54} />
 
       <group position={[0, -0.8, 0]}>
         {/* Study Room Floor */}

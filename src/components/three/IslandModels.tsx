@@ -14,13 +14,24 @@ interface InteractiveModelProps {
 function useHoverBounce(isSelected: boolean, hovered: boolean) {
   const ref = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
-    if (!ref.current) return;
+    const group = ref.current;
+    if (!group) return;
     const targetScale = isSelected ? 1.08 : hovered ? 1.04 : 1;
-    ref.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.12);
+    const curScale = group.scale.x;
+    const scaleDiff = Math.abs(curScale - targetScale);
+
+    // Zero matrix updates when building/vehicle is idle at rest!
+    if (!isSelected && !hovered && scaleDiff < 0.001 && Math.abs(group.position.y) < 0.001) {
+      return;
+    }
+
+    if (scaleDiff >= 0.001) {
+      group.scale.setScalar(THREE.MathUtils.lerp(curScale, targetScale, 0.14));
+    }
     if (isSelected) {
-      ref.current.position.y = Math.sin(clock.getElapsedTime() * 3.2) * 0.04;
+      group.position.y = Math.sin(clock.getElapsedTime() * 3.2) * 0.04;
     } else {
-      ref.current.position.y = THREE.MathUtils.lerp(ref.current.position.y, 0, 0.12);
+      group.position.y = THREE.MathUtils.lerp(group.position.y, 0, 0.14);
     }
   });
   return ref;

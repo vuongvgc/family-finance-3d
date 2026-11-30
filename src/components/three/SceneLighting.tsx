@@ -1,4 +1,10 @@
 import { Environment, Lightformer, Sparkles } from '@react-three/drei';
+import {
+  ENV_RESOLUTION,
+  IS_MOBILE_DEVICE,
+  PARTICLE_SCALE,
+  SHADOW_MAP_SIZE,
+} from '../../lib/devicePerf';
 
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 
@@ -48,7 +54,7 @@ export function SceneLighting({
 
   return (
     <>
-      <Environment resolution={256} frames={1}>
+      <Environment resolution={ENV_RESOLUTION} frames={1}>
         <Lightformer
           form="rect"
           intensity={isNight ? 0.55 : isOvercast ? 1.0 : 1.8}
@@ -85,16 +91,16 @@ export function SceneLighting({
         args={[
           isNight ? '#6366f1' : '#ffffff',
           isNight ? '#1e293b' : '#cbd5e1',
-          isNight ? 0.5 : isOvercast ? 0.65 : 0.85,
+          isNight ? 0.6 : isOvercast ? 0.65 : 0.85,
         ]}
       />
 
       <directionalLight
         position={isSunset ? [10, 6, 5] : [7, 12, 7]}
-        intensity={isNight ? 0.65 : isOvercast ? 0.9 : 1.55}
+        intensity={isNight ? 0.7 : isOvercast ? 0.9 : 1.55}
         color={sunColor}
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[SHADOW_MAP_SIZE, SHADOW_MAP_SIZE]}
         shadow-bias={-0.0004}
         shadow-camera-left={-8}
         shadow-camera-right={8}
@@ -102,23 +108,23 @@ export function SceneLighting({
         shadow-camera-bottom={-8}
       />
 
-      {/* Warm cozy lamp glow across the island at night */}
+      {/* Consolidated warm cozy night glow (cuts 4 pointLight shader loops down to 1 on mobile!) */}
       {isNight && (
         <>
-          <pointLight position={[-0.7, 1.8, -0.5]} intensity={2.4} distance={6} color="#fde047" />
-          <pointLight position={[2.4, 1.8, -0.6]} intensity={2.0} distance={5} color="#f472b6" />
-          <pointLight position={[-3.2, 1.8, -0.4]} intensity={1.8} distance={5} color="#818cf8" />
-          <pointLight position={[1.8, 1.0, 2.2]} intensity={1.6} distance={4.5} color="#fef08a" />
+          <pointLight position={[0, 2.2, 0.2]} intensity={2.6} distance={9.5} color="#fde047" />
+          {!IS_MOBILE_DEVICE && (
+            <pointLight position={[2.4, 1.8, -0.6]} intensity={1.6} distance={5.5} color="#f472b6" />
+          )}
         </>
       )}
 
-      {!isNight && (
+      {!isNight && !IS_MOBILE_DEVICE && (
         <directionalLight position={[-6, 5, -5]} intensity={0.45} color="#bae6fd" />
       )}
 
       {sparkles && !isOvercast && (
         <Sparkles
-          count={isNight ? 55 : 28}
+          count={Math.max(10, Math.round((isNight ? 48 : 24) * PARTICLE_SCALE))}
           scale={[10, 4.5, 10]}
           position={[0, 2.0, 0]}
           size={isNight ? 3.2 : 2.2}

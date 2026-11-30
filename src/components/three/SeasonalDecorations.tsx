@@ -1,4 +1,5 @@
 import { Float, RoundedBox, Sparkles } from '@react-three/drei';
+import { PARTICLE_SCALE } from '../../lib/devicePerf';
 
 export interface SeasonMeta {
   id: string;
@@ -192,7 +193,7 @@ export function SeasonalDecorations({ month }: { month: number }) {
     <group>
       {/* Seasonal Falling / Floating Particles (Snow, Petals, Leaves, Fireflies) */}
       <Sparkles
-        count={meta.particleCount}
+        count={Math.max(12, Math.round(meta.particleCount * PARTICLE_SCALE))}
         scale={[10, 4.8, 9]}
         position={[0, 2.2, 0]}
         size={meta.id === 'christmas' ? 3.4 : 2.6}

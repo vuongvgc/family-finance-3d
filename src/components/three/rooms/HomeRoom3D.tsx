@@ -10,12 +10,15 @@ import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
 import { ResponsiveFov } from '../ResponsiveFov';
+import { CanvasPerf } from '../CanvasPerf';
+import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../../lib/devicePerf';
 import { RoomStation } from './RoomStation';
 
 interface HomeRoom3DProps {
   activeMember: MemberFilter;
   selectedCategory: string | null;
   transactions: Transaction[];
+  paused?: boolean;
   onSelectCategory: (cat: string | null) => void;
 }
 
@@ -23,6 +26,7 @@ export function HomeRoom3D({
   activeMember,
   selectedCategory,
   transactions,
+  paused = false,
   onSelectCategory,
 }: HomeRoom3DProps) {
   const homeTx = useMemo(
@@ -55,13 +59,16 @@ export function HomeRoom3D({
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      frameloop={paused ? 'never' : 'always'}
+      dpr={OPTIMAL_DPR}
+      gl={OPTIMAL_GL_CONFIG}
       camera={{ position: [8.8, 7.8, 9.0], fov: 44 }}
       className="w-full h-full touch-none"
       onPointerMissed={() => {
         if (selectedCategory) onSelectCategory(null);
       }}
     >
+      <CanvasPerf />
       <color attach="background" args={['#ffedd5']} />
       <fog attach="fog" args={['#ffedd5', 13, 25]} />
 

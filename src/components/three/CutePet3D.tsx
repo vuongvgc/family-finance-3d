@@ -3,6 +3,11 @@ import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 
+const HEART_GEO = new THREE.DodecahedronGeometry(0.09, 0);
+const HEART_MAT = new THREE.MeshBasicMaterial({ color: '#f43f5e' });
+const PAW_GEO = new THREE.CylinderGeometry(0.042, 0.042, 0.14, 8);
+const PAW_MAT = new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.7 });
+
 /**
  * Adorable 3D Corgi-style Family Puppy trotting happily around the island courtyard.
  * Tapping the puppy makes it hop joyfully and emit floating pink hearts!
@@ -111,23 +116,23 @@ export function CutePet3D() {
           <meshStandardMaterial color="#0f172a" roughness={0.2} />
         </mesh>
         {/* Pointy Corgi Ears */}
-        <mesh position={[-0.1, 0.56, 0.24]} rotation={[0, 0, 0.2]} castShadow>
+        <mesh position={[-0.1, 0.56, 0.24]} rotation={[0, 0, 0.2]}>
           <coneGeometry args={[0.065, 0.14, 4]} />
           <meshStandardMaterial color="#d97706" roughness={0.7} />
         </mesh>
-        <mesh position={[0.1, 0.56, 0.24]} rotation={[0, 0, -0.2]} castShadow>
+        <mesh position={[0.1, 0.56, 0.24]} rotation={[0, 0, -0.2]}>
           <coneGeometry args={[0.065, 0.14, 4]} />
           <meshStandardMaterial color="#d97706" roughness={0.7} />
         </mesh>
         {/* Red Collar */}
         <mesh position={[0, 0.3, 0.22]} rotation={[Math.PI / 2.4, 0, 0]}>
-          <torusGeometry args={[0.12, 0.022, 8, 16]} />
+          <torusGeometry args={[0.12, 0.022, 6, 12]} />
           <meshStandardMaterial color="#ef4444" roughness={0.4} />
         </mesh>
 
         {/* Wagging Tail */}
-        <mesh ref={tailRef} position={[0, 0.32, -0.28]} rotation={[-0.6, 0, 0]} castShadow>
-          <capsuleGeometry args={[0.04, 0.14, 6, 10]} />
+        <mesh ref={tailRef} position={[0, 0.32, -0.28]} rotation={[-0.6, 0, 0]}>
+          <capsuleGeometry args={[0.04, 0.14, 4, 8]} />
           <meshStandardMaterial color="#fef3c7" roughness={0.65} />
         </mesh>
 
@@ -138,24 +143,14 @@ export function CutePet3D() {
           [-0.1, 0.07, -0.16],
           [0.1, 0.07, -0.16],
         ].map(([x, y, z], idx) => (
-          <mesh key={idx} position={[x, y, z]} castShadow>
-            <cylinderGeometry args={[0.042, 0.042, 0.14, 10]} />
-            <meshStandardMaterial color="#fef3c7" roughness={0.7} />
-          </mesh>
+          <mesh key={idx} position={[x, y, z]} geometry={PAW_GEO} material={PAW_MAT} />
         ))}
       </group>
 
       {/* Joyful Pink Hearts when tapped */}
       <group ref={heartsRef} visible={false}>
         {Array.from({ length: 5 }).map((_, idx) => (
-          <mesh key={idx}>
-            <dodecahedronGeometry args={[0.09, 0]} />
-            <meshStandardMaterial
-              color="#f43f5e"
-              emissive="#fb7185"
-              emissiveIntensity={0.65}
-            />
-          </mesh>
+          <mesh key={idx} geometry={HEART_GEO} material={HEART_MAT} />
         ))}
       </group>
     </group>

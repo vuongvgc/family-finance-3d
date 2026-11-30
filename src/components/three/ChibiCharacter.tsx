@@ -27,19 +27,25 @@ export function ChibiCharacter({
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
-    if (groupRef.current) {
+    const group = groupRef.current;
+    if (group) {
       const targetScale = scale * member.heightScale * (isSelected ? 1.12 : 1);
-      groupRef.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
+      const curScale = group.scale.x;
+      if (Math.abs(curScale - targetScale) > 0.001) {
+        group.scale.setScalar(THREE.MathUtils.lerp(curScale, targetScale, 0.12));
+      }
 
-      const bounce = isSelected ? Math.abs(Math.sin(t * 4.5)) * 0.16 : Math.sin(t * 2 + position[0]) * 0.03;
-      groupRef.current.position.y = position[1] + bounce;
+      const bounce = isSelected
+        ? Math.abs(Math.sin(t * 4.5)) * 0.16
+        : Math.sin(t * 2 + position[0]) * 0.03;
+      group.position.y = position[1] + bounce;
     }
 
     if (rightArmRef.current) {
       if (isSelected) {
         rightArmRef.current.rotation.z = 2.3 + Math.sin(t * 8) * 0.35;
-      } else {
-        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, -0.2, 0.1);
+      } else if (Math.abs(rightArmRef.current.rotation.z + 0.2) > 0.002) {
+        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, -0.2, 0.12);
       }
     }
 
@@ -81,10 +87,10 @@ export function ChibiCharacter({
       </mesh>
 
       {/* Shoes */}
-      <RoundedBox args={[0.2, 0.1, 0.28]} radius={0.04} position={[-0.14, 0.06, 0.04]} castShadow>
+      <RoundedBox args={[0.2, 0.1, 0.28]} radius={0.04} position={[-0.14, 0.06, 0.04]}>
         <meshStandardMaterial color={member.accentColor} roughness={0.5} />
       </RoundedBox>
-      <RoundedBox args={[0.2, 0.1, 0.28]} radius={0.04} position={[0.14, 0.06, 0.04]} castShadow>
+      <RoundedBox args={[0.2, 0.1, 0.28]} radius={0.04} position={[0.14, 0.06, 0.04]}>
         <meshStandardMaterial color={member.accentColor} roughness={0.5} />
       </RoundedBox>
 
@@ -95,7 +101,7 @@ export function ChibiCharacter({
 
       {/* Collar / Overall detail */}
       {isKid ? (
-        <RoundedBox args={[0.42, 0.28, 0.39]} radius={0.08} position={[0, 0.56, 0.01]} castShadow>
+        <RoundedBox args={[0.42, 0.28, 0.39]} radius={0.08} position={[0, 0.56, 0.01]}>
           <meshStandardMaterial color="#38bdf8" roughness={0.6} />
         </RoundedBox>
       ) : (
@@ -107,24 +113,24 @@ export function ChibiCharacter({
 
       {/* Left Arm */}
       <group position={[-0.34, 0.82, 0]} rotation={[0, 0, 0.2]}>
-        <mesh position={[0, -0.15, 0]} castShadow>
-          <capsuleGeometry args={[0.08, 0.26, 8, 12]} />
+        <mesh position={[0, -0.15, 0]}>
+          <capsuleGeometry args={[0.08, 0.26, 6, 10]} />
           <meshStandardMaterial color={member.color} roughness={0.6} />
         </mesh>
-        <mesh position={[0, -0.32, 0]} castShadow>
-          <sphereGeometry args={[0.085, 12, 12]} />
+        <mesh position={[0, -0.32, 0]}>
+          <sphereGeometry args={[0.085, 10, 10]} />
           <meshStandardMaterial color={member.skinColor} roughness={0.6} />
         </mesh>
       </group>
 
       {/* Right Arm (waves when selected) */}
       <group ref={rightArmRef} position={[0.34, 0.82, 0]} rotation={[0, 0, -0.2]}>
-        <mesh position={[0, -0.15, 0]} castShadow>
-          <capsuleGeometry args={[0.08, 0.26, 8, 12]} />
+        <mesh position={[0, -0.15, 0]}>
+          <capsuleGeometry args={[0.08, 0.26, 6, 10]} />
           <meshStandardMaterial color={member.color} roughness={0.6} />
         </mesh>
-        <mesh position={[0, -0.32, 0]} castShadow>
-          <sphereGeometry args={[0.085, 12, 12]} />
+        <mesh position={[0, -0.32, 0]}>
+          <sphereGeometry args={[0.085, 10, 10]} />
           <meshStandardMaterial color={member.skinColor} roughness={0.6} />
         </mesh>
       </group>
@@ -133,20 +139,20 @@ export function ChibiCharacter({
       <group ref={headRef} position={[0, 1.32, 0]}>
         {/* Face */}
         <mesh castShadow>
-          <sphereGeometry args={[0.38, 24, 24]} />
+          <sphereGeometry args={[0.38, 18, 18]} />
           <meshStandardMaterial color={member.skinColor} roughness={0.55} />
         </mesh>
 
         {/* Hair cap */}
-        <mesh position={[0, 0.08, -0.04]} castShadow>
-          <sphereGeometry args={[0.395, 24, 24, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
+        <mesh position={[0, 0.08, -0.04]}>
+          <sphereGeometry args={[0.395, 18, 18, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
           <meshStandardMaterial color={member.hairColor} roughness={0.75} />
         </mesh>
 
         {/* Hair Bun for Vo & Ngoai */}
         {hasBun && (
-          <mesh position={[0, 0.36, -0.2]} castShadow>
-            <sphereGeometry args={[0.16, 16, 16]} />
+          <mesh position={[0, 0.36, -0.2]}>
+            <sphereGeometry args={[0.16, 12, 12]} />
             <meshStandardMaterial color={member.hairColor} roughness={0.75} />
           </mesh>
         )}
@@ -154,16 +160,16 @@ export function ChibiCharacter({
         {/* Bear-ear beanie for Winie */}
         {isKid && (
           <group position={[0, 0.12, 0]}>
-            <mesh position={[-0.26, 0.26, 0]} castShadow>
-              <sphereGeometry args={[0.12, 16, 16]} />
+            <mesh position={[-0.26, 0.26, 0]}>
+              <sphereGeometry args={[0.12, 12, 12]} />
               <meshStandardMaterial color="#f59e0b" roughness={0.65} />
             </mesh>
-            <mesh position={[0.26, 0.26, 0]} castShadow>
-              <sphereGeometry args={[0.12, 16, 16]} />
+            <mesh position={[0.26, 0.26, 0]}>
+              <sphereGeometry args={[0.12, 12, 12]} />
               <meshStandardMaterial color="#f59e0b" roughness={0.65} />
             </mesh>
-            <mesh position={[0, 0.04, 0]} castShadow>
-              <sphereGeometry args={[0.405, 24, 24, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
+            <mesh position={[0, 0.04, 0]}>
+              <sphereGeometry args={[0.405, 18, 18, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
               <meshStandardMaterial color="#fbbf24" roughness={0.65} />
             </mesh>
           </group>

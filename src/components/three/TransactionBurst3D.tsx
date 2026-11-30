@@ -2,6 +2,11 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { ZoneId } from '../../types/finance';
+import { IS_MOBILE_DEVICE } from '../../lib/devicePerf';
+
+const COIN_GEO = new THREE.CylinderGeometry(0.13, 0.13, 0.04, 12);
+const GEM_GEO = new THREE.OctahedronGeometry(0.12, 0);
+const RING_GEO = new THREE.RingGeometry(0.75, 0.95, 24);
 
 export interface BurstEvent {
   id: number;
@@ -26,12 +31,26 @@ export function TransactionBurst3D({ burst }: { burst: BurstEvent | null }) {
 
 function BurstInstance({ burst }: { burst: BurstEvent }) {
   const startTime = useRef<number | null>(null);
+  const finishedRef = useRef(false);
   const groupRef = useRef<THREE.Group>(null);
   const ringRef = useRef<THREE.Mesh>(null);
   const target = ZONE_COORDS[burst.zone];
 
+  const particleMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: burst.isSavings ? '#facc15' : burst.color,
+        emissive: burst.isSavings ? '#f59e0b' : burst.color,
+        emissiveIntensity: 0.65,
+        metalness: burst.isSavings ? 0.8 : 0.2,
+        roughness: 0.2,
+      }),
+    [burst.isSavings, burst.color]
+  );
+
   const particles = useMemo(() => {
-    const count = burst.isSavings ? 16 : 12;
+    const baseCount = burst.isSavings ? 16 : 12;
+    const count = IS_MOBILE_DEVICE ? Math.round(baseCount * 0.75) : baseCount;
     return Array.from({ length: count }).map((_, i) => {
       const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
       const radius = 1.1 + Math.random() * 1.4;
@@ -41,39 +60,47 @@ function BurstInstance({ burst }: { burst: BurstEvent }) {
         startZ: target[2] + Math.sin(angle) * radius,
         peakY: target[1] + 3.4 + Math.random() * 1.0,
         delay: i * 0.035,
-        spin: (Math.random() - 0.5) * 10,
       };
     });
   }, [burst.isSavings, target]);
 
   useFrame(({ clock }) => {
+    if (finishedRef.current) return;
     if (startTime.current === null) {
       startTime.current = clock.getElapsedTime();
     }
     const elapsed = clock.getElapsedTime() - startTime.current;
     const duration = 1.45;
 
+    if (elapsed > duration + 0.1) {
+      if (groupRef.current) groupRef.current.visible = false;
+      if (ringRef.current) ringRef.current.visible = false;
+      finishedRef.current = true;
+      return;
+    }
+
     if (groupRef.current) {
-      groupRef.current.children.forEach((child, idx) => {
+      const children = groupRef.current.children;
+      for (let idx = 0; idx < children.length; idx++) {
+        const child = children[idx];
         const p = particles[idx];
-        if (!p) return;
+        if (!p) continue;
         const t = Math.max(0, Math.min(1, (elapsed - p.delay) / 0.85));
         if (t <= 0 || elapsed > duration) {
           child.visible = false;
-          return;
+          continue;
         }
         child.visible = true;
-        // Parabolic arc into the target building/vehicle
-        const ease = 1 - Math.pow(1 - t, 2);
+        const ease = 1 - (1 - t) * (1 - t);
         child.position.x = THREE.MathUtils.lerp(p.startX, target[0], ease);
         child.position.z = THREE.MathUtils.lerp(p.startZ, target[2], ease);
-        const arcY = (1 - t) * (1 - t) * p.startY + 2 * (1 - t) * t * p.peakY + t * t * target[1];
-        child.position.y = arcY;
+        child.position.y =
+          (1 - t) * (1 - t) * p.startY + 2 * (1 - t) * t * p.peakY + t * t * target[1];
         child.rotation.y += 0.14;
         child.rotation.x += 0.08;
         const scale = t > 0.8 ? (1 - t) * 5 : Math.min(1, t * 4);
         child.scale.setScalar(Math.max(0.01, scale));
-      });
+      }
     }
 
     if (ringRef.current) {
@@ -81,44 +108,31 @@ function BurstInstance({ burst }: { burst: BurstEvent }) {
       ringRef.current.visible = rt > 0 && rt < 1;
       const s = 0.5 + rt * 2.4;
       ringRef.current.scale.set(s, s, 1);
-      const mat = ringRef.current.material as THREE.MeshStandardMaterial;
+      const mat = ringRef.current.material as THREE.MeshBasicMaterial;
       mat.opacity = (1 - rt) * 0.85;
     }
   });
+
+  const geo = burst.isSavings ? COIN_GEO : GEM_GEO;
 
   return (
     <group>
       <group ref={groupRef}>
         {particles.map((_, i) => (
-          <mesh key={i} castShadow>
-            {burst.isSavings ? (
-              <cylinderGeometry args={[0.13, 0.13, 0.04, 16]} />
-            ) : (
-              <octahedronGeometry args={[0.12, 0]} />
-            )}
-            <meshStandardMaterial
-              color={burst.isSavings ? '#facc15' : burst.color}
-              emissive={burst.isSavings ? '#f59e0b' : burst.color}
-              emissiveIntensity={0.65}
-              metalness={burst.isSavings ? 0.8 : 0.2}
-              roughness={0.2}
-            />
-          </mesh>
+          <mesh key={i} geometry={geo} material={particleMat} />
         ))}
       </group>
 
       {/* Expanding Shockwave Ring on the ground */}
       <mesh
         ref={ringRef}
+        geometry={RING_GEO}
         position={[target[0], 0.06, target[2]]}
         rotation={[-Math.PI / 2, 0, 0]}
         visible={false}
       >
-        <ringGeometry args={[0.75, 0.95, 32]} />
-        <meshStandardMaterial
+        <meshBasicMaterial
           color={burst.isSavings ? '#facc15' : burst.color}
-          emissive={burst.isSavings ? '#f59e0b' : burst.color}
-          emissiveIntensity={0.9}
           transparent
           opacity={0.8}
         />
