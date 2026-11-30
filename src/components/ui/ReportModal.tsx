@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, Eye, EyeOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   CATEGORIES,
   FAMILY_MEMBERS,
@@ -14,6 +15,8 @@ import {
   useFinanceStore,
 } from '../../store/useFinanceStore';
 import { exportTransactionsToCSV } from '../../lib/csvExport';
+
+const SEARCH_PAGE_SIZE = 40;
 
 interface ReportModalProps {
   open: boolean;
@@ -33,10 +36,29 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
     openQuickAdd,
     openEditTransaction,
     deleteTransaction,
-  } = useFinanceStore();
+  } = useFinanceStore(
+    useShallow((s) => ({
+      session: s.session,
+      transactions: s.transactions,
+      periodMode: s.periodMode,
+      selectedYear: s.selectedYear,
+      selectedMonth: s.selectedMonth,
+      showIncome: s.showIncome,
+      memberNames: s.memberNames,
+      toggleShowIncome: s.toggleShowIncome,
+      openQuickAdd: s.openQuickAdd,
+      openEditTransaction: s.openEditTransaction,
+      deleteTransaction: s.deleteTransaction,
+    }))
+  );
 
   const [tab, setTab] = useState<'overview' | 'search'>('overview');
   const [query, setQuery] = useState('');
+  const [searchLimit, setSearchLimit] = useState(SEARCH_PAGE_SIZE);
+
+  useEffect(() => {
+    setSearchLimit(SEARCH_PAGE_SIZE);
+  }, [query, selectedYear, selectedMonth, periodMode]);
 
   const periodTx = useMemo(
     () => filterTransactionsByPeriod(transactions, periodMode, selectedYear, selectedMonth),
@@ -493,84 +515,108 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
               />
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-2">
+            <div
+              className="flex-1 overflow-y-auto space-y-2"
+              onScroll={(e) => {
+                if (searchLimit >= searchedList.length) return;
+                const el = e.currentTarget;
+                if (el.scrollHeight - el.scrollTop - el.clientHeight < 180) {
+                  setSearchLimit((prev) => Math.min(searchedList.length, prev + SEARCH_PAGE_SIZE));
+                }
+              }}
+            >
               {searchedList.length === 0 ? (
                 <p className="text-center text-xs font-semibold text-slate-400 py-10">
                   Không tìm thấy giao dịch nào khớp &ldquo;{query}&rdquo;
                 </p>
               ) : (
-                searchedList.map((tx) => {
-                  const isInc = isIncomeTransaction(tx);
-                  const member = FAMILY_MEMBERS.find((m) => m.id === tx.member_id);
-                  const cat = isInc
-                    ? INCOME_CATEGORIES.find((c) => c.id === tx.category)
-                    : CATEGORIES.find((c) => c.id === tx.category);
-                  const dateStr = new Date(tx.spent_at).toLocaleDateString('vi-VN', {
-                    day: '2-digit',
-                    month: '2-digit',
-                  });
+                <>
+                  {searchedList.slice(0, searchLimit).map((tx) => {
+                    const isInc = isIncomeTransaction(tx);
+                    const member = FAMILY_MEMBERS.find((m) => m.id === tx.member_id);
+                    const cat = isInc
+                      ? INCOME_CATEGORIES.find((c) => c.id === tx.category)
+                      : CATEGORIES.find((c) => c.id === tx.category);
+                    const dateStr = new Date(tx.spent_at).toLocaleDateString('vi-VN', {
+                      day: '2-digit',
+                      month: '2-digit',
+                    });
 
-                  return (
-                    <div
-                      key={tx.id}
-                      className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-100"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-slate-700">
-                            {member?.emoji} {memberNames[tx.member_id] || member?.name}
-                          </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
-                            {cat?.label ?? tx.category}
-                          </span>
-                          {tx.payment_method === 'credit_card' && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700">
-                              💳 Thẻ
+                    return (
+                      <div
+                        key={tx.id}
+                        className="tx-item-cv flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-100"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-bold text-slate-700">
+                              {member?.emoji} {memberNames[tx.member_id] || member?.name}
                             </span>
-                          )}
-                          <span className="text-[10px] font-semibold text-slate-400">
-                            {dateStr}
-                          </span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
+                              {cat?.label ?? tx.category}
+                            </span>
+                            {tx.payment_method === 'credit_card' && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700">
+                                💳 Thẻ
+                              </span>
+                            )}
+                            <span className="text-[10px] font-semibold text-slate-400">
+                              {dateStr}
+                            </span>
+                          </div>
+                          <p className="text-xs font-bold text-slate-800 truncate mt-0.5">
+                            {tx.note || cat?.label}
+                          </p>
                         </div>
-                        <p className="text-xs font-bold text-slate-800 truncate mt-0.5">
-                          {tx.note || cat?.label}
-                        </p>
-                      </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span
-                          className={`text-xs font-extrabold mr-1 ${
-                            isInc || tx.category === 'savings'
-                              ? 'text-emerald-600'
-                              : 'text-slate-900'
-                          }`}
-                        >
-                          {isInc || tx.category === 'savings' ? '+' : '-'}
-                          {formatVND(tx.amount)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            openEditTransaction(tx);
-                          }}
-                          title="Sửa"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteTransaction(tx.id)}
-                          title="Xóa"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span
+                            className={`text-xs font-extrabold mr-1 ${
+                              isInc || tx.category === 'savings'
+                                ? 'text-emerald-600'
+                                : 'text-slate-900'
+                            }`}
+                          >
+                            {isInc || tx.category === 'savings' ? '+' : '-'}
+                            {formatVND(tx.amount)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              openEditTransaction(tx);
+                            }}
+                            title="Sửa"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteTransaction(tx.id)}
+                            title="Xóa"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
+                    );
+                  })}
+                  {searchLimit < searchedList.length && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSearchLimit((prev) =>
+                          Math.min(searchedList.length, prev + SEARCH_PAGE_SIZE)
+                        )
+                      }
+                      className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
+                    >
+                      Xem thêm ({searchedList.length - searchLimit} giao dịch nữa)
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>

@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   ArrowLeft,
   BarChart3,
@@ -24,8 +25,11 @@ import {
   useFinanceStore,
 } from './store/useFinanceStore';
 import { FamilyGate } from './components/ui/FamilyGate';
-import { resolveTimeOfDay, type TimeOfDay } from './components/three/SceneLighting';
-import { getSeasonMeta } from './components/three/SeasonalDecorations';
+import {
+  getSeasonMeta,
+  resolveTimeOfDay,
+  type TimeOfDay,
+} from './lib/worldMeta';
 import { ZoneDetailDrawer } from './components/ui/ZoneDetailDrawer';
 import { QuickAddModal } from './components/ui/QuickAddModal';
 import { PeriodPill } from './components/ui/PeriodPill';
@@ -43,23 +47,8 @@ import {
 const MemberSelectOverlay = lazy(() =>
   import('./components/ui/MemberSelectOverlay').then((m) => ({ default: m.MemberSelectOverlay }))
 );
-const FamilyIsland3D = lazy(() =>
-  import('./components/three/FamilyIsland3D').then((m) => ({ default: m.FamilyIsland3D }))
-);
-const HomeRoom3D = lazy(() =>
-  import('./components/three/rooms/HomeRoom3D').then((m) => ({ default: m.HomeRoom3D }))
-);
-const GarageRoom3D = lazy(() =>
-  import('./components/three/rooms/GarageRoom3D').then((m) => ({ default: m.GarageRoom3D }))
-);
-const ShopRoom3D = lazy(() =>
-  import('./components/three/rooms/ShopRoom3D').then((m) => ({ default: m.ShopRoom3D }))
-);
-const EducationRoom3D = lazy(() =>
-  import('./components/three/rooms/EducationRoom3D').then((m) => ({ default: m.EducationRoom3D }))
-);
-const TravelRoom3D = lazy(() =>
-  import('./components/three/rooms/TravelRoom3D').then((m) => ({ default: m.TravelRoom3D }))
+const World3DCanvas = lazy(() =>
+  import('./components/three/World3DCanvas').then((m) => ({ default: m.World3DCanvas }))
 );
 const ReportModal = lazy(() =>
   import('./components/ui/ReportModal').then((m) => ({ default: m.ReportModal }))
@@ -82,6 +71,7 @@ export default function App() {
     selectedYear,
     selectedMonth,
     showIncome,
+    ecoMode,
     memberNames,
     recurringTemplates,
     quickAddOpen,
@@ -94,7 +84,32 @@ export default function App() {
     setSelectedCategory,
     toggleShowIncome,
     openQuickAdd,
-  } = useFinanceStore();
+  } = useFinanceStore(
+    useShallow((s) => ({
+      session: s.session,
+      screen: s.screen,
+      activeMember: s.activeMember,
+      activeWorld: s.activeWorld,
+      selectedCategory: s.selectedCategory,
+      periodMode: s.periodMode,
+      selectedYear: s.selectedYear,
+      selectedMonth: s.selectedMonth,
+      showIncome: s.showIncome,
+      ecoMode: s.ecoMode,
+      memberNames: s.memberNames,
+      recurringTemplates: s.recurringTemplates,
+      quickAddOpen: s.quickAddOpen,
+      transactions: s.transactions,
+      hydrate: s.hydrate,
+      syncNow: s.syncNow,
+      setScreen: s.setScreen,
+      setActiveMember: s.setActiveMember,
+      enterWorld: s.enterWorld,
+      setSelectedCategory: s.setSelectedCategory,
+      toggleShowIncome: s.toggleShowIncome,
+      openQuickAdd: s.openQuickAdd,
+    }))
+  );
 
   const [portalTarget, setPortalTarget] = useState<ZoneId | null>(null);
   const [isFading, setIsFading] = useState(false);
@@ -232,75 +247,26 @@ export default function App() {
 
   return (
     <div className="relative w-full h-full overflow-hidden">
-      {/* 3D World Renderer: Main Island OR Lazy-Loaded Interior 3D Room */}
+      {/* Single Persistent 3D World Canvas (Main Island + 5 Lazy-Loaded Interior Rooms) */}
       <div className="absolute inset-0">
         <Suspense fallback={<div className="w-full h-full bg-sky-100" />}>
-          {activeWorld === 'island' && (
-            <FamilyIsland3D
-              activeMember={activeMember}
-              selectedZone={portalTarget}
-              transactions={periodTransactions}
-              monthlyBudget={
-                periodMode === 'year' ? session.monthly_budget * 12 : session.monthly_budget
-              }
-              selectedMonth={selectedMonth}
-              timeOfDay={activeTimeOfDay}
-              show3DBars={show3DBars}
-              paused={isCanvasPaused}
-              onSelectZone={handleEnterZoneWorld}
-            />
-          )}
-
-          {activeWorld === 'home' && (
-            <HomeRoom3D
-              activeMember={activeMember}
-              selectedCategory={selectedCategory}
-              transactions={periodTransactions}
-              paused={isCanvasPaused}
-              onSelectCategory={setSelectedCategory}
-            />
-          )}
-
-          {(activeWorld === 'car' || activeWorld === 'motorbike') && (
-            <GarageRoom3D
-              vehicleType={activeWorld}
-              activeMember={activeMember}
-              selectedCategory={selectedCategory}
-              transactions={periodTransactions}
-              paused={isCanvasPaused}
-              onSelectCategory={setSelectedCategory}
-            />
-          )}
-
-          {activeWorld === 'shopping' && (
-            <ShopRoom3D
-              activeMember={activeMember}
-              selectedCategory={selectedCategory}
-              transactions={periodTransactions}
-              paused={isCanvasPaused}
-              onSelectCategory={setSelectedCategory}
-            />
-          )}
-
-          {activeWorld === 'education' && (
-            <EducationRoom3D
-              activeMember={activeMember}
-              selectedCategory={selectedCategory}
-              transactions={periodTransactions}
-              paused={isCanvasPaused}
-              onSelectCategory={setSelectedCategory}
-            />
-          )}
-
-          {activeWorld === 'travel' && (
-            <TravelRoom3D
-              activeMember={activeMember}
-              selectedCategory={selectedCategory}
-              transactions={periodTransactions}
-              paused={isCanvasPaused}
-              onSelectCategory={setSelectedCategory}
-            />
-          )}
+          <World3DCanvas
+            activeWorld={activeWorld}
+            activeMember={activeMember}
+            selectedZone={portalTarget}
+            selectedCategory={selectedCategory}
+            transactions={periodTransactions}
+            monthlyBudget={
+              periodMode === 'year' ? session.monthly_budget * 12 : session.monthly_budget
+            }
+            selectedMonth={selectedMonth}
+            timeOfDay={activeTimeOfDay}
+            show3DBars={show3DBars}
+            paused={isCanvasPaused}
+            ecoMode={ecoMode}
+            onSelectZone={handleEnterZoneWorld}
+            onSelectCategory={setSelectedCategory}
+          />
         </Suspense>
       </div>
 

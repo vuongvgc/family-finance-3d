@@ -9,6 +9,7 @@ interface Fireworks3DProps {
 
 const FIREWORK_GEO = new THREE.SphereGeometry(0.075, 6, 6);
 const SPARK_COUNT = IS_MOBILE_DEVICE ? 12 : 18;
+const SPARK_DUMMY = new THREE.Object3D();
 
 const BURST_SPECS = [
   { center: [-3.2, 5.1, -4.5] as [number, number, number], color: '#facc15', offset: 0, period: 2.6 },
@@ -27,7 +28,7 @@ function FireworkBurst({
   offset: number;
   period: number;
 }) {
-  const groupRef = useRef<THREE.Group>(null);
+  const meshRef = useRef<THREE.InstancedMesh>(null);
   const sparkMat = useMemo(() => new THREE.MeshBasicMaterial({ color }), [color]);
 
   const directions = useMemo(
@@ -45,12 +46,13 @@ function FireworkBurst({
   );
 
   useFrame(({ clock }) => {
-    if (!groupRef.current) return;
+    const mesh = meshRef.current;
+    if (!mesh) return;
     const cycle = ((clock.getElapsedTime() + offset) % period) / period;
 
     // 0..0.72: spherical expansion + gravity droop; 0.72..1: rest
     const visible = cycle < 0.72;
-    groupRef.current.visible = visible;
+    mesh.visible = visible;
     if (!visible) return;
 
     const p = cycle / 0.72;
@@ -58,21 +60,23 @@ function FireworkBurst({
     const droop = p * p * 0.65;
     const scale = Math.max(0.01, (1 - p) * 1.25);
 
-    const children = groupRef.current.children;
-    for (let idx = 0; idx < children.length; idx++) {
+    for (let idx = 0; idx < SPARK_COUNT; idx++) {
       const dir = directions[idx];
-      if (!dir) continue;
-      children[idx].position.set(dir.x * radius, dir.y * radius - droop, dir.z * radius);
-      children[idx].scale.setScalar(scale);
+      SPARK_DUMMY.position.set(dir.x * radius, dir.y * radius - droop, dir.z * radius);
+      SPARK_DUMMY.scale.setScalar(scale);
+      SPARK_DUMMY.updateMatrix();
+      mesh.setMatrixAt(idx, SPARK_DUMMY.matrix);
     }
+    mesh.instanceMatrix.needsUpdate = true;
   });
 
   return (
-    <group ref={groupRef} position={center}>
-      {directions.map((_, idx) => (
-        <mesh key={idx} geometry={FIREWORK_GEO} material={sparkMat} />
-      ))}
-    </group>
+    <instancedMesh
+      ref={meshRef}
+      args={[FIREWORK_GEO, sparkMat, SPARK_COUNT]}
+      position={center}
+      frustumCulled={false}
+    />
   );
 }
 

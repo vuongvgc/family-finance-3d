@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   CATEGORIES,
   FAMILY_MEMBERS,
@@ -8,6 +9,8 @@ import {
   type ZoneId,
 } from '../../types/finance';
 import { filterTransactionsByPeriod, useFinanceStore } from '../../store/useFinanceStore';
+
+const PAGE_SIZE = 40;
 
 interface ZoneDetailDrawerProps {
   zone: ZoneId;
@@ -25,8 +28,20 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
     deleteTransaction,
     openQuickAdd,
     openEditTransaction,
-  } = useFinanceStore();
+  } = useFinanceStore(
+    useShallow((s) => ({
+      transactions: s.transactions,
+      activeMember: s.activeMember,
+      periodMode: s.periodMode,
+      selectedYear: s.selectedYear,
+      selectedMonth: s.selectedMonth,
+      deleteTransaction: s.deleteTransaction,
+      openQuickAdd: s.openQuickAdd,
+      openEditTransaction: s.openEditTransaction,
+    }))
+  );
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'all');
+  const [renderLimit, setRenderLimit] = useState(PAGE_SIZE);
 
   const zoneMeta = ZONES[zone];
   const zoneCategories = useMemo(
@@ -60,8 +75,14 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
   const activeChipRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    setRenderLimit(PAGE_SIZE);
     activeChipRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-  }, [selectedCategory]);
+  }, [selectedCategory, zone]);
+
+  const slicedTransactions = useMemo(
+    () => visibleTransactions.slice(0, renderLimit),
+    [visibleTransactions, renderLimit]
+  );
 
   const displayedTotal = useMemo(
     () => visibleTransactions.reduce((sum, t) => sum + t.amount, 0),
@@ -166,8 +187,17 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
           })}
         </div>
 
-        {/* Transaction List */}
-        <div className="flex-1 overflow-y-auto px-5 py-3 space-y-2.5">
+        {/* Transaction List (auto-paginated + content-visibility for 120Hz scrolling!) */}
+        <div
+          className="flex-1 overflow-y-auto px-5 py-3 space-y-2.5"
+          onScroll={(e) => {
+            if (renderLimit >= visibleTransactions.length) return;
+            const el = e.currentTarget;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight < 180) {
+              setRenderLimit((prev) => Math.min(visibleTransactions.length, prev + PAGE_SIZE));
+            }
+          }}
+        >
           {/* Credit Card Statement Reminder inside Home -> Nợ / Trả góp */}
           {zone === 'home' && selectedCategory === 'debt' && creditCardTotal > 0 && (
             <div className="p-3 rounded-2xl bg-purple-50 border border-purple-200 flex items-center justify-between gap-2">
@@ -191,78 +221,91 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
               <p className="text-xs text-slate-400 mt-1">Bấm nút bên dưới để thêm nhanh trong 3 giây</p>
             </div>
           ) : (
-            visibleTransactions.map((tx) => {
-              const member = FAMILY_MEMBERS.find((m) => m.id === tx.member_id);
-              const cat = CATEGORIES.find((c) => c.id === tx.category);
-              const dateStr = new Date(tx.spent_at).toLocaleDateString('vi-VN', {
-                day: '2-digit',
-                month: '2-digit',
-              });
-              return (
-                <div
-                  key={tx.id}
-                  className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50/90 border border-slate-100"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
-                      style={{ backgroundColor: member ? `${member.color}22` : '#e2e8f0' }}
-                    >
-                      {member?.emoji ?? '👤'}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            cat?.bgClass ?? 'bg-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {cat?.label ?? tx.category}
-                        </span>
-                        {tx.payment_method === 'credit_card' && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700">
-                            💳 Thẻ
-                          </span>
-                        )}
-                        <span className="text-[11px] font-semibold text-slate-400">
-                          {member?.name} • {dateStr}
-                        </span>
+            <>
+              {slicedTransactions.map((tx) => {
+                const member = FAMILY_MEMBERS.find((m) => m.id === tx.member_id);
+                const cat = CATEGORIES.find((c) => c.id === tx.category);
+                const dateStr = new Date(tx.spent_at).toLocaleDateString('vi-VN', {
+                  day: '2-digit',
+                  month: '2-digit',
+                });
+                return (
+                  <div
+                    key={tx.id}
+                    className="tx-item-cv flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50/90 border border-slate-100"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
+                        style={{ backgroundColor: member ? `${member.color}22` : '#e2e8f0' }}
+                      >
+                        {member?.emoji ?? '👤'}
                       </div>
-                      <p className="text-sm font-bold text-slate-800 truncate mt-0.5">
-                        {tx.note || cat?.label}
-                      </p>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              cat?.bgClass ?? 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {cat?.label ?? tx.category}
+                          </span>
+                          {tx.payment_method === 'credit_card' && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700">
+                              💳 Thẻ
+                            </span>
+                          )}
+                          <span className="text-[11px] font-semibold text-slate-400">
+                            {member?.name} • {dateStr}
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-slate-800 truncate mt-0.5">
+                          {tx.note || cat?.label}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span
+                        className={`text-sm font-extrabold mr-1 ${
+                          cat?.isPositive ? 'text-emerald-600' : 'text-slate-900'
+                        }`}
+                      >
+                        {cat?.isPositive ? '+' : '-'}
+                        {formatVND(tx.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openEditTransaction(tx)}
+                        title="Chỉnh sửa giao dịch"
+                        className="p-2 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteTransaction(tx.id)}
+                        title="Xóa giao dịch"
+                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span
-                      className={`text-sm font-extrabold mr-1 ${
-                        cat?.isPositive ? 'text-emerald-600' : 'text-slate-900'
-                      }`}
-                    >
-                      {cat?.isPositive ? '+' : '-'}
-                      {formatVND(tx.amount)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => openEditTransaction(tx)}
-                      title="Chỉnh sửa giao dịch"
-                      className="p-2 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition-colors cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteTransaction(tx.id)}
-                      title="Xóa giao dịch"
-                      className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })
+                );
+              })}
+              {renderLimit < visibleTransactions.length && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRenderLimit((prev) => Math.min(visibleTransactions.length, prev + PAGE_SIZE))
+                  }
+                  className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
+                >
+                  Xem thêm ({visibleTransactions.length - renderLimit} giao dịch nữa)
+                </button>
+              )}
+            </>
           )}
         </div>
 

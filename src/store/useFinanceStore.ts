@@ -11,7 +11,7 @@ import {
   type TransactionType,
   type ZoneId,
 } from '../types/finance';
-import { ensureAnonymousAuth, isSupabaseConfigured, supabase } from '../lib/supabase';
+import { ensureAnonymousAuth, getSupabase, isSupabaseConfigured } from '../lib/supabase';
 import {
   checkNeonCloud,
   neonAddTransaction,
@@ -113,6 +113,15 @@ interface LocalFamilyRecord {
 const LOCAL_FAMILIES_KEY = 'family_finance_3d_families_v3';
 const ACTIVE_SESSION_KEY = 'family_finance_3d_session_v3';
 const FAMILY_PREFS_PREFIX = 'family_finance_3d_prefs_';
+const ECO_MODE_KEY = 'family_finance_3d_eco_mode_v1';
+
+function loadEcoMode(): boolean {
+  try {
+    return localStorage.getItem(ECO_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function createSampleTransactions(familyId: string): Transaction[] {
   const now = Date.now();
@@ -401,6 +410,7 @@ interface FinanceStore {
   selectedYear: number;
   selectedMonth: number;
   showIncome: boolean;
+  ecoMode: boolean;
   recurringTemplates: RecurringTemplate[];
   memberNames: Record<MemberId, string>;
   quickAddOpen: boolean;
@@ -431,6 +441,7 @@ interface FinanceStore {
   togglePeriodMode: () => void;
   stepPeriod: (delta: -1 | 1) => void;
   toggleShowIncome: () => void;
+  setEcoMode: (enabled: boolean) => void;
   openQuickAdd: (preset?: { tx_type?: TransactionType; zone?: ZoneId; category?: string }) => void;
   openEditTransaction: (tx: Transaction) => void;
   closeQuickAdd: () => void;
@@ -487,6 +498,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   selectedYear: initialNow.getFullYear(),
   selectedMonth: initialNow.getMonth(),
   showIncome: false, // Always hidden as *** by default for office privacy!
+  ecoMode: loadEcoMode(),
   recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
   memberNames: { ...DEFAULT_MEMBER_NAMES },
   quickAddOpen: false,
@@ -548,9 +560,11 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       return;
     }
 
-    if (saved.mode === 'supabase' && isSupabaseConfigured && supabase) {
+    if (saved.mode === 'supabase' && isSupabaseConfigured) {
       set({ loading: true, error: null });
       try {
+        const supabase = await getSupabase();
+        if (!supabase) throw new Error('Supabase chưa sẵn sàng.');
         await ensureAnonymousAuth();
         const { data, error } = await supabase
           .from('transactions')
@@ -581,7 +595,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
               filter: `family_id=eq.${saved.id}`,
             },
             async () => {
-              const { data: fresh } = await supabase!
+              const { data: fresh } = await supabase
                 .from('transactions')
                 .select('*')
                 .eq('family_id', saved.id)
@@ -689,8 +703,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       }
     }
 
-    if (isSupabaseConfigured && supabase) {
+    if (isSupabaseConfigured) {
       try {
+        const supabase = await getSupabase();
+        if (!supabase) throw new Error('Supabase chưa sẵn sàng.');
         await ensureAnonymousAuth();
         const { data, error } = await supabase.rpc('join_family', {
           p_code: code,
@@ -815,8 +831,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       }
     }
 
-    if (isSupabaseConfigured && supabase) {
+    if (isSupabaseConfigured) {
       try {
+        const supabase = await getSupabase();
+        if (!supabase) throw new Error('Supabase chưa sẵn sàng.');
         await ensureAnonymousAuth();
         const { data, error } = await supabase.rpc('create_family', {
           p_code: code,
@@ -885,9 +903,13 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   },
 
   leaveFamily: () => {
-    if (realtimeChannel && supabase) {
-      supabase.removeChannel(realtimeChannel);
-      realtimeChannel = null;
+    if (realtimeChannel) {
+      void getSupabase().then((sb) => {
+        if (sb && realtimeChannel) {
+          sb.removeChannel(realtimeChannel);
+          realtimeChannel = null;
+        }
+      });
     }
     localStorage.removeItem(ACTIVE_SESSION_KEY);
     set({
@@ -917,6 +939,14 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       return { selectedYear: next.getFullYear(), selectedMonth: next.getMonth() };
     }),
   toggleShowIncome: () => set((s) => ({ showIncome: !s.showIncome })),
+  setEcoMode: (enabled) => {
+    try {
+      localStorage.setItem(ECO_MODE_KEY, enabled ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    set({ ecoMode: enabled });
+  },
   openQuickAdd: (preset) =>
     set({ quickAddOpen: true, quickAddPreset: preset ?? null, editingTransaction: null }),
   openEditTransaction: (tx) =>
@@ -1074,29 +1104,32 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       return;
     }
 
-    if (session.mode === 'supabase' && supabase) {
-      const { data, error } = await supabase
-        .from('transactions')
-        .insert({
-          family_id: session.id,
-          tx_type,
-          payment_method: newTx.payment_method,
-          member_id,
-          zone,
-          category,
-          amount,
-          note: newTx.note,
-          spent_at: newTx.spent_at,
-        })
-        .select()
-        .single();
-      if (error) {
-        set({ error: error.message });
+    if (session.mode === 'supabase') {
+      const supabase = await getSupabase();
+      if (supabase) {
+        const { data, error } = await supabase
+          .from('transactions')
+          .insert({
+            family_id: session.id,
+            tx_type,
+            payment_method: newTx.payment_method,
+            member_id,
+            zone,
+            category,
+            amount,
+            note: newTx.note,
+            spent_at: newTx.spent_at,
+          })
+          .select()
+          .single();
+        if (error) {
+          set({ error: error.message });
+          return;
+        }
+        set({ transactions: [data as Transaction, ...transactions] });
+        triggerBurst();
         return;
       }
-      set({ transactions: [data as Transaction, ...transactions] });
-      triggerBurst();
-      return;
     }
 
     const updated = [newTx, ...transactions];
@@ -1153,23 +1186,26 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       return;
     }
 
-    if (session.mode === 'supabase' && supabase) {
-      const { error } = await supabase
-        .from('transactions')
-        .update({
-          tx_type,
-          payment_method: updatedTx.payment_method,
-          member_id,
-          zone,
-          category,
-          amount,
-          note: updatedTx.note,
-          spent_at: updatedTx.spent_at,
-        })
-        .eq('id', id);
-      if (error) {
-        set({ error: error.message });
-        return;
+    if (session.mode === 'supabase') {
+      const supabase = await getSupabase();
+      if (supabase) {
+        const { error } = await supabase
+          .from('transactions')
+          .update({
+            tx_type,
+            payment_method: updatedTx.payment_method,
+            member_id,
+            zone,
+            category,
+            amount,
+            note: updatedTx.note,
+            spent_at: updatedTx.spent_at,
+          })
+          .eq('id', id);
+        if (error) {
+          set({ error: error.message });
+          return;
+        }
       }
     }
 
@@ -1200,11 +1236,14 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       }
     }
 
-    if (session.mode === 'supabase' && supabase) {
-      const { error } = await supabase.from('transactions').delete().eq('id', id);
-      if (error) {
-        set({ error: error.message });
-        return;
+    if (session.mode === 'supabase') {
+      const supabase = await getSupabase();
+      if (supabase) {
+        const { error } = await supabase.from('transactions').delete().eq('id', id);
+        if (error) {
+          set({ error: error.message });
+          return;
+        }
       }
     }
 

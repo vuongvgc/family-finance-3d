@@ -37,6 +37,7 @@ export function CharacterStage3D({
 }: CharacterStage3DProps) {
   const pageVisible = usePageVisible();
   const memberNames = useFinanceStore((s) => s.memberNames);
+  const ecoMode = useFinanceStore((s) => s.ecoMode);
   const memberTotals = useMemo(
     () =>
       FAMILY_MEMBERS.reduce<Record<MemberId, number>>(
@@ -60,17 +61,17 @@ export function CharacterStage3D({
   return (
     <Canvas
       shadows
-      frameloop={pageVisible ? 'always' : 'never'}
+      frameloop={!pageVisible ? 'never' : ecoMode ? 'demand' : 'always'}
       dpr={OPTIMAL_DPR}
       gl={OPTIMAL_GL_CONFIG}
       camera={{ position: [0, 3.0, 10.2], fov: 44 }}
       className="w-full h-full touch-none"
     >
-      <CanvasPerf />
+      <CanvasPerf ecoMode={ecoMode} paused={!pageVisible} />
       <color attach="background" args={['#dbeafe']} />
       <fog attach="fog" args={['#dbeafe', 12, 24]} />
 
-      <SceneLighting mood="sunny" sparkles={true} />
+      <SceneLighting mood="sunny" sparkles={true} ecoMode={ecoMode} sceneKey="stage" />
       <ResponsiveFov desktopFov={42} mobileFov={58} />
 
       {/* Soft pastel floating stage */}

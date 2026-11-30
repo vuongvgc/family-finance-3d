@@ -4,10 +4,6 @@ import * as THREE from 'three';
 import type { ZoneId } from '../../types/finance';
 import { IS_MOBILE_DEVICE } from '../../lib/devicePerf';
 
-const COIN_GEO = new THREE.CylinderGeometry(0.13, 0.13, 0.04, 12);
-const GEM_GEO = new THREE.OctahedronGeometry(0.12, 0);
-const RING_GEO = new THREE.RingGeometry(0.75, 0.95, 24);
-
 export interface BurstEvent {
   id: number;
   zone: ZoneId;
@@ -24,6 +20,11 @@ const ZONE_COORDS: Record<ZoneId, [number, number, number]> = {
   travel: [-2.7, 0.7, 2.15],
 };
 
+const COIN_GEO = new THREE.CylinderGeometry(0.13, 0.13, 0.04, 12);
+const GEM_GEO = new THREE.OctahedronGeometry(0.12, 0);
+const RING_GEO = new THREE.RingGeometry(0.75, 0.95, 24);
+const BURST_DUMMY = new THREE.Object3D();
+
 export function TransactionBurst3D({ burst }: { burst: BurstEvent | null }) {
   if (!burst) return null;
   return <BurstInstance key={burst.id} burst={burst} />;
@@ -32,7 +33,7 @@ export function TransactionBurst3D({ burst }: { burst: BurstEvent | null }) {
 function BurstInstance({ burst }: { burst: BurstEvent }) {
   const startTime = useRef<number | null>(null);
   const finishedRef = useRef(false);
-  const groupRef = useRef<THREE.Group>(null);
+  const meshRef = useRef<THREE.InstancedMesh>(null);
   const ringRef = useRef<THREE.Mesh>(null);
   const target = ZONE_COORDS[burst.zone];
 
@@ -73,34 +74,36 @@ function BurstInstance({ burst }: { burst: BurstEvent }) {
     const duration = 1.45;
 
     if (elapsed > duration + 0.1) {
-      if (groupRef.current) groupRef.current.visible = false;
+      if (meshRef.current) meshRef.current.visible = false;
       if (ringRef.current) ringRef.current.visible = false;
       finishedRef.current = true;
       return;
     }
 
-    if (groupRef.current) {
-      const children = groupRef.current.children;
-      for (let idx = 0; idx < children.length; idx++) {
-        const child = children[idx];
+    const mesh = meshRef.current;
+    if (mesh) {
+      for (let idx = 0; idx < particles.length; idx++) {
         const p = particles[idx];
-        if (!p) continue;
         const t = Math.max(0, Math.min(1, (elapsed - p.delay) / 0.85));
         if (t <= 0 || elapsed > duration) {
-          child.visible = false;
+          BURST_DUMMY.scale.setScalar(0);
+          BURST_DUMMY.updateMatrix();
+          mesh.setMatrixAt(idx, BURST_DUMMY.matrix);
           continue;
         }
-        child.visible = true;
         const ease = 1 - (1 - t) * (1 - t);
-        child.position.x = THREE.MathUtils.lerp(p.startX, target[0], ease);
-        child.position.z = THREE.MathUtils.lerp(p.startZ, target[2], ease);
-        child.position.y =
-          (1 - t) * (1 - t) * p.startY + 2 * (1 - t) * t * p.peakY + t * t * target[1];
-        child.rotation.y += 0.14;
-        child.rotation.x += 0.08;
+        BURST_DUMMY.position.set(
+          THREE.MathUtils.lerp(p.startX, target[0], ease),
+          (1 - t) * (1 - t) * p.startY + 2 * (1 - t) * t * p.peakY + t * t * target[1],
+          THREE.MathUtils.lerp(p.startZ, target[2], ease)
+        );
+        BURST_DUMMY.rotation.set(elapsed * 4.5 + idx, elapsed * 8 + idx, 0);
         const scale = t > 0.8 ? (1 - t) * 5 : Math.min(1, t * 4);
-        child.scale.setScalar(Math.max(0.01, scale));
+        BURST_DUMMY.scale.setScalar(Math.max(0.01, scale));
+        BURST_DUMMY.updateMatrix();
+        mesh.setMatrixAt(idx, BURST_DUMMY.matrix);
       }
+      mesh.instanceMatrix.needsUpdate = true;
     }
 
     if (ringRef.current) {
@@ -117,11 +120,11 @@ function BurstInstance({ burst }: { burst: BurstEvent }) {
 
   return (
     <group>
-      <group ref={groupRef}>
-        {particles.map((_, i) => (
-          <mesh key={i} geometry={geo} material={particleMat} />
-        ))}
-      </group>
+      <instancedMesh
+        ref={meshRef}
+        args={[geo, particleMat, particles.length]}
+        frustumCulled={false}
+      />
 
       {/* Expanding Shockwave Ring on the ground */}
       <mesh

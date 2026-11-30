@@ -8,6 +8,7 @@ import { PARTICLE_SCALE } from '../../lib/devicePerf';
 
 const RAIN_GEO = new THREE.CylinderGeometry(0.015, 0.015, 0.28, 5);
 const RAIN_MAT = new THREE.MeshBasicMaterial({ color: '#93c5fd', transparent: true, opacity: 0.65 });
+const RAIN_DUMMY = new THREE.Object3D();
 const LAMP_BULB_GEO = new THREE.SphereGeometry(0.085, 8, 8);
 const LAMP_HALO_GEO = new THREE.SphereGeometry(0.24, 10, 10);
 const LAMP_BULB_MAT = new THREE.MeshBasicMaterial({ color: '#fef08a' });
@@ -97,9 +98,9 @@ function BudgetRainbow3D() {
   );
 }
 
-/** Gentle 3D Raindrops falling over the island when spending exceeds budget */
+/** Gentle 3D Raindrops rendered in 1 single InstancedMesh draw call! */
 function OverBudgetRain3D() {
-  const ref = useRef<THREE.Group>(null);
+  const meshRef = useRef<THREE.InstancedMesh>(null);
   const drops = useMemo(() => {
     const count = Math.max(16, Math.round(32 * PARTICLE_SCALE));
     return Array.from({ length: count }).map(() => ({
@@ -111,24 +112,20 @@ function OverBudgetRain3D() {
   }, []);
 
   useFrame(({ clock }) => {
-    if (!ref.current) return;
+    const mesh = meshRef.current;
+    if (!mesh) return;
     const t = clock.getElapsedTime();
-    const children = ref.current.children;
-    for (let idx = 0; idx < children.length; idx++) {
+    for (let idx = 0; idx < drops.length; idx++) {
       const d = drops[idx];
-      if (!d) continue;
       const p = (t * d.speed + d.phase) % 1;
-      children[idx].position.set(d.x, 4.8 - p * 4.7, d.z);
+      RAIN_DUMMY.position.set(d.x, 4.8 - p * 4.7, d.z);
+      RAIN_DUMMY.updateMatrix();
+      mesh.setMatrixAt(idx, RAIN_DUMMY.matrix);
     }
+    mesh.instanceMatrix.needsUpdate = true;
   });
 
-  return (
-    <group ref={ref}>
-      {drops.map((_, idx) => (
-        <mesh key={idx} geometry={RAIN_GEO} material={RAIN_MAT} />
-      ))}
-    </group>
-  );
+  return <instancedMesh ref={meshRef} args={[RAIN_GEO, RAIN_MAT, drops.length]} frustumCulled={false} />;
 }
 
 /** Real Kenney Streetlamp with zero-shader-cost emissive halo at Sunset & Night */

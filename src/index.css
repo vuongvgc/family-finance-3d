@@ -20,3 +20,9 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Skip layout & paint for offscreen transaction cards on mobile! */
+.tx-item-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 66px;
+}

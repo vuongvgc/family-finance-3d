@@ -12,6 +12,7 @@ const CLOUD_PUFF_LEFT = new THREE.SphereGeometry(0.34, 10, 10);
 interface LivingWorldEffectsProps {
   timeOfDay: TimeOfDay;
   isOverBudget: boolean;
+  ecoMode?: boolean;
 }
 
 /** Cute mini airplane smoothly orbiting high above the Family Island */
@@ -112,7 +113,11 @@ const FLOATING_ROCKS: { pos: [number, number, number]; scale: number; speed: num
   { pos: [-1.1, -1.1, 5.0], scale: 0.3, speed: 1.8 },
 ];
 
-export function LivingWorldEffects({ timeOfDay, isOverBudget }: LivingWorldEffectsProps) {
+export function LivingWorldEffects({
+  timeOfDay,
+  isOverBudget,
+  ecoMode = false,
+}: LivingWorldEffectsProps) {
   const isNight = timeOfDay === 'night';
   const cloudColor = isNight ? '#334155' : isOverBudget ? '#cbd5e1' : '#ffffff';
 
@@ -121,16 +126,18 @@ export function LivingWorldEffects({ timeOfDay, isOverBudget }: LivingWorldEffec
       {/* Starry Night Sky + Glowing Moon in Night Mode */}
       {isNight && (
         <>
-          <Stars
-            radius={28}
-            depth={20}
-            count={Math.round(800 * PARTICLE_SCALE)}
-            factor={2.8}
-            saturation={0.2}
-            fade
-            speed={0.8}
-          />
-          <Float speed={1} floatIntensity={0.2} rotationIntensity={0}>
+          {!ecoMode && (
+            <Stars
+              radius={28}
+              depth={20}
+              count={Math.round(800 * PARTICLE_SCALE)}
+              factor={2.8}
+              saturation={0.2}
+              fade
+              speed={0.8}
+            />
+          )}
+          <Float speed={ecoMode ? 0 : 1} floatIntensity={0.2} rotationIntensity={0}>
             <mesh position={[5.2, 6.2, -7.5]}>
               <sphereGeometry args={[0.78, 18, 18]} />
               <meshStandardMaterial
@@ -144,13 +151,15 @@ export function LivingWorldEffects({ timeOfDay, isOverBudget }: LivingWorldEffec
         </>
       )}
 
-      {/* Orbiting Mini Airplane */}
-      <OrbitingAirplane />
-
-      {/* Drifting Clouds */}
-      <DriftingCloud initialX={-5.5} y={4.2} z={-4.2} speed={0.22} scale={1.1} color={cloudColor} />
-      <DriftingCloud initialX={2.8} y={4.7} z={-5.2} speed={0.16} scale={0.9} color={cloudColor} />
-      <DriftingCloud initialX={-1.2} y={3.8} z={-6.4} speed={0.28} scale={0.8} color={cloudColor} />
+      {/* Orbiting Mini Airplane & Drifting Clouds (skipped in Eco Mode to save battery) */}
+      {!ecoMode && (
+        <>
+          <OrbitingAirplane />
+          <DriftingCloud initialX={-5.5} y={4.2} z={-4.2} speed={0.22} scale={1.1} color={cloudColor} />
+          <DriftingCloud initialX={2.8} y={4.7} z={-5.2} speed={0.16} scale={0.9} color={cloudColor} />
+          <DriftingCloud initialX={-1.2} y={3.8} z={-6.4} speed={0.28} scale={0.8} color={cloudColor} />
+        </>
+      )}
 
       {/* Ghibli-style Floating Mini Rocks around Island Rim */}
       {FLOATING_ROCKS.map((rock, idx) => (

@@ -1,6 +1,5 @@
 import { Suspense, useMemo } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { ContactShadows, Float, OrbitControls, RoundedBox } from '@react-three/drei';
+import { ContactShadows, Float, RoundedBox } from '@react-three/drei';
 import {
   FAMILY_MEMBERS,
   type MemberFilter,
@@ -10,15 +9,15 @@ import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
 import { ResponsiveFov } from '../ResponsiveFov';
-import { CanvasPerf } from '../CanvasPerf';
-import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../../lib/devicePerf';
-import { RoomStation } from './RoomStation';
+import { RoomCameraRig, RoomStation } from './RoomStation';
+
+const TRAVEL_CAMERA_POS: [number, number, number] = [7.4, 6.6, 7.6];
 
 interface TravelRoom3DProps {
   activeMember: MemberFilter;
   selectedCategory: string | null;
   transactions: Transaction[];
-  paused?: boolean;
+  ecoMode?: boolean;
   onSelectCategory: (cat: string | null) => void;
 }
 
@@ -26,7 +25,7 @@ export function TravelRoom3D({
   activeMember,
   selectedCategory,
   transactions,
-  paused = false,
+  ecoMode = false,
   onSelectCategory,
 }: TravelRoom3DProps) {
   const totals = useMemo(() => {
@@ -48,22 +47,11 @@ export function TravelRoom3D({
       : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? FAMILY_MEMBERS[0];
 
   return (
-    <Canvas
-      shadows
-      frameloop={paused ? 'never' : 'always'}
-      dpr={OPTIMAL_DPR}
-      gl={OPTIMAL_GL_CONFIG}
-      camera={{ position: [7.4, 6.6, 7.6], fov: 40 }}
-      className="w-full h-full touch-none"
-      onPointerMissed={() => {
-        if (selectedCategory) onSelectCategory(null);
-      }}
-    >
-      <CanvasPerf />
+    <>
       <color attach="background" args={['#cffafe']} />
       <fog attach="fog" args={['#cffafe', 13, 26]} />
 
-      <SceneLighting mood="sunny" sparkles={true} />
+      <SceneLighting mood="sunny" sparkles={true} ecoMode={ecoMode} sceneKey="travel" />
       <ResponsiveFov desktopFov={42} mobileFov={55} />
 
       <group position={[0, -0.7, 0]}>
@@ -191,13 +179,7 @@ export function TravelRoom3D({
         <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.28} scale={11} blur={2} far={4} />
       </group>
 
-      <OrbitControls
-        enablePan={false}
-        minDistance={4.8}
-        maxDistance={11.5}
-        minPolarAngle={Math.PI / 5}
-        maxPolarAngle={Math.PI / 2.3}
-      />
-    </Canvas>
+      <RoomCameraRig cameraPos={TRAVEL_CAMERA_POS} minDistance={4.8} maxDistance={11.5} />
+    </>
   );
 }

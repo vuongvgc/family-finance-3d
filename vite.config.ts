@@ -43,6 +43,38 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,glb,gltf,woff2}'],
+        globIgnores: [
+          'models/furniture/bear.glb',
+          'models/furniture/bookcase.glb',
+          'models/furniture/chair.glb',
+          'models/furniture/coat-rack.glb',
+          'models/furniture/coffee-machine.glb',
+          'models/furniture/desk.glb',
+          'models/furniture/dining-table.glb',
+          'models/furniture/fridge.glb',
+          'models/furniture/lamp.glb',
+          'models/furniture/laptop.glb',
+          'models/furniture/potted-plant.glb',
+          'models/furniture/rug.glb',
+          'models/mini-market/cash-register.glb',
+          'models/mini-market/shelf-bags.glb',
+          'models/car/cone.glb',
+          'models/car/tire.glb',
+          'models/holiday/present-b.glb',
+        ],
+        runtimeCaching: [
+          {
+            urlPattern: /\/models\/.*\.(?:glb|gltf|png)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'family-3d-room-models',
+              expiration: {
+                maxEntries: 80,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+            },
+          },
+        ],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
       },
     }),

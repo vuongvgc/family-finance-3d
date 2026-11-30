@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ArrowRight, LogOut, Shield, Users } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { FAMILY_MEMBERS, formatVND } from '../../types/finance';
 import { filterTransactionsByPeriod, useFinanceStore } from '../../store/useFinanceStore';
 import { CharacterStage3D } from '../three/CharacterStage3D';
@@ -16,7 +17,19 @@ export function MemberSelectOverlay() {
     setActiveMember,
     setScreen,
     leaveFamily,
-  } = useFinanceStore();
+  } = useFinanceStore(
+    useShallow((s) => ({
+      session: s.session,
+      transactions: s.transactions,
+      activeMember: s.activeMember,
+      periodMode: s.periodMode,
+      selectedYear: s.selectedYear,
+      selectedMonth: s.selectedMonth,
+      setActiveMember: s.setActiveMember,
+      setScreen: s.setScreen,
+      leaveFamily: s.leaveFamily,
+    }))
+  );
 
   const periodTx = useMemo(
     () => filterTransactionsByPeriod(transactions, periodMode, selectedYear, selectedMonth),

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Download, LogOut, Settings, Shield, X } from 'lucide-react';
+import { BatteryCharging, Check, Copy, Download, LogOut, Settings, Shield, X } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { FAMILY_MEMBERS, type MemberId } from '../../types/finance';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { exportTransactionsToCSV } from '../../lib/csvExport';
@@ -14,9 +15,21 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
     session,
     memberNames,
     transactions,
+    ecoMode,
+    setEcoMode,
     updateFamilySettings,
     leaveFamily,
-  } = useFinanceStore();
+  } = useFinanceStore(
+    useShallow((s) => ({
+      session: s.session,
+      memberNames: s.memberNames,
+      transactions: s.transactions,
+      ecoMode: s.ecoMode,
+      setEcoMode: s.setEcoMode,
+      updateFamilySettings: s.updateFamilySettings,
+      leaveFamily: s.leaveFamily,
+    }))
+  );
 
   const [familyName, setFamilyName] = useState('');
   const [budgetStr, setBudgetStr] = useState('');
@@ -165,6 +178,38 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Eco / Battery Saver Mode Toggle */}
+          <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <BatteryCharging className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-slate-900">
+                  Chế độ Tiết kiệm Pin / Máy yếu
+                </div>
+                <p className="text-[11px] font-medium text-slate-500 leading-snug">
+                  Khóa 30 FPS, đóng băng bóng đổ tĩnh & tắt mây/hạt phụ giúp máy mát rượi
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={ecoMode}
+              onClick={() => setEcoMode(!ecoMode)}
+              className={`relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer ${
+                ecoMode ? 'bg-emerald-500' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                  ecoMode ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
 
           <button

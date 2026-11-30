@@ -1,8 +1,48 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { Html, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { formatShortVND } from '../../../types/finance';
+
+/**
+ * Resets camera position & OrbitControls target cleanly when entering a room
+ * inside the shared persistent WebGL <Canvas>.
+ */
+export function RoomCameraRig({
+  cameraPos,
+  minDistance = 4.8,
+  maxDistance = 12,
+}: {
+  cameraPos: [number, number, number];
+  minDistance?: number;
+  maxDistance?: number;
+}) {
+  const controlsRef = useRef<OrbitControlsImpl>(null);
+  const camera = useThree((s) => s.camera);
+  const invalidate = useThree((s) => s.invalidate);
+
+  useLayoutEffect(() => {
+    camera.position.set(cameraPos[0], cameraPos[1], cameraPos[2]);
+    camera.lookAt(0, 0, 0);
+    if (controlsRef.current) {
+      controlsRef.current.target.set(0, 0, 0);
+      controlsRef.current.update();
+    }
+    invalidate();
+  }, [camera, cameraPos, invalidate]);
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      enablePan={false}
+      minDistance={minDistance}
+      maxDistance={maxDistance}
+      minPolarAngle={Math.PI / 5}
+      maxPolarAngle={Math.PI / 2.3}
+    />
+  );
+}
 
 interface RoomStationProps {
   position: [number, number, number];

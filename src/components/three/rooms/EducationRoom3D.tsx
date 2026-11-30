@@ -1,6 +1,5 @@
 import { Suspense, useMemo } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { ContactShadows, Float, OrbitControls, RoundedBox } from '@react-three/drei';
+import { ContactShadows, Float, RoundedBox } from '@react-three/drei';
 import {
   FAMILY_MEMBERS,
   type MemberFilter,
@@ -10,15 +9,15 @@ import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
 import { ResponsiveFov } from '../ResponsiveFov';
-import { CanvasPerf } from '../CanvasPerf';
-import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../../lib/devicePerf';
-import { RoomStation } from './RoomStation';
+import { RoomCameraRig, RoomStation } from './RoomStation';
+
+const EDU_CAMERA_POS: [number, number, number] = [7.4, 6.6, 7.6];
 
 interface EducationRoom3DProps {
   activeMember: MemberFilter;
   selectedCategory: string | null;
   transactions: Transaction[];
-  paused?: boolean;
+  ecoMode?: boolean;
   onSelectCategory: (cat: string | null) => void;
 }
 
@@ -26,7 +25,7 @@ export function EducationRoom3D({
   activeMember,
   selectedCategory,
   transactions,
-  paused = false,
+  ecoMode = false,
   onSelectCategory,
 }: EducationRoom3DProps) {
   const totals = useMemo(() => {
@@ -47,22 +46,11 @@ export function EducationRoom3D({
       : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? FAMILY_MEMBERS[0];
 
   return (
-    <Canvas
-      shadows
-      frameloop={paused ? 'never' : 'always'}
-      dpr={OPTIMAL_DPR}
-      gl={OPTIMAL_GL_CONFIG}
-      camera={{ position: [7.4, 6.6, 7.6], fov: 40 }}
-      className="w-full h-full touch-none"
-      onPointerMissed={() => {
-        if (selectedCategory) onSelectCategory(null);
-      }}
-    >
-      <CanvasPerf />
+    <>
       <color attach="background" args={['#e0e7ff']} />
       <fog attach="fog" args={['#e0e7ff', 13, 25]} />
 
-      <SceneLighting mood="cool" sparkles={true} />
+      <SceneLighting mood="cool" sparkles={true} ecoMode={ecoMode} sceneKey="education" />
       <ResponsiveFov desktopFov={40} mobileFov={54} />
 
       <group position={[0, -0.8, 0]}>
@@ -152,13 +140,7 @@ export function EducationRoom3D({
         <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.3} scale={10} blur={2} far={4} />
       </group>
 
-      <OrbitControls
-        enablePan={false}
-        minDistance={4.8}
-        maxDistance={11}
-        minPolarAngle={Math.PI / 5}
-        maxPolarAngle={Math.PI / 2.3}
-      />
-    </Canvas>
+      <RoomCameraRig cameraPos={EDU_CAMERA_POS} minDistance={4.8} maxDistance={11} />
+    </>
   );
 }

@@ -1,6 +1,5 @@
 import { Suspense, useMemo } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { ContactShadows, OrbitControls, RoundedBox } from '@react-three/drei';
+import { ContactShadows, RoundedBox } from '@react-three/drei';
 import {
   FAMILY_MEMBERS,
   type MemberFilter,
@@ -10,15 +9,15 @@ import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
 import { ResponsiveFov } from '../ResponsiveFov';
-import { CanvasPerf } from '../CanvasPerf';
-import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../../lib/devicePerf';
-import { RoomStation } from './RoomStation';
+import { RoomCameraRig, RoomStation } from './RoomStation';
+
+const SHOP_CAMERA_POS: [number, number, number] = [7.6, 6.8, 7.8];
 
 interface ShopRoom3DProps {
   activeMember: MemberFilter;
   selectedCategory: string | null;
   transactions: Transaction[];
-  paused?: boolean;
+  ecoMode?: boolean;
   onSelectCategory: (cat: string | null) => void;
 }
 
@@ -26,7 +25,7 @@ export function ShopRoom3D({
   activeMember,
   selectedCategory,
   transactions,
-  paused = false,
+  ecoMode = false,
   onSelectCategory,
 }: ShopRoom3DProps) {
   const totals = useMemo(() => {
@@ -49,22 +48,11 @@ export function ShopRoom3D({
       : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? FAMILY_MEMBERS[1];
 
   return (
-    <Canvas
-      shadows
-      frameloop={paused ? 'never' : 'always'}
-      dpr={OPTIMAL_DPR}
-      gl={OPTIMAL_GL_CONFIG}
-      camera={{ position: [7.6, 6.8, 7.8], fov: 40 }}
-      className="w-full h-full touch-none"
-      onPointerMissed={() => {
-        if (selectedCategory) onSelectCategory(null);
-      }}
-    >
-      <CanvasPerf />
+    <>
       <color attach="background" args={['#fce7f3']} />
       <fog attach="fog" args={['#fce7f3', 13, 25]} />
 
-      <SceneLighting mood="pink" sparkles={true} />
+      <SceneLighting mood="pink" sparkles={true} ecoMode={ecoMode} sceneKey="shop" />
       <ResponsiveFov desktopFov={40} mobileFov={54} />
 
       <group position={[0, -0.8, 0]}>
@@ -172,13 +160,7 @@ export function ShopRoom3D({
         <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.3} scale={11} blur={2} far={4} />
       </group>
 
-      <OrbitControls
-        enablePan={false}
-        minDistance={5}
-        maxDistance={11.5}
-        minPolarAngle={Math.PI / 5}
-        maxPolarAngle={Math.PI / 2.3}
-      />
-    </Canvas>
+      <RoomCameraRig cameraPos={SHOP_CAMERA_POS} minDistance={5} maxDistance={11.5} />
+    </>
   );
 }

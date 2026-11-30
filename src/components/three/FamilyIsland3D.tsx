@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
@@ -31,8 +31,6 @@ import { CutePet3D } from './CutePet3D';
 import { HologramBars3D } from './HologramBars3D';
 import { Fireworks3D } from './Fireworks3D';
 import { IslandVillageProps } from './IslandVillageProps';
-import { CanvasPerf } from './CanvasPerf';
-import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../lib/devicePerf';
 
 interface FamilyIsland3DProps {
   activeMember: MemberFilter;
@@ -42,7 +40,7 @@ interface FamilyIsland3DProps {
   selectedMonth: number;
   timeOfDay?: TimeOfDay;
   show3DBars?: boolean;
-  paused?: boolean;
+  ecoMode?: boolean;
   onSelectZone: (zone: ZoneId | null) => void;
 }
 
@@ -170,7 +168,7 @@ export function FamilyIsland3D({
   selectedMonth,
   timeOfDay = 'day',
   show3DBars = false,
-  paused = false,
+  ecoMode = false,
   onSelectZone,
 }: FamilyIsland3DProps) {
   const filteredTx = useMemo(
@@ -218,18 +216,7 @@ export function FamilyIsland3D({
     activeMember === 'all' ? null : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? null;
 
   return (
-    <Canvas
-      shadows
-      frameloop={paused ? 'never' : 'always'}
-      dpr={OPTIMAL_DPR}
-      gl={OPTIMAL_GL_CONFIG}
-      camera={{ position: CAMERA_PRESETS.overview.pos, fov: 40 }}
-      className="w-full h-full touch-none"
-      onPointerMissed={() => {
-        if (selectedZone) onSelectZone(null);
-      }}
-    >
-      <CanvasPerf />
+    <>
       <color attach="background" args={[sky.bg]} />
       <fog attach="fog" args={[sky.fog, 15, 32]} />
 
@@ -237,6 +224,8 @@ export function FamilyIsland3D({
         mood={isOverBudget ? 'overcast' : 'sunny'}
         timeOfDay={timeOfDay}
         sparkles={false}
+        ecoMode={ecoMode}
+        sceneKey="island"
       />
       <ResponsiveFov desktopFov={40} mobileFov={55} />
 
@@ -247,7 +236,7 @@ export function FamilyIsland3D({
         </RoundedBox>
 
         {/* Seasonal & Vietnamese Festival 3D Decorations */}
-        <SeasonalDecorations month={selectedMonth} />
+        <SeasonalDecorations month={selectedMonth} ecoMode={ecoMode} />
         {/* Island Earth Underside */}
         <RoundedBox args={[8.9, 0.72, 7.5]} radius={0.3} position={[0, -0.82, 0]}>
           <meshStandardMaterial color="#c2410c" roughness={0.95} />
@@ -376,7 +365,11 @@ export function FamilyIsland3D({
         />
 
         {/* Living World: Orbiting Airplane, Drifting Clouds, Floating Rocks & Night Stars */}
-        <LivingWorldEffects timeOfDay={timeOfDay} isOverBudget={isOverBudget} />
+        <LivingWorldEffects
+          timeOfDay={timeOfDay}
+          isOverBudget={isOverBudget}
+          ecoMode={ecoMode}
+        />
 
         {/* Interactive Family Corgi Puppy trotting around the courtyard */}
         <CutePet3D />
@@ -403,6 +396,6 @@ export function FamilyIsland3D({
       </group>
 
       <CameraRig selectedZone={selectedZone} />
-    </Canvas>
+    </>
   );
 }

@@ -1,0 +1,146 @@
+import { Suspense, lazy } from 'react';
+import { Canvas } from '@react-three/fiber';
+import type { MemberFilter, Transaction, ZoneId } from '../../types/finance';
+import { FamilyIsland3D } from './FamilyIsland3D';
+import { CanvasPerf } from './CanvasPerf';
+import type { TimeOfDay } from './SceneLighting';
+import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../lib/devicePerf';
+
+const HomeRoom3D = lazy(() =>
+  import('./rooms/HomeRoom3D').then((m) => ({ default: m.HomeRoom3D }))
+);
+const GarageRoom3D = lazy(() =>
+  import('./rooms/GarageRoom3D').then((m) => ({ default: m.GarageRoom3D }))
+);
+const ShopRoom3D = lazy(() =>
+  import('./rooms/ShopRoom3D').then((m) => ({ default: m.ShopRoom3D }))
+);
+const EducationRoom3D = lazy(() =>
+  import('./rooms/EducationRoom3D').then((m) => ({ default: m.EducationRoom3D }))
+);
+const TravelRoom3D = lazy(() =>
+  import('./rooms/TravelRoom3D').then((m) => ({ default: m.TravelRoom3D }))
+);
+
+interface World3DCanvasProps {
+  activeWorld: 'island' | ZoneId;
+  activeMember: MemberFilter;
+  selectedZone: ZoneId | null;
+  selectedCategory: string | null;
+  transactions: Transaction[];
+  monthlyBudget: number;
+  selectedMonth: number;
+  timeOfDay: TimeOfDay;
+  show3DBars: boolean;
+  paused: boolean;
+  ecoMode: boolean;
+  onSelectZone: (zone: ZoneId | null) => void;
+  onSelectCategory: (cat: string | null) => void;
+}
+
+/**
+ * Single Persistent WebGL <Canvas> shared across the Main Island and all 5 Interior Rooms!
+ * Eliminates WebGL context teardown/re-creation and shader recompilation stalls when entering/exiting rooms.
+ */
+export function World3DCanvas({
+  activeWorld,
+  activeMember,
+  selectedZone,
+  selectedCategory,
+  transactions,
+  monthlyBudget,
+  selectedMonth,
+  timeOfDay,
+  show3DBars,
+  paused,
+  ecoMode,
+  onSelectZone,
+  onSelectCategory,
+}: World3DCanvasProps) {
+  return (
+    <Canvas
+      shadows
+      frameloop={paused ? 'never' : ecoMode ? 'demand' : 'always'}
+      dpr={OPTIMAL_DPR}
+      gl={OPTIMAL_GL_CONFIG}
+      camera={{ position: [11.5, 9.8, 12.6], fov: 40 }}
+      className="w-full h-full touch-none"
+      onPointerMissed={() => {
+        if (activeWorld === 'island') {
+          if (selectedZone) onSelectZone(null);
+        } else if (selectedCategory) {
+          onSelectCategory(null);
+        }
+      }}
+    >
+      <CanvasPerf ecoMode={ecoMode} paused={paused} />
+
+      {activeWorld === 'island' && (
+        <FamilyIsland3D
+          activeMember={activeMember}
+          selectedZone={selectedZone}
+          transactions={transactions}
+          monthlyBudget={monthlyBudget}
+          selectedMonth={selectedMonth}
+          timeOfDay={timeOfDay}
+          show3DBars={show3DBars}
+          ecoMode={ecoMode}
+          onSelectZone={onSelectZone}
+        />
+      )}
+
+      <Suspense fallback={null}>
+        {activeWorld === 'home' && (
+          <HomeRoom3D
+            activeMember={activeMember}
+            selectedCategory={selectedCategory}
+            transactions={transactions}
+            ecoMode={ecoMode}
+            onSelectCategory={onSelectCategory}
+          />
+        )}
+
+        {(activeWorld === 'car' || activeWorld === 'motorbike') && (
+          <GarageRoom3D
+            vehicleType={activeWorld}
+            activeMember={activeMember}
+            selectedCategory={selectedCategory}
+            transactions={transactions}
+            ecoMode={ecoMode}
+            onSelectCategory={onSelectCategory}
+          />
+        )}
+
+        {activeWorld === 'shopping' && (
+          <ShopRoom3D
+            activeMember={activeMember}
+            selectedCategory={selectedCategory}
+            transactions={transactions}
+            ecoMode={ecoMode}
+            onSelectCategory={onSelectCategory}
+          />
+        )}
+
+        {activeWorld === 'education' && (
+          <EducationRoom3D
+            activeMember={activeMember}
+            selectedCategory={selectedCategory}
+            transactions={transactions}
+            ecoMode={ecoMode}
+            onSelectCategory={onSelectCategory}
+          />
+        )}
+
+        {activeWorld === 'travel' && (
+          <TravelRoom3D
+            activeMember={activeMember}
+            selectedCategory={selectedCategory}
+            transactions={transactions}
+            ecoMode={ecoMode}
+            onSelectCategory={onSelectCategory}
+          />
+        )}
+      </Suspense>
+    </Canvas>
+  );
+}

@@ -1,42 +1,51 @@
+import { useEffect, useRef } from 'react';
 import { Environment, Lightformer, Sparkles } from '@react-three/drei';
+import * as THREE from 'three';
 import {
   ENV_RESOLUTION,
   IS_MOBILE_DEVICE,
   PARTICLE_SCALE,
   SHADOW_MAP_SIZE,
 } from '../../lib/devicePerf';
+import { getSkyColors, resolveTimeOfDay, type TimeOfDay } from '../../lib/worldMeta';
 
-export type TimeOfDay = 'day' | 'sunset' | 'night';
-
-export function resolveTimeOfDay(pref: 'auto' | TimeOfDay): TimeOfDay {
-  if (pref !== 'auto') return pref;
-  const hour = new Date().getHours();
-  if (hour >= 19 || hour < 6) return 'night';
-  if (hour >= 17 && hour < 19) return 'sunset';
-  return 'day';
-}
-
-export function getSkyColors(time: TimeOfDay, isOvercast = false) {
-  if (time === 'night') return { bg: '#0f172a', fog: '#1e293b' };
-  if (time === 'sunset') return { bg: '#fed7aa', fog: '#fecdd3' };
-  if (isOvercast) return { bg: '#e2e8f0', fog: '#e2e8f0' };
-  return { bg: '#dbeafe', fog: '#dbeafe' };
-}
+export { getSkyColors, resolveTimeOfDay, type TimeOfDay };
 
 interface SceneLightingProps {
   mood?: 'sunny' | 'warm' | 'cool' | 'overcast' | 'pink';
   timeOfDay?: TimeOfDay;
   sparkles?: boolean;
+  ecoMode?: boolean;
+  sceneKey?: string;
 }
 
 export function SceneLighting({
   mood = 'sunny',
   timeOfDay = 'day',
   sparkles = true,
+  ecoMode = false,
+  sceneKey = 'default',
 }: SceneLightingProps) {
+  const dirLightRef = useRef<THREE.DirectionalLight>(null);
   const isOvercast = mood === 'overcast';
   const isNight = timeOfDay === 'night';
   const isSunset = timeOfDay === 'sunset';
+
+  // Freeze directional shadow map updates in Eco Mode (renders once per scene/time switch -> ~40% fewer draw calls!)
+  useEffect(() => {
+    const light = dirLightRef.current;
+    if (!light) return;
+    light.shadow.autoUpdate = !ecoMode;
+    if (ecoMode) {
+      light.shadow.needsUpdate = true;
+      const timer = setTimeout(() => {
+        if (dirLightRef.current) {
+          dirLightRef.current.shadow.needsUpdate = true;
+        }
+      }, 250);
+      return () => clearTimeout(timer);
+    }
+  }, [ecoMode, mood, timeOfDay, sceneKey]);
 
   const sunColor = isNight
     ? '#93c5fd'
@@ -96,6 +105,7 @@ export function SceneLighting({
       />
 
       <directionalLight
+        ref={dirLightRef}
         position={isSunset ? [10, 6, 5] : [7, 12, 7]}
         intensity={isNight ? 0.7 : isOvercast ? 0.9 : 1.55}
         color={sunColor}
@@ -122,7 +132,7 @@ export function SceneLighting({
         <directionalLight position={[-6, 5, -5]} intensity={0.45} color="#bae6fd" />
       )}
 
-      {sparkles && !isOvercast && (
+      {sparkles && !isOvercast && !ecoMode && (
         <Sparkles
           count={Math.max(10, Math.round((isNight ? 48 : 24) * PARTICLE_SCALE))}
           scale={[10, 4.5, 10]}

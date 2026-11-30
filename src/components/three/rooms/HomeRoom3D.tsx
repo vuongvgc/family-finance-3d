@@ -1,6 +1,6 @@
-import { Suspense, useMemo } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { ContactShadows, Float, OrbitControls, RoundedBox } from '@react-three/drei';
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
+import { ContactShadows, Float, RoundedBox } from '@react-three/drei';
+import * as THREE from 'three';
 import {
   FAMILY_MEMBERS,
   type MemberFilter,
@@ -10,15 +10,45 @@ import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
 import { ResponsiveFov } from '../ResponsiveFov';
-import { CanvasPerf } from '../CanvasPerf';
-import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../../lib/devicePerf';
-import { RoomStation } from './RoomStation';
+import { RoomCameraRig, RoomStation } from './RoomStation';
+
+const HOME_CAMERA_POS: [number, number, number] = [8.8, 7.8, 9.0];
+const STACK_COIN_GEO = new THREE.CylinderGeometry(0.12, 0.12, 0.055, 14);
+const STACK_COIN_MAT = new THREE.MeshStandardMaterial({
+  color: '#facc15',
+  metalness: 0.75,
+  roughness: 0.2,
+});
+const COIN_DUMMY = new THREE.Object3D();
+
+function CoinStackInstanced({ count }: { count: number }) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    for (let idx = 0; idx < count; idx++) {
+      COIN_DUMMY.position.set((idx % 2) * 0.26 - 0.13, Math.floor(idx / 2) * 0.075, 0);
+      COIN_DUMMY.updateMatrix();
+      mesh.setMatrixAt(idx, COIN_DUMMY.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [count]);
+
+  return (
+    <instancedMesh
+      ref={meshRef}
+      args={[STACK_COIN_GEO, STACK_COIN_MAT, count]}
+      position={[0.25, 0.05, 0.52]}
+      castShadow
+    />
+  );
+}
 
 interface HomeRoom3DProps {
   activeMember: MemberFilter;
   selectedCategory: string | null;
   transactions: Transaction[];
-  paused?: boolean;
+  ecoMode?: boolean;
   onSelectCategory: (cat: string | null) => void;
 }
 
@@ -26,7 +56,7 @@ export function HomeRoom3D({
   activeMember,
   selectedCategory,
   transactions,
-  paused = false,
+  ecoMode = false,
   onSelectCategory,
 }: HomeRoom3DProps) {
   const homeTx = useMemo(
@@ -57,22 +87,11 @@ export function HomeRoom3D({
       : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? FAMILY_MEMBERS[0];
 
   return (
-    <Canvas
-      shadows
-      frameloop={paused ? 'never' : 'always'}
-      dpr={OPTIMAL_DPR}
-      gl={OPTIMAL_GL_CONFIG}
-      camera={{ position: [8.8, 7.8, 9.0], fov: 44 }}
-      className="w-full h-full touch-none"
-      onPointerMissed={() => {
-        if (selectedCategory) onSelectCategory(null);
-      }}
-    >
-      <CanvasPerf />
+    <>
       <color attach="background" args={['#ffedd5']} />
       <fog attach="fog" args={['#ffedd5', 13, 25]} />
 
-      <SceneLighting mood="warm" sparkles={true} />
+      <SceneLighting mood="warm" sparkles={true} ecoMode={ecoMode} sceneKey="home" />
       <ResponsiveFov desktopFov={42} mobileFov={54} />
 
       <group position={[0, -0.8, 0]}>
@@ -155,14 +174,7 @@ export function HomeRoom3D({
             </mesh>
           </group>
 
-          <group position={[0.25, 0.05, 0.52]}>
-            {Array.from({ length: coinCount }).map((_, idx) => (
-              <mesh key={idx} position={[(idx % 2) * 0.26 - 0.13, Math.floor(idx / 2) * 0.075, 0]} castShadow>
-                <cylinderGeometry args={[0.12, 0.12, 0.055, 18]} />
-                <meshStandardMaterial color="#facc15" metalness={0.75} roughness={0.2} />
-              </mesh>
-            ))}
-          </group>
+          <CoinStackInstanced key={coinCount} count={coinCount} />
 
           <Float speed={3} floatIntensity={0.2} rotationIntensity={1}>
             <mesh position={[0.35, 1.32, -0.35]} rotation={[Math.PI / 2, 0, 0]}>
@@ -242,13 +254,7 @@ export function HomeRoom3D({
         <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.32} scale={10} blur={2} far={4} />
       </group>
 
-      <OrbitControls
-        enablePan={false}
-        minDistance={5.0}
-        maxDistance={18}
-        minPolarAngle={Math.PI / 5}
-        maxPolarAngle={Math.PI / 2.3}
-      />
-    </Canvas>
+      <RoomCameraRig cameraPos={HOME_CAMERA_POS} minDistance={5.0} maxDistance={18} />
+    </>
   );
 }

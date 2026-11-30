@@ -1,92 +1,8 @@
 import { Float, RoundedBox, Sparkles } from '@react-three/drei';
 import { PARTICLE_SCALE } from '../../lib/devicePerf';
+import { getSeasonMeta, type SeasonMeta } from '../../lib/worldMeta';
 
-export interface SeasonMeta {
-  id: string;
-  badge: string;
-  groundColor: string;
-  particleColor: string;
-  particleCount: number;
-}
-
-export function getSeasonMeta(monthIndex: number): SeasonMeta {
-  switch (monthIndex) {
-    case 0: // Tháng 1
-    case 1: // Tháng 2
-      return {
-        id: 'tet',
-        badge: '🌸 Tết Nguyên Đán',
-        groundColor: '#86efac',
-        particleColor: '#fda4af',
-        particleCount: 45,
-      };
-    case 2: // Tháng 3
-      return {
-        id: 'march',
-        badge: '💐 Mùng 8/3',
-        groundColor: '#86efac',
-        particleColor: '#f9a8d4',
-        particleCount: 35,
-      };
-    case 3: // Tháng 4
-      return {
-        id: 'april',
-        badge: '🇻🇳 Lễ 30/4',
-        groundColor: '#86efac',
-        particleColor: '#fde047',
-        particleCount: 30,
-      };
-    case 4: // Tháng 5
-    case 5: // Tháng 6
-      return {
-        id: 'summer',
-        badge: monthIndex === 5 ? '🎈 Quốc tế Thiếu nhi 1/6' : '☀️ Mùa Hè',
-        groundColor: '#4ade80',
-        particleColor: '#fef08a',
-        particleCount: 28,
-      };
-    case 8: // Tháng 9
-      return {
-        id: 'september',
-        badge: '🇻🇳 2/9 & 🏮 Trung Thu',
-        groundColor: '#86efac',
-        particleColor: '#fde047',
-        particleCount: 48,
-      };
-    case 9: // Tháng 10
-      return {
-        id: 'october',
-        badge: '🌹 20/10 & 🎃 Halloween',
-        groundColor: '#a3e635',
-        particleColor: '#fb923c',
-        particleCount: 36,
-      };
-    case 10: // Tháng 11
-      return {
-        id: 'november',
-        badge: '🍂 Mùa Thu & 20/11',
-        groundColor: '#bef264',
-        particleColor: '#f59e0b',
-        particleCount: 45,
-      };
-    case 11: // Tháng 12
-      return {
-        id: 'christmas',
-        badge: '🎄 Giáng Sinh',
-        groundColor: '#f1f5f9', // Snow-covered island!
-        particleColor: '#ffffff',
-        particleCount: 80,
-      };
-    default: // Tháng 7, 8
-      return {
-        id: 'normal',
-        badge: '🌿 Đảo Gia Đình',
-        groundColor: '#86efac',
-        particleColor: '#fef08a',
-        particleCount: 24,
-      };
-  }
-}
+export { getSeasonMeta, type SeasonMeta };
 
 /** 3D Vietnamese National Flag (Cờ đỏ sao vàng) */
 function VietnamFlag({ position }: { position: [number, number, number] }) {
@@ -186,21 +102,29 @@ function BlossomTree({
   );
 }
 
-export function SeasonalDecorations({ month }: { month: number }) {
+export function SeasonalDecorations({
+  month,
+  ecoMode = false,
+}: {
+  month: number;
+  ecoMode?: boolean;
+}) {
   const meta = getSeasonMeta(month);
 
   return (
     <group>
       {/* Seasonal Falling / Floating Particles (Snow, Petals, Leaves, Fireflies) */}
-      <Sparkles
-        count={Math.max(12, Math.round(meta.particleCount * PARTICLE_SCALE))}
-        scale={[10, 4.8, 9]}
-        position={[0, 2.2, 0]}
-        size={meta.id === 'christmas' ? 3.4 : 2.6}
-        speed={meta.id === 'christmas' ? 0.55 : 0.3}
-        opacity={0.75}
-        color={meta.particleColor}
-      />
+      {!ecoMode && (
+        <Sparkles
+          count={Math.max(12, Math.round(meta.particleCount * PARTICLE_SCALE))}
+          scale={[10, 4.8, 9]}
+          position={[0, 2.2, 0]}
+          size={meta.id === 'christmas' ? 3.4 : 2.6}
+          speed={meta.id === 'christmas' ? 0.55 : 0.3}
+          opacity={0.75}
+          color={meta.particleColor}
+        />
+      )}
 
       {/* 🌸 TẾT NGUYÊN ĐÁN (Tháng 1 & 2) */}
       {meta.id === 'tet' && (
