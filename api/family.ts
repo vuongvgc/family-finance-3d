@@ -74,18 +74,56 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (body.action === 'join') {
         const rows = await sql`
-          select id, family_code, family_name, pin_hash, monthly_budget, member_names, recurring_templates
+          select id, family_code, family_name, pin_hash, monthly_budget, member_names, recurring_templates, failed_attempts, locked_until
           from families
           where family_code = ${cleanCode}
           limit 1
         `;
         if (rows.length === 0) {
+          await new Promise((r) => setTimeout(r, 450));
           return res.status(404).json({ error: `Không tìm thấy mã nhà "${cleanCode}".` });
         }
 
         const fam = rows[0];
+        const lockedUntil = fam.locked_until ? new Date(String(fam.locked_until)) : null;
+        if (lockedUntil && lockedUntil.getTime() > Date.now()) {
+          const minsLeft = Math.max(1, Math.ceil((lockedUntil.getTime() - Date.now()) / 60000));
+          return res.status(429).json({
+            error: `Nhập sai PIN quá nhiều lần. Vui lòng thử lại sau ${minsLeft} phút.`,
+          });
+        }
+
         if (!verifyPin(cleanPin, String(fam.pin_hash))) {
-          return res.status(401).json({ error: 'Mã PIN không chính xác. Vui lòng thử lại!' });
+          const nextFails = (Number(fam.failed_attempts) || 0) + 1;
+          const shouldLock = nextFails >= 5;
+          const lockDate = shouldLock ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
+
+          await sql`
+            update families
+            set failed_attempts = ${shouldLock ? 0 : nextFails},
+                locked_until = ${lockDate}
+            where id = ${fam.id}
+          `;
+
+          await new Promise((r) => setTimeout(r, 500));
+
+          if (shouldLock) {
+            return res.status(429).json({
+              error: 'Bạn đã nhập sai PIN 5 lần liên tiếp. Mã này tạm khóa trong 15 phút để bảo mật.',
+            });
+          }
+          return res.status(401).json({
+            error: `Mã PIN không chính xác (còn ${5 - nextFails} lần thử).`,
+          });
+        }
+
+        // Reset failed attempts on successful login
+        if (Number(fam.failed_attempts) > 0 || fam.locked_until) {
+          await sql`
+            update families
+            set failed_attempts = 0, locked_until = null
+            where id = ${fam.id}
+          `;
         }
 
         const txs = await sql`

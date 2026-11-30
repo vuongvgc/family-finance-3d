@@ -28,8 +28,16 @@ export async function ensureSchema() {
       monthly_budget bigint not null default 25000000,
       member_names jsonb not null default '{}'::jsonb,
       recurring_templates jsonb not null default '[]'::jsonb,
+      failed_attempts int not null default 0,
+      locked_until timestamptz,
       created_at timestamptz not null default now()
     )
+  `;
+
+  await sql`
+    alter table families
+      add column if not exists failed_attempts int not null default 0,
+      add column if not exists locked_until timestamptz
   `;
 
   await sql`
