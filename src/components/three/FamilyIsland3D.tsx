@@ -348,7 +348,7 @@ export function FamilyIsland3D({
         <StylizedTree position={[-3.9, 0, -2.9]} scale={1.15} />
         <StylizedTree position={[1.0, 0, -3.0]} scale={0.95} />
         <StylizedTree position={[3.9, 0, -2.8]} scale={1.05} />
-        <StylizedTree position={[3.9, 0, 0.6]} scale={0.85} />
+        <StylizedTree position={[3.9, 0, 2.8]} scale={0.85} />
 
         {/* Living World: Orbiting Airplane, Drifting Clouds, Floating Rocks & Night Stars */}
         <LivingWorldEffects timeOfDay={timeOfDay} isOverBudget={isOverBudget} />

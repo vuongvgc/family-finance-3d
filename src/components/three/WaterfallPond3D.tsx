@@ -1,10 +1,9 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 
 /**
- * Animated turquoise pond + cascading waterfall pouring off the right rim of the island
+ * Natural rocky spring pond + curved cascading waterfall with bottom mist clouds
  */
 export function WaterfallPond3D() {
   const dropletsRef = useRef<THREE.Group>(null);
@@ -12,20 +11,21 @@ export function WaterfallPond3D() {
 
   const droplets = useMemo(
     () =>
-      Array.from({ length: 14 }).map((_, i) => ({
-        z: (Math.random() - 0.5) * 0.9,
-        phase: i / 14,
-        speed: 0.75 + Math.random() * 0.35,
-        size: 0.06 + Math.random() * 0.05,
+      Array.from({ length: 16 }).map((_, i) => ({
+        z: (Math.random() - 0.5) * 0.72,
+        phase: i / 16,
+        speed: 0.7 + Math.random() * 0.35,
+        size: 0.055 + Math.random() * 0.045,
       })),
     []
   );
 
-  const mistPuffs = useMemo(
+  const bottomClouds = useMemo(
     () =>
-      Array.from({ length: 6 }).map((_, i) => ({
-        z: (i - 2.5) * 0.18,
-        phase: i * 0.17,
+      Array.from({ length: 8 }).map((_, i) => ({
+        z: (i - 3.5) * 0.16,
+        xOff: (Math.random() - 0.5) * 0.2,
+        phase: i * 0.13,
       })),
     []
   );
@@ -38,19 +38,25 @@ export function WaterfallPond3D() {
         const d = droplets[idx];
         if (!d) return;
         const p = (t * d.speed + d.phase) % 1;
-        child.position.set(4.88 + p * 0.14, -p * 3.1, 0.75 + d.z);
-        const s = d.size * (1 - p * 0.5);
-        child.scale.setScalar(s / 0.08);
+        // Parabolic curve out from the cliff edge as water falls
+        const outX = 4.82 + Math.sin(p * Math.PI * 0.5) * 0.24;
+        child.position.set(outX, 0.02 - p * 2.45, 1.05 + d.z);
+        const s = (d.size / 0.08) * (1 - p * 0.4);
+        child.scale.setScalar(Math.max(0.1, s));
       });
     }
 
     if (mistRef.current) {
       mistRef.current.children.forEach((child, idx) => {
-        const m = mistPuffs[idx];
+        const m = bottomClouds[idx];
         if (!m) return;
-        const p = (t * 0.65 + m.phase) % 1;
-        child.position.set(4.9 + Math.sin(t * 2 + idx) * 0.06, -0.15 + p * 0.5, 0.75 + m.z);
-        const s = 0.5 + Math.sin(p * Math.PI) * 0.9;
+        const p = (t * 0.55 + m.phase) % 1;
+        child.position.set(
+          5.02 + m.xOff + Math.sin(t * 1.5 + idx) * 0.08,
+          -2.45 + p * 0.65,
+          1.05 + m.z
+        );
+        const s = 0.6 + Math.sin(p * Math.PI) * 1.1;
         child.scale.setScalar(s);
       });
     }
@@ -58,8 +64,9 @@ export function WaterfallPond3D() {
 
   return (
     <group>
-      {/* Shimmering Pond on the right edge of the island */}
-      <RoundedBox args={[1.35, 0.06, 1.3]} radius={0.03} position={[4.12, 0.015, 0.75]} receiveShadow>
+      {/* Organic Lagoon (overlapping rounded water pools — no square corners!) */}
+      <mesh position={[4.15, 0.015, 1.05]} receiveShadow>
+        <cylinderGeometry args={[0.72, 0.72, 0.04, 28]} />
         <meshStandardMaterial
           color="#22d3ee"
           emissive="#06b6d4"
@@ -67,54 +74,70 @@ export function WaterfallPond3D() {
           roughness={0.12}
           metalness={0.25}
         />
-      </RoundedBox>
+      </mesh>
+      <mesh position={[4.55, 0.015, 1.05]} receiveShadow>
+        <cylinderGeometry args={[0.48, 0.48, 0.04, 24]} />
+        <meshStandardMaterial
+          color="#38bdf8"
+          emissive="#0ea5e9"
+          emissiveIntensity={0.25}
+          roughness={0.12}
+          metalness={0.25}
+        />
+      </mesh>
 
-      {/* River Pebbles bordering the pond */}
+      {/* Natural Rocky Spring Boulders framing the lagoon */}
       {[
-        [3.48, 0.08, 0.3],
-        [3.52, 0.09, 1.25],
-        [4.1, 0.07, 0.08],
-        [4.25, 0.08, 1.42],
-      ].map(([x, y, z], idx) => (
-        <mesh key={idx} position={[x, y, z]} castShadow scale={[1.2, 0.7, 1]}>
-          <dodecahedronGeometry args={[0.14, 1]} />
-          <meshStandardMaterial color="#94a3b8" roughness={0.85} />
+        { pos: [3.48, 0.16, 0.85] as [number, number, number], s: [0.34, 0.28, 0.34] as [number, number, number], c: '#94a3b8' },
+        { pos: [3.62, 0.12, 1.48] as [number, number, number], s: [0.28, 0.2, 0.26] as [number, number, number], c: '#cbd5e1' },
+        { pos: [3.95, 0.1, 0.38] as [number, number, number], s: [0.26, 0.18, 0.24] as [number, number, number], c: '#94a3b8' },
+        { pos: [4.45, 0.12, 0.48] as [number, number, number], s: [0.24, 0.2, 0.22] as [number, number, number], c: '#cbd5e1' },
+        { pos: [4.38, 0.14, 1.68] as [number, number, number], s: [0.28, 0.22, 0.26] as [number, number, number], c: '#94a3b8' },
+        // Small mossy rock mound at the spring head
+        { pos: [3.42, 0.32, 1.12] as [number, number, number], s: [0.26, 0.24, 0.28] as [number, number, number], c: '#64748b' },
+      ].map((rock, idx) => (
+        <mesh key={idx} position={rock.pos} scale={rock.s} castShadow receiveShadow>
+          <dodecahedronGeometry args={[1, 1]} />
+          <meshStandardMaterial color={rock.c} roughness={0.85} />
         </mesh>
       ))}
 
-      {/* Cascading Waterfall Ribbon over the island edge */}
-      <RoundedBox args={[0.14, 3.1, 1.05]} radius={0.05} position={[4.85, -1.52, 0.75]}>
+      {/* Curved Waterfall Crest Lip at the Island Rim */}
+      <mesh position={[4.8, -0.02, 1.05]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.1, 0.1, 0.82, 16]} />
+        <meshStandardMaterial color="#e0f2fe" roughness={0.25} />
+      </mesh>
+
+      {/* Tapered Translucent Waterfall Stream (curves out gently & narrows into mist) */}
+      <mesh position={[4.92, -1.2, 1.05]} rotation={[0, 0, 0.08]}>
+        <cylinderGeometry args={[0.38, 0.16, 2.35, 16, 1, false, -Math.PI / 2, Math.PI]} />
         <meshStandardMaterial
           color="#38bdf8"
           emissive="#0ea5e9"
           emissiveIntensity={0.3}
           roughness={0.15}
           transparent
-          opacity={0.82}
+          opacity={0.78}
+          side={THREE.DoubleSide}
         />
-      </RoundedBox>
+      </mesh>
 
-      {/* White Foam Crest at the top of the waterfall */}
-      <RoundedBox args={[0.2, 0.1, 1.08]} radius={0.04} position={[4.82, 0.02, 0.75]}>
-        <meshStandardMaterial color="#f0f9ff" roughness={0.4} />
-      </RoundedBox>
-
-      {/* Animated Falling Water Droplets */}
+      {/* Animated Falling White Water Foam Droplets */}
       <group ref={dropletsRef}>
         {droplets.map((_, idx) => (
           <mesh key={idx}>
-            <sphereGeometry args={[0.08, 10, 10]} />
-            <meshStandardMaterial color="#e0f2fe" emissive="#bae6fd" emissiveIntensity={0.4} />
+            <sphereGeometry args={[0.075, 10, 10]} />
+            <meshStandardMaterial color="#ffffff" emissive="#bae6fd" emissiveIntensity={0.45} />
           </mesh>
         ))}
       </group>
 
-      {/* Rising Soft Mist Puffs */}
+      {/* Fluffy White Mist Clouds at the bottom so the waterfall dissolves naturally */}
       <group ref={mistRef}>
-        {mistPuffs.map((_, idx) => (
+        {bottomClouds.map((_, idx) => (
           <mesh key={idx}>
-            <sphereGeometry args={[0.12, 10, 10]} />
-            <meshStandardMaterial color="#ffffff" transparent opacity={0.45} roughness={1} />
+            <sphereGeometry args={[0.2, 12, 12]} />
+            <meshStandardMaterial color="#ffffff" transparent opacity={0.65} roughness={1} />
           </mesh>
         ))}
       </group>

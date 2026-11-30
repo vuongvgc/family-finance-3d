@@ -104,10 +104,10 @@ function DriftingCloud({
 /** Small Ghibli-style floating rock fragments around the island rim */
 const FLOATING_ROCKS: { pos: [number, number, number]; scale: number; speed: number }[] = [
   { pos: [-5.6, -0.6, -2.2], scale: 0.42, speed: 1.4 },
-  { pos: [5.7, -0.4, -1.8], scale: 0.36, speed: 1.7 },
+  { pos: [5.7, -0.4, -2.4], scale: 0.36, speed: 1.7 },
   { pos: [-5.3, -0.9, 2.8], scale: 0.32, speed: 1.2 },
-  { pos: [5.5, -0.8, 2.5], scale: 0.45, speed: 1.5 },
-  { pos: [0.4, -1.1, 4.9], scale: 0.3, speed: 1.8 },
+  { pos: [3.2, -1.0, 5.1], scale: 0.4, speed: 1.5 },
+  { pos: [-1.1, -1.1, 5.0], scale: 0.3, speed: 1.8 },
 ];
 
 export function LivingWorldEffects({ timeOfDay, isOverBudget }: LivingWorldEffectsProps) {
