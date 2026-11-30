@@ -1,0 +1,202 @@
+import { useEffect, useState } from 'react';
+import { Check, Copy, Download, LogOut, Settings, Shield, X } from 'lucide-react';
+import { FAMILY_MEMBERS, type MemberId } from '../../types/finance';
+import { useFinanceStore } from '../../store/useFinanceStore';
+import { exportTransactionsToCSV } from '../../lib/csvExport';
+
+interface FamilySettingsModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps) {
+  const {
+    session,
+    memberNames,
+    transactions,
+    updateFamilySettings,
+    leaveFamily,
+  } = useFinanceStore();
+
+  const [familyName, setFamilyName] = useState('');
+  const [budgetStr, setBudgetStr] = useState('');
+  const [namesDraft, setNamesDraft] = useState<Record<MemberId, string>>(memberNames);
+  const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!open || !session) return;
+    setFamilyName(session.family_name);
+    setBudgetStr(session.monthly_budget.toLocaleString('vi-VN'));
+    setNamesDraft(memberNames);
+    setSaved(false);
+  }, [open, session, memberNames]);
+
+  if (!open || !session) return null;
+
+  const handleCopyCode = () => {
+    navigator.clipboard?.writeText(session.family_code).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericBudget = Number(budgetStr.replace(/\D/g, ''));
+    updateFamilySettings({
+      family_name: familyName,
+      monthly_budget: numericBudget > 0 ? numericBudget : session.monthly_budget,
+      memberNames: namesDraft,
+    });
+    setSaved(true);
+    setTimeout(() => {
+      setSaved(false);
+      onClose();
+    }, 650);
+  };
+
+  const handleExportAll = () => {
+    exportTransactionsToCSV(
+      transactions,
+      `toan-bo-so-chi-tieu-${session.family_code}.csv`,
+      namesDraft
+    );
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-sm p-2 sm:p-4">
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+        {/* Header */}
+        <div className="px-5 py-4 flex items-center justify-between border-b border-slate-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center">
+              <Settings className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">Cài đặt Gia đình</h2>
+              <p className="text-[11px] font-semibold text-slate-500">
+                Ngân sách, tên thành viên & xuất dữ liệu
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="p-5 space-y-4 overflow-y-auto">
+          {/* Family Code Share Box */}
+          <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-between">
+            <div>
+              <div className="text-[10px] font-bold uppercase text-sky-600 flex items-center gap-1">
+                <Shield className="w-3 h-3" /> Mã gia đình đang dùng
+              </div>
+              <div className="text-base font-extrabold tracking-wider text-slate-900 mt-0.5">
+                {session.family_code}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyCode}
+              className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-sky-700 text-xs font-bold shadow-xs hover:bg-sky-100 cursor-pointer"
+            >
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? 'Đã chép' : 'Chép mã'}
+            </button>
+          </div>
+
+          {/* Family Name & Monthly Budget */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                Tên gia đình
+              </label>
+              <input
+                type="text"
+                value={familyName}
+                onChange={(e) => setFamilyName(e.target.value)}
+                required
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 focus:border-sky-500 focus:bg-white outline-none text-sm font-bold text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                Ngân sách / tháng (VNĐ)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={budgetStr}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  setBudgetStr(digits ? Number(digits).toLocaleString('vi-VN') : '');
+                }}
+                required
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 focus:border-sky-500 focus:bg-white outline-none text-sm font-extrabold text-slate-800"
+              />
+            </div>
+          </div>
+
+          {/* Rename Members (so any family can customize names!) */}
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-2">
+              Tên 5 nhân vật 3D trong gia đình
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {FAMILY_MEMBERS.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-50 border border-slate-200"
+                >
+                  <span className="text-base">{m.emoji}</span>
+                  <input
+                    type="text"
+                    value={namesDraft[m.id] ?? m.name}
+                    onChange={(e) =>
+                      setNamesDraft((prev) => ({ ...prev, [m.id]: e.target.value }))
+                    }
+                    className="w-full bg-transparent outline-none text-xs font-bold text-slate-800"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Check className="w-4 h-4" /> {saved ? 'Đã lưu cài đặt!' : 'Lưu thay đổi'}
+          </button>
+
+          {/* Export CSV & Leave Family */}
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleExportAll}
+              className="flex-1 py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-4 h-4" /> Xuất toàn bộ Excel (.csv)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                leaveFamily();
+              }}
+              className="px-4 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" /> Đổi mã
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

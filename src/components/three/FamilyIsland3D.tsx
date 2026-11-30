@@ -1,0 +1,355 @@
+import { useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { ContactShadows, Float, Html, OrbitControls, RoundedBox } from '@react-three/drei';
+import * as THREE from 'three';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import {
+  FAMILY_MEMBERS,
+  ZONES,
+  formatShortVND,
+  type MemberFilter,
+  type Transaction,
+  type ZoneId,
+} from '../../types/finance';
+import {
+  CozyHouse,
+  CuteCar,
+  CuteMotorbike,
+  MiniLibrary,
+  MiniShop,
+  StylizedTree,
+  TravelCorner,
+} from './IslandModels';
+import { ChibiCharacter } from './ChibiCharacter';
+
+interface FamilyIsland3DProps {
+  activeMember: MemberFilter;
+  selectedZone: ZoneId | null;
+  transactions: Transaction[];
+  monthlyBudget: number;
+  onSelectZone: (zone: ZoneId | null) => void;
+}
+
+const CAMERA_PRESETS: Record<
+  'overview' | ZoneId,
+  { pos: [number, number, number]; target: [number, number, number] }
+> = {
+  overview: { pos: [7.6, 6.8, 8.4], target: [0, 0.35, 0] },
+  home: { pos: [0.5, 4.1, 4.4], target: [-0.8, 1.0, -1.2] },
+  car: { pos: [4.8, 3.0, 4.6], target: [1.5, 0.4, 1.7] },
+  motorbike: { pos: [2.2, 2.7, 5.2], target: [-0.2, 0.4, 2.3] },
+  shopping: { pos: [5.4, 3.5, 2.2], target: [2.4, 0.9, -1.2] },
+  education: { pos: [-5.2, 3.6, 2.2], target: [-3.1, 0.9, -0.4] },
+  travel: { pos: [-4.4, 3.3, 5.4], target: [-2.6, 0.7, 2.2] },
+};
+
+function CameraRig({ selectedZone }: { selectedZone: ZoneId | null }) {
+  const controlsRef = useRef<OrbitControlsImpl>(null);
+  const { camera } = useThree();
+  const desiredPos = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.pos));
+  const desiredTarget = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.target));
+
+  useFrame(() => {
+    const preset = selectedZone ? CAMERA_PRESETS[selectedZone] : CAMERA_PRESETS.overview;
+    desiredPos.current.set(...preset.pos);
+    desiredTarget.current.set(...preset.target);
+
+    if (selectedZone) {
+      camera.position.lerp(desiredPos.current, 0.07);
+    }
+    if (controlsRef.current) {
+      controlsRef.current.target.lerp(desiredTarget.current, 0.08);
+      controlsRef.current.update();
+    }
+  });
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      enablePan={false}
+      minDistance={4.2}
+      maxDistance={14}
+      minPolarAngle={Math.PI / 5}
+      maxPolarAngle={Math.PI / 2.25}
+    />
+  );
+}
+
+function ZoneLabel({
+  zoneId,
+  amount,
+  position,
+  isSelected,
+  onSelect,
+}: {
+  zoneId: ZoneId;
+  amount: number;
+  position: [number, number, number];
+  isSelected: boolean;
+  onSelect: () => void;
+}) {
+  const meta = ZONES[zoneId];
+  return (
+    <Html position={position} center distanceFactor={11} zIndexRange={[10, 0]}>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect();
+        }}
+        className={`group flex items-center gap-1.5 px-3 py-1.5 rounded-full shadow-lg border backdrop-blur-md transition-all whitespace-nowrap cursor-pointer ${
+          isSelected
+            ? 'bg-slate-900 text-white border-slate-700 scale-110'
+            : 'bg-white/90 text-slate-800 border-white hover:scale-105'
+        }`}
+      >
+        <span className="text-sm">{meta.emoji}</span>
+        <span className="text-xs font-bold">{meta.label}</span>
+        <span
+          className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full ${
+            isSelected ? 'bg-amber-400 text-slate-900' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          {formatShortVND(amount)}
+        </span>
+      </button>
+    </Html>
+  );
+}
+
+export function FamilyIsland3D({
+  activeMember,
+  selectedZone,
+  transactions,
+  monthlyBudget,
+  onSelectZone,
+}: FamilyIsland3DProps) {
+  const filteredTx = useMemo(
+    () =>
+      activeMember === 'all'
+        ? transactions
+        : transactions.filter((t) => t.member_id === activeMember),
+    [transactions, activeMember]
+  );
+
+  const zoneTotals = useMemo(() => {
+    const totals: Record<ZoneId, number> = {
+      home: 0,
+      car: 0,
+      motorbike: 0,
+      shopping: 0,
+      education: 0,
+      travel: 0,
+    };
+    for (const tx of filteredTx) {
+      if (tx.tx_type === 'income' || tx.zone === 'income') continue;
+      totals[tx.zone] += tx.amount;
+    }
+    return totals;
+  }, [filteredTx]);
+
+  const totalSpent = useMemo(
+    () =>
+      filteredTx
+        .filter((t) => t.tx_type !== 'income' && t.zone !== 'income' && t.category !== 'savings')
+        .reduce((s, t) => s + t.amount, 0),
+    [filteredTx]
+  );
+
+  const totalSavings = useMemo(
+    () => filteredTx.filter((t) => t.category === 'savings').reduce((s, t) => s + t.amount, 0),
+    [filteredTx]
+  );
+
+  const isOverBudget = totalSpent > monthlyBudget;
+  const activeMemberObj =
+    activeMember === 'all' ? null : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? null;
+
+  return (
+    <Canvas
+      shadows
+      dpr={[1, 2]}
+      camera={{ position: CAMERA_PRESETS.overview.pos, fov: 40 }}
+      className="w-full h-full touch-none"
+      onPointerMissed={() => {
+        if (selectedZone) onSelectZone(null);
+      }}
+    >
+      <color attach="background" args={[isOverBudget ? '#e2e8f0' : '#dbeafe']} />
+      <fog attach="fog" args={[isOverBudget ? '#e2e8f0' : '#dbeafe', 14, 28]} />
+
+      {/* Warm daylight lighting */}
+      <hemisphereLight args={['#ffffff', '#86efac', isOverBudget ? 0.85 : 1.1]} />
+      <directionalLight
+        position={[8, 12, 7]}
+        intensity={isOverBudget ? 0.95 : 1.45}
+        color={isOverBudget ? '#e2e8f0' : '#fffbeb'}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-7}
+        shadow-camera-right={7}
+        shadow-camera-top={7}
+        shadow-camera-bottom={-7}
+      />
+      <directionalLight position={[-6, 5, -6]} intensity={0.45} color="#bae6fd" />
+
+      <group position={[0, -0.35, 0]}>
+        {/* Floating Island Grass Top (expanded cleanly for 6 zones) */}
+        <RoundedBox args={[9.6, 0.55, 8.2]} radius={0.25} position={[0, -0.28, 0]} receiveShadow>
+          <meshStandardMaterial color="#86efac" roughness={0.85} />
+        </RoundedBox>
+        {/* Island Earth Underside */}
+        <RoundedBox args={[8.9, 0.72, 7.5]} radius={0.3} position={[0, -0.82, 0]}>
+          <meshStandardMaterial color="#c2410c" roughness={0.95} />
+        </RoundedBox>
+
+        {/* Stone Driveway & Garden Path */}
+        <RoundedBox args={[4.2, 0.06, 2.3]} radius={0.03} position={[1.1, 0.02, 1.95]} receiveShadow>
+          <meshStandardMaterial color="#e2e8f0" roughness={0.9} />
+        </RoundedBox>
+        <RoundedBox args={[0.9, 0.06, 2.0]} radius={0.03} position={[-0.7, 0.02, 0.7]} receiveShadow>
+          <meshStandardMaterial color="#fef3c7" roughness={0.9} />
+        </RoundedBox>
+
+        {/* 1. NGÔI NHÀ */}
+        <CozyHouse
+          position={[-0.7, 0, -1.35]}
+          rotation={[0, 0.12, 0]}
+          isSelected={selectedZone === 'home'}
+          onSelect={() => onSelectZone('home')}
+          savingsRatio={totalSavings / 10_000_000}
+        />
+        <ZoneLabel
+          zoneId="home"
+          amount={zoneTotals.home}
+          position={[-0.7, 3.05, -1.35]}
+          isSelected={selectedZone === 'home'}
+          onSelect={() => onSelectZone('home')}
+        />
+
+        {/* 2. XE Ô TÔ */}
+        <CuteCar
+          position={[1.95, 0.04, 1.85]}
+          rotation={[0, -0.32, 0]}
+          isSelected={selectedZone === 'car'}
+          onSelect={() => onSelectZone('car')}
+        />
+        <ZoneLabel
+          zoneId="car"
+          amount={zoneTotals.car}
+          position={[1.95, 1.55, 1.85]}
+          isSelected={selectedZone === 'car'}
+          onSelect={() => onSelectZone('car')}
+        />
+
+        {/* 3. XE MÁY */}
+        <CuteMotorbike
+          position={[0.1, 0.04, 2.4]}
+          rotation={[0, 0.55, 0]}
+          isSelected={selectedZone === 'motorbike'}
+          onSelect={() => onSelectZone('motorbike')}
+        />
+        <ZoneLabel
+          zoneId="motorbike"
+          amount={zoneTotals.motorbike}
+          position={[0.1, 1.35, 2.4]}
+          isSelected={selectedZone === 'motorbike'}
+          onSelect={() => onSelectZone('motorbike')}
+        />
+
+        {/* 4. KHU MUA SẮM */}
+        <MiniShop
+          position={[2.6, 0, -1.25]}
+          rotation={[0, -0.35, 0]}
+          isSelected={selectedZone === 'shopping'}
+          onSelect={() => onSelectZone('shopping')}
+        />
+        <ZoneLabel
+          zoneId="shopping"
+          amount={zoneTotals.shopping}
+          position={[2.6, 2.85, -1.25]}
+          isSelected={selectedZone === 'shopping'}
+          onSelect={() => onSelectZone('shopping')}
+        />
+
+        {/* 5. KHU GIÁO DỤC (Thư viện / Góc Học Tập) */}
+        <MiniLibrary
+          position={[-3.35, 0, -0.7]}
+          rotation={[0, 0.45, 0]}
+          isSelected={selectedZone === 'education'}
+          onSelect={() => onSelectZone('education')}
+        />
+        <ZoneLabel
+          zoneId="education"
+          amount={zoneTotals.education}
+          position={[-3.35, 2.55, -0.7]}
+          isSelected={selectedZone === 'education'}
+          onSelect={() => onSelectZone('education')}
+        />
+
+        {/* 6. KHU DU LỊCH & ĂN CHƠI */}
+        <TravelCorner
+          position={[-2.7, 0, 2.15]}
+          rotation={[0, 0.3, 0]}
+          isSelected={selectedZone === 'travel'}
+          onSelect={() => onSelectZone('travel')}
+        />
+        <ZoneLabel
+          zoneId="travel"
+          amount={zoneTotals.travel}
+          position={[-2.7, 2.45, 2.15]}
+          isSelected={selectedZone === 'travel'}
+          onSelect={() => onSelectZone('travel')}
+        />
+
+        {/* Active Spender mini avatar standing on the garden path */}
+        {activeMemberObj && (
+          <ChibiCharacter
+            member={activeMemberObj}
+            isSelected={true}
+            position={[-1.1, 0.04, 0.95]}
+            rotation={[0, 0.45, 0]}
+            scale={0.62}
+          />
+        )}
+
+        {/* Decorative Stylized Trees */}
+        <StylizedTree position={[-3.9, 0, -2.9]} scale={1.15} />
+        <StylizedTree position={[1.0, 0, -3.0]} scale={0.95} />
+        <StylizedTree position={[3.9, 0, -2.8]} scale={1.05} />
+        <StylizedTree position={[3.9, 0, 0.6]} scale={0.85} />
+
+        {/* Floating Clouds */}
+        <Float speed={1.1} floatIntensity={0.3} rotationIntensity={0}>
+          <group position={[-4.2, 3.8, -3.5]}>
+            <mesh>
+              <sphereGeometry args={[0.55, 16, 16]} />
+              <meshStandardMaterial color={isOverBudget ? '#cbd5e1' : '#ffffff'} roughness={0.95} />
+            </mesh>
+            <mesh position={[0.48, -0.08, 0]}>
+              <sphereGeometry args={[0.4, 16, 16]} />
+              <meshStandardMaterial color={isOverBudget ? '#cbd5e1' : '#ffffff'} roughness={0.95} />
+            </mesh>
+          </group>
+        </Float>
+
+        <Float speed={1.3} floatIntensity={0.35} rotationIntensity={0}>
+          <group position={[4.5, 4.1, -3.2]}>
+            <mesh>
+              <sphereGeometry args={[0.5, 16, 16]} />
+              <meshStandardMaterial color={isOverBudget ? '#cbd5e1' : '#ffffff'} roughness={0.95} />
+            </mesh>
+            <mesh position={[-0.45, -0.1, 0]}>
+              <sphereGeometry args={[0.35, 16, 16]} />
+              <meshStandardMaterial color={isOverBudget ? '#cbd5e1' : '#ffffff'} roughness={0.95} />
+            </mesh>
+          </group>
+        </Float>
+
+        <ContactShadows position={[0, 0.01, 0]} opacity={0.32} scale={12} blur={2.1} far={5} />
+      </group>
+
+      <CameraRig selectedZone={selectedZone} />
+    </Canvas>
+  );
+}

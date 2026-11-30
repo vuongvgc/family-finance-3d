@@ -1,0 +1,43 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useFinanceStore } from '../../store/useFinanceStore';
+
+export function PeriodPill() {
+  const { periodMode, selectedYear, selectedMonth, togglePeriodMode, stepPeriod } =
+    useFinanceStore();
+
+  const label =
+    periodMode === 'month'
+      ? `T${selectedMonth + 1}/${selectedYear}`
+      : `Năm ${selectedYear}`;
+
+  return (
+    <div className="pointer-events-auto inline-flex items-center gap-0.5 px-1.5 py-1 rounded-2xl bg-white/88 backdrop-blur-md shadow-md border border-white/80">
+      <button
+        type="button"
+        onClick={() => stepPeriod(-1)}
+        title={periodMode === 'month' ? 'Tháng trước' : 'Năm trước'}
+        className="p-1.5 rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+      >
+        <ChevronLeft className="w-4 h-4" />
+      </button>
+
+      <button
+        type="button"
+        onClick={togglePeriodMode}
+        title="Bấm để chuyển giữa Tháng và Năm"
+        className="px-2 py-1 rounded-xl text-xs font-extrabold text-slate-800 hover:bg-sky-50 hover:text-sky-700 transition-colors whitespace-nowrap cursor-pointer"
+      >
+        {label}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => stepPeriod(1)}
+        title={periodMode === 'month' ? 'Tháng sau' : 'Năm sau'}
+        className="p-1.5 rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+      >
+        <ChevronRight className="w-4 h-4" />
+      </button>
+    </div>
+  );
+}

@@ -1,0 +1,864 @@
+import { create } from 'zustand';
+import {
+  FAMILY_MEMBERS,
+  type FamilySession,
+  type MemberFilter,
+  type MemberId,
+  type RecurringTemplate,
+  type Transaction,
+  type TransactionType,
+  type ZoneId,
+} from '../types/finance';
+import { ensureAnonymousAuth, isSupabaseConfigured, supabase } from '../lib/supabase';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+
+type AppScreen = 'gate' | 'select_member' | 'island';
+
+export const DEFAULT_MEMBER_NAMES: Record<MemberId, string> = {
+  chong: 'Chồng',
+  vo: 'Vợ',
+  winie: 'Winie',
+  ngoai: 'Ngoại',
+  noi: 'Nội',
+};
+
+const DEFAULT_RECURRING_TEMPLATES: RecurringTemplate[] = [
+  {
+    id: 'rec-inc-1',
+    tx_type: 'income',
+    member_id: 'chong',
+    zone: 'income',
+    category: 'salary',
+    amount: 25_000_000,
+    note: 'Lương tháng Chồng',
+  },
+  {
+    id: 'rec-inc-2',
+    tx_type: 'income',
+    member_id: 'vo',
+    zone: 'income',
+    category: 'salary',
+    amount: 18_000_000,
+    note: 'Lương tháng Vợ',
+  },
+  {
+    id: 'rec-exp-1',
+    tx_type: 'expense',
+    member_id: 'winie',
+    zone: 'education',
+    category: 'edu_winie',
+    amount: 3_200_000,
+    note: 'Học phí tháng của Winie',
+  },
+  {
+    id: 'rec-exp-2',
+    tx_type: 'expense',
+    member_id: 'chong',
+    zone: 'car',
+    category: 'car_other',
+    amount: 1_200_000,
+    note: 'Phí gửi xe ô tô tháng',
+  },
+  {
+    id: 'rec-exp-3',
+    tx_type: 'expense',
+    member_id: 'vo',
+    zone: 'home',
+    category: 'utilities',
+    amount: 1_450_000,
+    note: 'Điện, Nước & Internet WiFi',
+  },
+  {
+    id: 'rec-exp-4',
+    tx_type: 'expense',
+    member_id: 'chong',
+    zone: 'home',
+    category: 'debt',
+    amount: 4_500_000,
+    note: 'Trả góp ngân hàng hàng tháng',
+  },
+];
+
+export function isIncomeTransaction(tx: Transaction): boolean {
+  return tx.tx_type === 'income' || tx.zone === 'income';
+}
+
+interface LocalFamilyRecord {
+  id: string;
+  family_code: string;
+  family_name: string;
+  pin: string;
+  monthly_budget: number;
+  transactions: Transaction[];
+  recurringTemplates?: RecurringTemplate[];
+  memberNames?: Record<MemberId, string>;
+}
+
+const LOCAL_FAMILIES_KEY = 'family_finance_3d_families_v3';
+const ACTIVE_SESSION_KEY = 'family_finance_3d_session_v3';
+const FAMILY_PREFS_PREFIX = 'family_finance_3d_prefs_';
+
+function createSampleTransactions(familyId: string): Transaction[] {
+  const now = Date.now();
+  const day = 86_400_000;
+  return [
+    {
+      id: 'tx-1',
+      family_id: familyId,
+      member_id: 'vo',
+      zone: 'home',
+      category: 'food',
+      amount: 420_000,
+      note: 'Đi chợ nấu bữa tối & trái cây',
+      spent_at: new Date(now - 1 * day).toISOString(),
+    },
+    {
+      id: 'tx-2',
+      family_id: familyId,
+      member_id: 'chong',
+      zone: 'home',
+      category: 'savings',
+      amount: 5_000_000,
+      note: 'Bỏ quỹ tiết kiệm tháng này',
+      spent_at: new Date(now - 2 * day).toISOString(),
+    },
+    {
+      id: 'tx-3',
+      family_id: familyId,
+      member_id: 'chong',
+      zone: 'home',
+      category: 'debt',
+      amount: 4_500_000,
+      note: 'Trả góp ngân hàng hàng tháng',
+      spent_at: new Date(now - 3 * day).toISOString(),
+    },
+    {
+      id: 'tx-4',
+      family_id: familyId,
+      member_id: 'chong',
+      zone: 'car',
+      category: 'car_fuel',
+      amount: 950_000,
+      note: 'Đổ đầy bình xăng A95 ô tô',
+      spent_at: new Date(now - 2 * day).toISOString(),
+    },
+    {
+      id: 'tx-5',
+      family_id: familyId,
+      member_id: 'chong',
+      zone: 'car',
+      category: 'car_other',
+      amount: 1_200_000,
+      note: 'Phí gửi xe ô tô tháng',
+      spent_at: new Date(now - 5 * day).toISOString(),
+    },
+    {
+      id: 'tx-6',
+      family_id: familyId,
+      member_id: 'vo',
+      zone: 'motorbike',
+      category: 'bike_fuel',
+      amount: 90_000,
+      note: 'Đổ xăng xe tay ga đi làm',
+      spent_at: new Date(now - 1 * day).toISOString(),
+    },
+    {
+      id: 'tx-7',
+      family_id: familyId,
+      member_id: 'noi',
+      zone: 'motorbike',
+      category: 'bike_maintenance',
+      amount: 180_000,
+      note: 'Thay nhớt & rửa xe máy',
+      spent_at: new Date(now - 4 * day).toISOString(),
+    },
+    {
+      id: 'tx-8',
+      family_id: familyId,
+      member_id: 'winie',
+      zone: 'shopping',
+      category: 'shop_winie',
+      amount: 680_000,
+      note: 'Mua sữa, sách tranh & đồ chơi cho Winie',
+      spent_at: new Date(now - 1 * day).toISOString(),
+    },
+    {
+      id: 'tx-9',
+      family_id: familyId,
+      member_id: 'vo',
+      zone: 'shopping',
+      category: 'shop_clothes',
+      amount: 850_000,
+      note: 'Mua đồ mặc nhà cho cả nhà',
+      spent_at: new Date(now - 3 * day).toISOString(),
+    },
+    {
+      id: 'tx-10',
+      family_id: familyId,
+      member_id: 'ngoai',
+      zone: 'home',
+      category: 'food',
+      amount: 350_000,
+      note: 'Ngoại mua yến & trái cây cho Winie',
+      spent_at: new Date(now - 2 * day).toISOString(),
+    },
+    {
+      id: 'tx-11',
+      family_id: familyId,
+      member_id: 'noi',
+      zone: 'shopping',
+      category: 'shop_gifts',
+      amount: 500_000,
+      note: 'Nội mua quà cho Winie',
+      spent_at: new Date(now - 6 * day).toISOString(),
+    },
+    {
+      id: 'tx-12',
+      family_id: familyId,
+      member_id: 'vo',
+      zone: 'home',
+      category: 'utilities',
+      amount: 1_450_000,
+      note: 'Tiền điện, nước & Internet WiFi tháng này',
+      spent_at: new Date(now - 2 * day).toISOString(),
+    },
+    {
+      id: 'tx-13',
+      family_id: familyId,
+      member_id: 'winie',
+      zone: 'education',
+      category: 'edu_winie',
+      amount: 3_200_000,
+      note: 'Học phí & lớp tiếng Anh của Winie',
+      spent_at: new Date(now - 4 * day).toISOString(),
+    },
+    {
+      id: 'tx-14',
+      family_id: familyId,
+      member_id: 'chong',
+      zone: 'education',
+      category: 'edu_parents',
+      amount: 890_000,
+      note: 'Khóa học chuyên môn & sách kỹ năng',
+      spent_at: new Date(now - 3 * day).toISOString(),
+    },
+    {
+      id: 'tx-15',
+      family_id: familyId,
+      member_id: 'chong',
+      zone: 'travel',
+      category: 'travel_dining',
+      amount: 1_150_000,
+      note: 'Cả nhà đi ăn nhà hàng & khu vui chơi cuối tuần',
+      spent_at: new Date(now - 1 * day).toISOString(),
+    },
+    {
+      id: 'tx-16',
+      family_id: familyId,
+      member_id: 'vo',
+      zone: 'travel',
+      category: 'travel_trip',
+      amount: 2_800_000,
+      note: 'Đặt phòng resort đi biển cuối tháng',
+      spent_at: new Date(now - 5 * day).toISOString(),
+    },
+    {
+      id: 'tx-inc-1',
+      family_id: familyId,
+      tx_type: 'income',
+      member_id: 'chong',
+      zone: 'income',
+      category: 'salary',
+      amount: 25_000_000,
+      note: 'Lương tháng Chồng',
+      spent_at: new Date(now - 6 * day).toISOString(),
+    },
+    {
+      id: 'tx-inc-2',
+      family_id: familyId,
+      tx_type: 'income',
+      member_id: 'vo',
+      zone: 'income',
+      category: 'salary',
+      amount: 18_000_000,
+      note: 'Lương tháng Vợ',
+      spent_at: new Date(now - 6 * day).toISOString(),
+    },
+  ];
+}
+
+function loadFamilyPrefs(familyCode: string): {
+  recurringTemplates: RecurringTemplate[];
+  memberNames: Record<MemberId, string>;
+} {
+  try {
+    const raw = localStorage.getItem(`${FAMILY_PREFS_PREFIX}${familyCode}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        recurringTemplates: parsed.recurringTemplates ?? DEFAULT_RECURRING_TEMPLATES,
+        memberNames: { ...DEFAULT_MEMBER_NAMES, ...(parsed.memberNames ?? {}) },
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
+    memberNames: { ...DEFAULT_MEMBER_NAMES },
+  };
+}
+
+function saveFamilyPrefs(
+  familyCode: string,
+  prefs: { recurringTemplates: RecurringTemplate[]; memberNames: Record<MemberId, string> }
+) {
+  localStorage.setItem(`${FAMILY_PREFS_PREFIX}${familyCode}`, JSON.stringify(prefs));
+}
+
+function loadLocalFamilies(): Record<string, LocalFamilyRecord> {
+  try {
+    const raw = localStorage.getItem(LOCAL_FAMILIES_KEY);
+    if (raw) {
+      return JSON.parse(raw) as Record<string, LocalFamilyRecord>;
+    }
+  } catch {
+    // ignore corrupted storage
+  }
+  const demoId = 'local-nha-winie';
+  const initial: Record<string, LocalFamilyRecord> = {
+    'NHA-WINIE': {
+      id: demoId,
+      family_code: 'NHA-WINIE',
+      family_name: 'Gia đình Winie',
+      pin: '1234',
+      monthly_budget: 25_000_000,
+      transactions: createSampleTransactions(demoId),
+    },
+  };
+  localStorage.setItem(LOCAL_FAMILIES_KEY, JSON.stringify(initial));
+  return initial;
+}
+
+function saveLocalFamilies(map: Record<string, LocalFamilyRecord>) {
+  localStorage.setItem(LOCAL_FAMILIES_KEY, JSON.stringify(map));
+}
+
+function loadSavedSession(): FamilySession | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SESSION_KEY);
+    return raw ? (JSON.parse(raw) as FamilySession) : null;
+  } catch {
+    return null;
+  }
+}
+
+let realtimeChannel: RealtimeChannel | null = null;
+
+export type PeriodMode = 'month' | 'year';
+
+export function filterTransactionsByPeriod(
+  transactions: Transaction[],
+  periodMode: PeriodMode,
+  year: number,
+  month: number
+): Transaction[] {
+  return transactions.filter((t) => {
+    const d = new Date(t.spent_at);
+    if (d.getFullYear() !== year) return false;
+    if (periodMode === 'month' && d.getMonth() !== month) return false;
+    return true;
+  });
+}
+
+interface FinanceStore {
+  session: FamilySession | null;
+  screen: AppScreen;
+  activeMember: MemberFilter;
+  activeWorld: 'island' | ZoneId;
+  selectedCategory: string | null;
+  periodMode: PeriodMode;
+  selectedYear: number;
+  selectedMonth: number;
+  showIncome: boolean;
+  recurringTemplates: RecurringTemplate[];
+  memberNames: Record<MemberId, string>;
+  quickAddOpen: boolean;
+  quickAddPreset: { tx_type?: TransactionType; zone?: ZoneId; category?: string } | null;
+  transactions: Transaction[];
+  loading: boolean;
+  error: string | null;
+
+  hydrate: () => Promise<void>;
+  joinFamily: (code: string, pin: string) => Promise<void>;
+  createFamily: (code: string, name: string, pin: string, budget?: number) => Promise<void>;
+  leaveFamily: () => void;
+
+  setScreen: (screen: AppScreen) => void;
+  setActiveMember: (member: MemberFilter) => void;
+  enterWorld: (world: 'island' | ZoneId) => void;
+  setSelectedCategory: (category: string | null) => void;
+  togglePeriodMode: () => void;
+  stepPeriod: (delta: -1 | 1) => void;
+  toggleShowIncome: () => void;
+  openQuickAdd: (preset?: { tx_type?: TransactionType; zone?: ZoneId; category?: string }) => void;
+  closeQuickAdd: () => void;
+  clearError: () => void;
+
+  updateFamilySettings: (settings: {
+    family_name?: string;
+    monthly_budget?: number;
+    memberNames?: Record<MemberId, string>;
+  }) => void;
+  addRecurringTemplate: (tpl: Omit<RecurringTemplate, 'id'>) => void;
+  deleteRecurringTemplate: (id: string) => void;
+  applyRecurringTemplates: (ids: string[]) => Promise<number>;
+
+  addTransaction: (input: {
+    tx_type?: TransactionType;
+    member_id: MemberId;
+    zone: ZoneId | 'income';
+    category: string;
+    amount: number;
+    note: string;
+    spent_at?: string;
+  }) => Promise<void>;
+  deleteTransaction: (id: string) => Promise<void>;
+}
+
+const initialNow = new Date();
+
+export const useFinanceStore = create<FinanceStore>((set, get) => ({
+  session: null,
+  screen: 'gate',
+  activeMember: 'all',
+  activeWorld: 'island',
+  selectedCategory: null,
+  periodMode: 'month',
+  selectedYear: initialNow.getFullYear(),
+  selectedMonth: initialNow.getMonth(),
+  showIncome: false, // Always hidden as *** by default for office privacy!
+  recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
+  memberNames: { ...DEFAULT_MEMBER_NAMES },
+  quickAddOpen: false,
+  quickAddPreset: null,
+  transactions: [],
+  loading: false,
+  error: null,
+
+  clearError: () => set({ error: null }),
+
+  hydrate: async () => {
+    const saved = loadSavedSession();
+    if (!saved) {
+      loadLocalFamilies(); // ensure demo family exists
+      return;
+    }
+
+    if (saved.mode === 'supabase' && isSupabaseConfigured && supabase) {
+      set({ loading: true, error: null });
+      try {
+        await ensureAnonymousAuth();
+        const { data, error } = await supabase
+          .from('transactions')
+          .select('*')
+          .eq('family_id', saved.id)
+          .order('spent_at', { ascending: false });
+        if (error) throw error;
+
+        set({
+          session: saved,
+          transactions: (data ?? []) as Transaction[],
+          screen: 'select_member',
+          loading: false,
+        });
+
+        // Subscribe to real-time updates for this family only
+        if (realtimeChannel) {
+          supabase.removeChannel(realtimeChannel);
+        }
+        realtimeChannel = supabase
+          .channel(`family-tx-${saved.id}`)
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'transactions',
+              filter: `family_id=eq.${saved.id}`,
+            },
+            async () => {
+              const { data: fresh } = await supabase!
+                .from('transactions')
+                .select('*')
+                .eq('family_id', saved.id)
+                .order('spent_at', { ascending: false });
+              if (fresh) set({ transactions: fresh as Transaction[] });
+            }
+          )
+          .subscribe();
+      } catch {
+        localStorage.removeItem(ACTIVE_SESSION_KEY);
+        set({ session: null, screen: 'gate', loading: false });
+      }
+      return;
+    }
+
+    // Local mode restore
+    const families = loadLocalFamilies();
+    const record = families[saved.family_code];
+    if (record) {
+      const prefs = loadFamilyPrefs(saved.family_code);
+      set({
+        session: {
+          ...saved,
+          family_name: record.family_name,
+          monthly_budget: record.monthly_budget,
+        },
+        transactions: record.transactions,
+        recurringTemplates: prefs.recurringTemplates,
+        memberNames: prefs.memberNames,
+        showIncome: false,
+        screen: 'select_member',
+      });
+    } else {
+      localStorage.removeItem(ACTIVE_SESSION_KEY);
+    }
+  },
+
+  joinFamily: async (rawCode: string, rawPin: string) => {
+    const code = rawCode.trim().toUpperCase();
+    const pin = rawPin.trim();
+    if (code.length < 4 || pin.length < 4) {
+      set({ error: 'Vui lòng nhập Mã gia đình (≥4 ký tự) và Mã PIN (≥4 số).' });
+      return;
+    }
+
+    set({ loading: true, error: null });
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await ensureAnonymousAuth();
+        const { data, error } = await supabase.rpc('join_family', {
+          p_code: code,
+          p_pin: pin,
+        });
+        if (error) throw new Error(error.message);
+
+        const session: FamilySession = {
+          id: data.id,
+          family_code: data.family_code,
+          family_name: data.family_name,
+          monthly_budget: Number(data.monthly_budget) || 25_000_000,
+          mode: 'supabase',
+        };
+        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
+        await get().hydrate();
+        set({ loading: false });
+        return;
+      } catch (err) {
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : 'Không thể tham gia gia đình.',
+        });
+        return;
+      }
+    }
+
+    // Local multi-family verification
+    const families = loadLocalFamilies();
+    const record = families[code];
+    if (!record) {
+      set({
+        loading: false,
+        error: `Không tìm thấy mã "${code}". Thử mã demo NHA-WINIE (PIN: 1234) hoặc tạo gia đình mới!`,
+      });
+      return;
+    }
+    if (record.pin !== pin) {
+      set({ loading: false, error: 'Mã PIN không chính xác. Vui lòng thử lại!' });
+      return;
+    }
+
+    const session: FamilySession = {
+      id: record.id,
+      family_code: record.family_code,
+      family_name: record.family_name,
+      monthly_budget: record.monthly_budget,
+      mode: 'local',
+    };
+    localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
+    const prefs = loadFamilyPrefs(session.family_code);
+    set({
+      session,
+      transactions: record.transactions,
+      recurringTemplates: prefs.recurringTemplates,
+      memberNames: prefs.memberNames,
+      showIncome: false,
+      screen: 'select_member',
+      activeMember: 'all',
+      activeWorld: 'island',
+      selectedCategory: null,
+      loading: false,
+    });
+  },
+
+  createFamily: async (rawCode: string, rawName: string, rawPin: string, budget = 25_000_000) => {
+    const code = rawCode.trim().toUpperCase().replace(/\s+/g, '-');
+    const name = rawName.trim() || `Gia đình ${code}`;
+    const pin = rawPin.trim();
+    if (code.length < 4 || pin.length < 4) {
+      set({ error: 'Mã gia đình và Mã PIN cần ít nhất 4 ký tự.' });
+      return;
+    }
+
+    set({ loading: true, error: null });
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await ensureAnonymousAuth();
+        const { data, error } = await supabase.rpc('create_family', {
+          p_code: code,
+          p_name: name,
+          p_pin: pin,
+          p_budget: budget,
+        });
+        if (error) throw new Error(error.message);
+
+        const session: FamilySession = {
+          id: data.id,
+          family_code: data.family_code,
+          family_name: data.family_name,
+          monthly_budget: Number(data.monthly_budget) || budget,
+          mode: 'supabase',
+        };
+        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
+        await get().hydrate();
+        set({ loading: false });
+        return;
+      } catch (err) {
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : 'Mã gia đình đã tồn tại hoặc lỗi máy chủ.',
+        });
+        return;
+      }
+    }
+
+    // Local multi-family creation
+    const families = loadLocalFamilies();
+    if (families[code]) {
+      set({ loading: false, error: `Mã gia đình "${code}" đã tồn tại. Hãy chọn mã khác!` });
+      return;
+    }
+
+    const id = `local-${Date.now()}`;
+    const newRecord: LocalFamilyRecord = {
+      id,
+      family_code: code,
+      family_name: name,
+      pin,
+      monthly_budget: budget,
+      transactions: [],
+    };
+    families[code] = newRecord;
+    saveLocalFamilies(families);
+
+    const session: FamilySession = {
+      id,
+      family_code: code,
+      family_name: name,
+      monthly_budget: budget,
+      mode: 'local',
+    };
+    localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
+    set({
+      session,
+      transactions: [],
+      screen: 'select_member',
+      activeMember: 'all',
+      activeWorld: 'island',
+      selectedCategory: null,
+      loading: false,
+    });
+  },
+
+  leaveFamily: () => {
+    if (realtimeChannel && supabase) {
+      supabase.removeChannel(realtimeChannel);
+      realtimeChannel = null;
+    }
+    localStorage.removeItem(ACTIVE_SESSION_KEY);
+    set({
+      session: null,
+      screen: 'gate',
+      transactions: [],
+      activeMember: 'all',
+      activeWorld: 'island',
+      selectedCategory: null,
+      quickAddOpen: false,
+      error: null,
+    });
+  },
+
+  setScreen: (screen) => set({ screen, activeWorld: 'island', selectedCategory: null }),
+  setActiveMember: (activeMember) => set({ activeMember }),
+  enterWorld: (activeWorld) => set({ activeWorld, selectedCategory: null }),
+  setSelectedCategory: (selectedCategory) => set({ selectedCategory }),
+  togglePeriodMode: () =>
+    set((s) => ({ periodMode: s.periodMode === 'month' ? 'year' : 'month' })),
+  stepPeriod: (delta) =>
+    set((s) => {
+      if (s.periodMode === 'year') {
+        return { selectedYear: s.selectedYear + delta };
+      }
+      const next = new Date(s.selectedYear, s.selectedMonth + delta, 1);
+      return { selectedYear: next.getFullYear(), selectedMonth: next.getMonth() };
+    }),
+  toggleShowIncome: () => set((s) => ({ showIncome: !s.showIncome })),
+  openQuickAdd: (preset) => set({ quickAddOpen: true, quickAddPreset: preset ?? null }),
+  closeQuickAdd: () => set({ quickAddOpen: false, quickAddPreset: null }),
+
+  updateFamilySettings: ({ family_name, monthly_budget, memberNames }) => {
+    const { session, recurringTemplates, memberNames: currentNames } = get();
+    if (!session) return;
+    const nextSession: FamilySession = {
+      ...session,
+      family_name: family_name?.trim() || session.family_name,
+      monthly_budget:
+        monthly_budget && monthly_budget > 0 ? monthly_budget : session.monthly_budget,
+    };
+    const nextNames = memberNames ? { ...currentNames, ...memberNames } : currentNames;
+
+    localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(nextSession));
+    saveFamilyPrefs(session.family_code, { recurringTemplates, memberNames: nextNames });
+
+    if (session.mode === 'local') {
+      const families = loadLocalFamilies();
+      if (families[session.family_code]) {
+        families[session.family_code].family_name = nextSession.family_name;
+        families[session.family_code].monthly_budget = nextSession.monthly_budget;
+        saveLocalFamilies(families);
+      }
+    }
+    set({ session: nextSession, memberNames: nextNames });
+  },
+
+  addRecurringTemplate: (tpl) => {
+    const { session, recurringTemplates, memberNames } = get();
+    if (!session) return;
+    const next: RecurringTemplate[] = [
+      ...recurringTemplates,
+      { ...tpl, id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 5)}` },
+    ];
+    saveFamilyPrefs(session.family_code, { recurringTemplates: next, memberNames });
+    set({ recurringTemplates: next });
+  },
+
+  deleteRecurringTemplate: (id) => {
+    const { session, recurringTemplates, memberNames } = get();
+    if (!session) return;
+    const next = recurringTemplates.filter((t) => t.id !== id);
+    saveFamilyPrefs(session.family_code, { recurringTemplates: next, memberNames });
+    set({ recurringTemplates: next });
+  },
+
+  applyRecurringTemplates: async (ids) => {
+    const { recurringTemplates, selectedYear, selectedMonth, addTransaction } = get();
+    const chosen = recurringTemplates.filter((t) => ids.includes(t.id));
+    if (chosen.length === 0) return 0;
+
+    // Log into the currently viewed month (day 1 or today if current month)
+    const now = new Date();
+    const isCurrentMonth =
+      now.getFullYear() === selectedYear && now.getMonth() === selectedMonth;
+    const targetDate = isCurrentMonth
+      ? now.toISOString()
+      : new Date(selectedYear, selectedMonth, 1, 12, 0, 0).toISOString();
+
+    for (const tpl of chosen) {
+      await addTransaction({
+        tx_type: tpl.tx_type,
+        member_id: tpl.member_id,
+        zone: tpl.zone,
+        category: tpl.category,
+        amount: tpl.amount,
+        note: tpl.note,
+        spent_at: targetDate,
+      });
+    }
+    return chosen.length;
+  },
+
+  addTransaction: async ({ tx_type = 'expense', member_id, zone, category, amount, note, spent_at }) => {
+    const { session, transactions } = get();
+    if (!session) return;
+
+    const newTx: Transaction = {
+      id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      family_id: session.id,
+      tx_type,
+      member_id,
+      zone,
+      category,
+      amount,
+      note: note.trim(),
+      spent_at: spent_at ? new Date(spent_at).toISOString() : new Date().toISOString(),
+    };
+
+    if (session.mode === 'supabase' && supabase) {
+      const { data, error } = await supabase
+        .from('transactions')
+        .insert({
+          family_id: session.id,
+          tx_type,
+          member_id,
+          zone,
+          category,
+          amount,
+          note: newTx.note,
+          spent_at: newTx.spent_at,
+        })
+        .select()
+        .single();
+      if (error) {
+        set({ error: error.message });
+        return;
+      }
+      set({ transactions: [data as Transaction, ...transactions] });
+      return;
+    }
+
+    const updated = [newTx, ...transactions];
+    set({ transactions: updated });
+    const families = loadLocalFamilies();
+    if (families[session.family_code]) {
+      families[session.family_code].transactions = updated;
+      saveLocalFamilies(families);
+    }
+  },
+
+  deleteTransaction: async (id: string) => {
+    const { session, transactions } = get();
+    if (!session) return;
+
+    if (session.mode === 'supabase' && supabase) {
+      const { error } = await supabase.from('transactions').delete().eq('id', id);
+      if (error) {
+        set({ error: error.message });
+        return;
+      }
+    }
+
+    const updated = transactions.filter((t) => t.id !== id);
+    set({ transactions: updated });
+
+    if (session.mode === 'local') {
+      const families = loadLocalFamilies();
+      if (families[session.family_code]) {
+        families[session.family_code].transactions = updated;
+        saveLocalFamilies(families);
+      }
+    }
+  },
+}));
