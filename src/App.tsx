@@ -97,6 +97,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
+  const [show3DBars, setShow3DBars] = useState(false);
 
   const activeTimeOfDay = resolveTimeOfDay(timePref);
   const cycleTimeTheme = () => {
@@ -223,6 +224,7 @@ export default function App() {
             }
             selectedMonth={selectedMonth}
             timeOfDay={activeTimeOfDay}
+            show3DBars={show3DBars}
             onSelectZone={handleEnterZoneWorld}
           />
         )}
@@ -472,14 +474,27 @@ export default function App() {
         )}
       </div>
 
-      {/* Bottom Hint & Floating Quick Add Button */}
+      {/* Bottom Hint / 3D Bars Toggle & Floating Quick Add Button */}
       {!selectedCategory && (
         <div className="pointer-events-none absolute bottom-5 inset-x-0 px-4 flex items-end justify-between gap-2 z-20">
-          <div className="bg-white/85 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-md border border-white/80 text-xs font-semibold text-slate-700">
-            {isInsideRoom
-              ? '👆 Chạm vào từng món đồ để xem & thêm'
-              : '👆 Chạm vào từng khu vực để xem chi tiết'}
-          </div>
+          {!isInsideRoom ? (
+            <button
+              type="button"
+              onClick={() => setShow3DBars((v) => !v)}
+              className={`pointer-events-auto flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl shadow-md border text-xs font-extrabold transition-all cursor-pointer ${
+                show3DBars
+                  ? 'bg-slate-900 text-white border-slate-700'
+                  : 'bg-white/88 backdrop-blur-md text-slate-700 border-white/80 hover:bg-white'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>{show3DBars ? 'Tắt cột 3D' : 'Cột 3D'}</span>
+            </button>
+          ) : (
+            <div className="bg-white/85 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-md border border-white/80 text-xs font-semibold text-slate-700">
+              👆 Chạm vào từng món đồ để xem & thêm
+            </div>
+          )}
 
           <button
             type="button"

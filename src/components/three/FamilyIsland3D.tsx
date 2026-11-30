@@ -27,6 +27,10 @@ import { ResponsiveFov } from './ResponsiveFov';
 import { getSeasonMeta, SeasonalDecorations } from './SeasonalDecorations';
 import { LivingWorldEffects } from './LivingWorldEffects';
 import { TransactionBurst3D } from './TransactionBurst3D';
+import { WaterfallPond3D } from './WaterfallPond3D';
+import { CutePet3D } from './CutePet3D';
+import { HologramBars3D } from './HologramBars3D';
+import { Fireworks3D } from './Fireworks3D';
 
 interface FamilyIsland3DProps {
   activeMember: MemberFilter;
@@ -35,6 +39,7 @@ interface FamilyIsland3DProps {
   monthlyBudget: number;
   selectedMonth: number;
   timeOfDay?: TimeOfDay;
+  show3DBars?: boolean;
   onSelectZone: (zone: ZoneId | null) => void;
 }
 
@@ -149,6 +154,7 @@ export function FamilyIsland3D({
   monthlyBudget,
   selectedMonth,
   timeOfDay = 'day',
+  show3DBars = false,
   onSelectZone,
 }: FamilyIsland3DProps) {
   const filteredTx = useMemo(
@@ -346,6 +352,27 @@ export function FamilyIsland3D({
 
         {/* Living World: Orbiting Airplane, Drifting Clouds, Floating Rocks & Night Stars */}
         <LivingWorldEffects timeOfDay={timeOfDay} isOverBudget={isOverBudget} />
+
+        {/* Animated Pond & Cascading Waterfall off the right rim */}
+        <WaterfallPond3D />
+
+        {/* Interactive Family Corgi Puppy trotting around the courtyard */}
+        <CutePet3D />
+
+        {/* Toggleable 3D Hologram Energy Bars */}
+        <HologramBars3D visible={show3DBars} zoneTotals={zoneTotals} />
+
+        {/* 3D Fireworks during Night mode on Tết (T1/T2), 30/4 (T4), 2/9 (T9) OR when saving! */}
+        <Fireworks3D
+          active={
+            (timeOfDay === 'night' &&
+              (selectedMonth === 0 ||
+                selectedMonth === 1 ||
+                selectedMonth === 3 ||
+                selectedMonth === 8)) ||
+            Boolean(lastBurst?.isSavings)
+          }
+        />
 
         {/* 3D Coin Shower & Energy Burst when recording a transaction */}
         <TransactionBurst3D burst={lastBurst} />
