@@ -12,6 +12,7 @@ import { useFinanceStore } from '../../store/useFinanceStore';
 import { ChibiCharacter } from './ChibiCharacter';
 import { SceneLighting } from './SceneLighting';
 import { GlbModel } from './GlbModel';
+import { ResponsiveFov } from './ResponsiveFov';
 
 interface CharacterStage3DProps {
   activeMember: MemberFilter;
@@ -60,6 +61,7 @@ export function CharacterStage3D({
       <fog attach="fog" args={['#dbeafe', 12, 24]} />
 
       <SceneLighting mood="sunny" sparkles={true} />
+      <ResponsiveFov desktopFov={42} mobileFov={58} />
 
       {/* Soft pastel floating stage */}
       <group position={[0, -0.85, 0]}>

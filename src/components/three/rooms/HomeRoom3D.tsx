@@ -9,6 +9,7 @@ import {
 import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
+import { ResponsiveFov } from '../ResponsiveFov';
 import { RoomStation } from './RoomStation';
 
 interface HomeRoom3DProps {
@@ -65,6 +66,7 @@ export function HomeRoom3D({
       <fog attach="fog" args={['#ffedd5', 13, 25]} />
 
       <SceneLighting mood="warm" sparkles={true} />
+      <ResponsiveFov desktopFov={42} mobileFov={54} />
 
       <group position={[0, -0.8, 0]}>
         {/* Wooden Room Floor */}
@@ -184,7 +186,7 @@ export function HomeRoom3D({
         {/* STATION 4: ⚡ TỦ ĐIỆN, NƯỚC & WIFI */}
         <RoomStation
           position={[1.75, 0, 1.55]}
-          labelPosition={[0, 1.55, 0.2]}
+          labelPosition={[0.45, 1.15, 0.35]}
           emoji="⚡"
           label="Điện, Nước & WiFi"
           amount={totals.utilities}

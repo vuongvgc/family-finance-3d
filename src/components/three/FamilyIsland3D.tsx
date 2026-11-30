@@ -22,6 +22,7 @@ import {
 } from './IslandModels';
 import { ChibiCharacter } from './ChibiCharacter';
 import { SceneLighting } from './SceneLighting';
+import { ResponsiveFov } from './ResponsiveFov';
 
 interface FamilyIsland3DProps {
   activeMember: MemberFilter;
@@ -180,6 +181,7 @@ export function FamilyIsland3D({
       <fog attach="fog" args={[isOverBudget ? '#e2e8f0' : '#dbeafe', 15, 30]} />
 
       <SceneLighting mood={isOverBudget ? 'overcast' : 'sunny'} sparkles={true} />
+      <ResponsiveFov desktopFov={40} mobileFov={55} />
 
       <group position={[0, -0.35, 0]}>
         {/* Floating Island Grass Top (expanded cleanly for 6 zones) */}

@@ -65,9 +65,9 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
         } else {
           expense += tx.amount;
           byMember[tx.member_id] = (byMember[tx.member_id] || 0) + tx.amount;
-        }
-        if (tx.zone !== 'income') {
-          byZone[tx.zone] += tx.amount;
+          if (tx.zone !== 'income') {
+            byZone[tx.zone] += tx.amount;
+          }
         }
       }
     }
@@ -146,8 +146,8 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
         </div>
 
         <div className="p-5 space-y-5 overflow-y-auto">
-          {/* Privacy-Protected Summary Cards */}
-          <div className="grid grid-cols-2 gap-2.5">
+          {/* Privacy-Protected Summary Cards (stack cleanly on 390px mobile!) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
               <div className="text-[11px] font-bold text-slate-500">Tổng Chi tiêu</div>
               <div className="text-lg font-extrabold text-slate-900 mt-0.5">
@@ -176,9 +176,9 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
                 <button
                   type="button"
                   onClick={toggleShowIncome}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/80 text-emerald-700 text-[10px] font-bold shadow-xs cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-emerald-700 text-xs font-bold shadow-xs cursor-pointer"
                 >
-                  {showIncome ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                  {showIncome ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   {showIncome ? 'Ẩn' : 'Xem'}
                 </button>
               </div>

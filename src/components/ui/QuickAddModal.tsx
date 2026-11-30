@@ -117,15 +117,15 @@ export function QuickAddModal() {
   const quickAmounts = txType === 'income' ? INCOME_QUICK_AMOUNTS : EXPENSE_QUICK_AMOUNTS;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-sm p-2 sm:p-4">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-sm p-0 sm:p-4">
+      <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col">
         {/* Header + Expense/Income Switch */}
-        <div className="px-5 py-3.5 flex items-center justify-between border-b border-slate-100">
+        <div className="px-4 py-3 flex items-center justify-between border-b border-slate-100 shrink-0">
           <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-100">
             <button
               type="button"
               onClick={() => handleTypeSwitch('expense')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
                 txType === 'expense'
                   ? 'bg-slate-900 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-800'
@@ -136,7 +136,7 @@ export function QuickAddModal() {
             <button
               type="button"
               onClick={() => handleTypeSwitch('income')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
                 txType === 'income'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-800'
@@ -148,13 +148,14 @@ export function QuickAddModal() {
           <button
             type="button"
             onClick={closeQuickAdd}
-            className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+            className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
           {/* 1. Thành viên */}
           <div>
             <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1.5">
@@ -197,14 +198,14 @@ export function QuickAddModal() {
                       key={zId}
                       type="button"
                       onClick={() => handleZoneChange(zId)}
-                      className={`flex flex-col items-center py-2 px-1 rounded-2xl text-[11px] font-bold transition-all cursor-pointer ${
+                      className={`min-w-0 flex flex-col items-center py-2 px-1 rounded-2xl text-[11px] font-bold transition-all cursor-pointer ${
                         active
                           ? 'bg-slate-900 text-white shadow-md'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
                       <span className="text-base">{z.emoji}</span>
-                      <span className="mt-0.5">{z.label}</span>
+                      <span className="mt-0.5 truncate max-w-full">{z.label}</span>
                     </button>
                   );
                 })}
@@ -287,7 +288,7 @@ export function QuickAddModal() {
                   key={amt}
                   type="button"
                   onClick={() => setAmountStr(amt.toLocaleString('vi-VN'))}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-bold cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
                     txType === 'income'
                       ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
                       : 'bg-sky-50 hover:bg-sky-100 text-sky-700'
@@ -329,32 +330,36 @@ export function QuickAddModal() {
           </div>
 
           {activeSuggestions.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 -mt-2">
+            <div className="flex flex-wrap gap-1.5">
               {activeSuggestions.map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => setNote(s)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold cursor-pointer"
                 >
                   {s}
                 </button>
               ))}
             </div>
           )}
+          </div>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className={`w-full py-3.5 rounded-2xl text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] disabled:opacity-60 cursor-pointer ${
-              txType === 'income'
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-emerald-500/25'
-                : 'bg-gradient-to-r from-sky-500 to-indigo-600 shadow-sky-500/25'
-            }`}
-          >
-            <Check className="w-4 h-4" />{' '}
-            {saving ? 'Đang lưu...' : txType === 'income' ? 'Lưu thu nhập' : 'Lưu chi tiêu'}
-          </button>
+          {/* Sticky Mobile Footer: Primary CTA ALWAYS visible! */}
+          <div className="p-4 pt-3 border-t border-slate-100 bg-white shrink-0">
+            <button
+              type="submit"
+              disabled={saving}
+              className={`w-full py-3.5 rounded-2xl text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] disabled:opacity-60 cursor-pointer ${
+                txType === 'income'
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-emerald-500/25'
+                  : 'bg-gradient-to-r from-sky-500 to-indigo-600 shadow-sky-500/25'
+              }`}
+            >
+              <Check className="w-4 h-4" />{' '}
+              {saving ? 'Đang lưu...' : txType === 'income' ? 'Lưu thu nhập' : 'Lưu chi tiêu'}
+            </button>
+          </div>
         </form>
       </div>
     </div>

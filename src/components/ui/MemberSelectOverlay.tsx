@@ -41,30 +41,35 @@ export function MemberSelectOverlay() {
         />
       </div>
 
-      {/* Top Glass Header */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 p-4 flex items-start justify-between gap-2 z-20">
-        <div className="pointer-events-auto bg-white/80 backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-md border border-white/70">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
+      {/* Top Glass Header (Mobile-first 2-row safe layout) */}
+      <div className="pointer-events-none absolute top-0 left-0 right-0 p-3 flex flex-col gap-2 z-20">
+        <div className="flex items-center justify-between gap-2">
+          <div className="pointer-events-auto flex items-center gap-1.5 bg-white/88 backdrop-blur-md px-3 py-2 rounded-2xl shadow-md border border-white/80 min-w-0">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 shrink-0">
               <Shield className="w-3 h-3" /> {session?.family_code}
             </span>
-            <span className="text-xs font-bold text-slate-700">{session?.family_name}</span>
+            <span className="text-xs font-bold text-slate-700 truncate">
+              {session?.family_name}
+            </span>
           </div>
-          <h1 className="text-lg font-extrabold text-slate-900 mt-0.5">
-            Xem chi tiêu của ai?
-          </h1>
+
+          <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+            <PeriodPill />
+            <button
+              type="button"
+              onClick={leaveFamily}
+              title="Đổi mã gia đình"
+              className="w-10 h-10 flex items-center justify-center rounded-2xl bg-white/88 backdrop-blur-md shadow-md border border-white/80 text-slate-600 hover:text-rose-600 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-1.5">
-          <PeriodPill />
-          <button
-            type="button"
-            onClick={leaveFamily}
-            title="Đổi mã gia đình"
-            className="p-2.5 rounded-2xl bg-white/80 backdrop-blur-md shadow-md border border-white/70 text-slate-600 hover:text-rose-600 transition-colors cursor-pointer"
-          >
-            <LogOut className="w-5 h-5" />
-          </button>
+        <div className="self-start bg-white/80 backdrop-blur-md px-3.5 py-1.5 rounded-2xl shadow-sm border border-white/70">
+          <h1 className="text-sm sm:text-base font-extrabold text-slate-900">
+            Xem chi tiêu của ai?
+          </h1>
         </div>
       </div>
 

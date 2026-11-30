@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import {
   CATEGORIES,
@@ -56,9 +56,15 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
     [zoneTransactions, selectedCategory]
   );
 
-  const totalZoneAmount = useMemo(
-    () => zoneTransactions.reduce((sum, t) => sum + t.amount, 0),
-    [zoneTransactions]
+  const activeChipRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    activeChipRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [selectedCategory]);
+
+  const displayedTotal = useMemo(
+    () => visibleTransactions.reduce((sum, t) => sum + t.amount, 0),
+    [visibleTransactions]
   );
 
   const creditCardTotal = useMemo(
@@ -100,15 +106,17 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
 
           <div className="flex items-center gap-2">
             <div className="text-right">
-              <div className="text-[10px] font-bold uppercase text-slate-400">Tổng mục này</div>
+              <div className="text-[10px] font-bold uppercase text-slate-400">
+                {selectedCategory === 'all' ? 'Tổng khu vực' : 'Tổng mục đang xem'}
+              </div>
               <div className="text-sm font-extrabold text-slate-900">
-                {formatVND(totalZoneAmount)}
+                {formatVND(displayedTotal)}
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+              className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -136,9 +144,10 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
             return (
               <button
                 key={cat.id}
+                ref={active ? activeChipRef : undefined}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer ${
+                className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer ${
                   active
                     ? 'text-white shadow-sm'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
