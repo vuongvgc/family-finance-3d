@@ -27,7 +27,6 @@ import { ResponsiveFov } from './ResponsiveFov';
 import { getSeasonMeta, SeasonalDecorations } from './SeasonalDecorations';
 import { LivingWorldEffects } from './LivingWorldEffects';
 import { TransactionBurst3D } from './TransactionBurst3D';
-import { WaterfallPond3D } from './WaterfallPond3D';
 import { CutePet3D } from './CutePet3D';
 import { HologramBars3D } from './HologramBars3D';
 import { Fireworks3D } from './Fireworks3D';
@@ -359,9 +358,6 @@ export function FamilyIsland3D({
 
         {/* Living World: Orbiting Airplane, Drifting Clouds, Floating Rocks & Night Stars */}
         <LivingWorldEffects timeOfDay={timeOfDay} isOverBudget={isOverBudget} />
-
-        {/* Animated Pond & Cascading Waterfall off the right rim */}
-        <WaterfallPond3D />
 
         {/* Interactive Family Corgi Puppy trotting around the courtyard */}
         <CutePet3D />
