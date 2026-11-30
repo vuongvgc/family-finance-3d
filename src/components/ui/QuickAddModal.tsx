@@ -6,6 +6,7 @@ import {
   INCOME_CATEGORIES,
   ZONES,
   type MemberId,
+  type PaymentMethod,
   type TransactionType,
   type ZoneId,
 } from '../../types/finance';
@@ -25,6 +26,7 @@ export function QuickAddModal() {
   } = useFinanceStore();
 
   const [txType, setTxType] = useState<TransactionType>('expense');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [memberId, setMemberId] = useState<MemberId>('vo');
   const [zone, setZone] = useState<ZoneId>('home');
   const [category, setCategory] = useState<string>('food');
@@ -49,6 +51,7 @@ export function QuickAddModal() {
     if (!quickAddOpen) return;
     const nextType: TransactionType = quickAddPreset?.tx_type ?? 'expense';
     setTxType(nextType);
+    setPaymentMethod('cash');
     setMemberId(activeMember === 'all' ? (nextType === 'income' ? 'chong' : 'vo') : activeMember);
 
     if (nextType === 'income') {
@@ -99,6 +102,7 @@ export function QuickAddModal() {
     setSaving(true);
     await addTransaction({
       tx_type: txType,
+      payment_method: txType === 'income' ? 'cash' : paymentMethod,
       member_id: memberId,
       zone: txType === 'income' ? 'income' : zone,
       category,
@@ -231,6 +235,34 @@ export function QuickAddModal() {
               ))}
             </div>
           </div>
+
+          {/* Nguồn tiền (chỉ hiện cho Chi tiêu) */}
+          {txType === 'expense' && (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('cash')}
+                className={`py-2 px-3 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
+                  paymentMethod === 'cash'
+                    ? 'bg-sky-50 border-sky-400 text-sky-800 shadow-xs'
+                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
+                }`}
+              >
+                💵 Tiền mặt / TK
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('credit_card')}
+                className={`py-2 px-3 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
+                  paymentMethod === 'credit_card'
+                    ? 'bg-purple-50 border-purple-400 text-purple-800 shadow-xs'
+                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
+                }`}
+              >
+                💳 Thẻ tín dụng
+              </button>
+            </div>
+          )}
 
           {/* 4. Số tiền */}
           <div>

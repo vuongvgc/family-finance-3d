@@ -42,6 +42,7 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
     let income = 0;
     let expense = 0;
     let savings = 0;
+    let creditCard = 0;
     const byZone: Record<ZoneId, number> = {
       home: 0,
       car: 0,
@@ -56,6 +57,9 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
       if (isIncomeTransaction(tx)) {
         income += tx.amount;
       } else {
+        if (tx.payment_method === 'credit_card') {
+          creditCard += tx.amount;
+        }
         if (tx.category === 'savings') {
           savings += tx.amount;
         } else {
@@ -68,7 +72,15 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
       }
     }
 
-    return { income, expense, savings, remaining: income - expense - savings, byZone, byMember };
+    return {
+      income,
+      expense,
+      savings,
+      creditCard,
+      remaining: income - expense - savings,
+      byZone,
+      byMember,
+    };
   }, [periodTx]);
 
   const incomeTxList = useMemo(
@@ -181,6 +193,23 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
               </div>
             </div>
           </div>
+
+          {/* Credit Card Statement Summary Banner */}
+          {summary.creditCard > 0 && (
+            <div className="px-4 py-3 rounded-2xl bg-purple-50 border border-purple-100 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-extrabold text-purple-800">
+                  💳 Sao kê Thẻ tín dụng {periodLabel}
+                </div>
+                <div className="text-[11px] font-medium text-purple-600">
+                  Gồm các khoản chi có chọn nguồn &ldquo;Thẻ tín dụng&rdquo; (không tính trùng)
+                </div>
+              </div>
+              <div className="text-sm font-extrabold text-purple-900 shrink-0">
+                {formatVND(summary.creditCard)}
+              </div>
+            </div>
+          )}
 
           {/* Income list (only revealed when eye icon is toggled ON!) */}
           {showIncome && (

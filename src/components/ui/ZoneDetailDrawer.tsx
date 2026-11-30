@@ -61,6 +61,20 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
     [zoneTransactions]
   );
 
+  const creditCardTotal = useMemo(
+    () =>
+      periodTx
+        .filter(
+          (t) =>
+            t.tx_type !== 'income' &&
+            t.zone !== 'income' &&
+            t.payment_method === 'credit_card' &&
+            (activeMember === 'all' || t.member_id === activeMember)
+        )
+        .reduce((s, t) => s + t.amount, 0),
+    [periodTx, activeMember]
+  );
+
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-2 sm:p-4">
       <div className="pointer-events-auto w-full max-w-lg max-h-[64vh] flex flex-col bg-white/92 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/80 overflow-hidden animate-in slide-in-from-bottom duration-200">
@@ -144,6 +158,23 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
 
         {/* Transaction List */}
         <div className="flex-1 overflow-y-auto px-5 py-3 space-y-2.5">
+          {/* Credit Card Statement Reminder inside Home -> Nợ / Trả góp */}
+          {zone === 'home' && selectedCategory === 'debt' && creditCardTotal > 0 && (
+            <div className="p-3 rounded-2xl bg-purple-50 border border-purple-200 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-extrabold text-purple-800">
+                  💳 Tổng quẹt Thẻ tín dụng kỳ này
+                </div>
+                <div className="text-[11px] font-medium text-purple-600 mt-0.5">
+                  Đã tính vào từng mục chi — trả thẻ không cần ghi lại
+                </div>
+              </div>
+              <div className="text-sm font-extrabold text-purple-900 shrink-0">
+                {formatVND(creditCardTotal)}
+              </div>
+            </div>
+          )}
+
           {visibleTransactions.length === 0 ? (
             <div className="py-8 text-center">
               <p className="text-sm font-semibold text-slate-500">Chưa có giao dịch nào ở mục này</p>
@@ -170,7 +201,7 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
                       {member?.emoji ?? '👤'}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                             cat?.bgClass ?? 'bg-slate-200 text-slate-700'
@@ -178,6 +209,11 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
                         >
                           {cat?.label ?? tx.category}
                         </span>
+                        {tx.payment_method === 'credit_card' && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700">
+                            💳 Thẻ
+                          </span>
+                        )}
                         <span className="text-[11px] font-semibold text-slate-400">
                           {member?.name} • {dateStr}
                         </span>

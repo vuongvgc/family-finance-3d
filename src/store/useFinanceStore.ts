@@ -4,6 +4,7 @@ import {
   type FamilySession,
   type MemberFilter,
   type MemberId,
+  type PaymentMethod,
   type RecurringTemplate,
   type Transaction,
   type TransactionType,
@@ -245,6 +246,7 @@ function createSampleTransactions(familyId: string): Transaction[] {
     {
       id: 'tx-15',
       family_id: familyId,
+      payment_method: 'credit_card',
       member_id: 'chong',
       zone: 'travel',
       category: 'travel_dining',
@@ -255,6 +257,7 @@ function createSampleTransactions(familyId: string): Transaction[] {
     {
       id: 'tx-16',
       family_id: familyId,
+      payment_method: 'credit_card',
       member_id: 'vo',
       zone: 'travel',
       category: 'travel_trip',
@@ -416,6 +419,7 @@ interface FinanceStore {
 
   addTransaction: (input: {
     tx_type?: TransactionType;
+    payment_method?: PaymentMethod;
     member_id: MemberId;
     zone: ZoneId | 'income';
     category: string;
@@ -790,7 +794,16 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     return chosen.length;
   },
 
-  addTransaction: async ({ tx_type = 'expense', member_id, zone, category, amount, note, spent_at }) => {
+  addTransaction: async ({
+    tx_type = 'expense',
+    payment_method = 'cash',
+    member_id,
+    zone,
+    category,
+    amount,
+    note,
+    spent_at,
+  }) => {
     const { session, transactions } = get();
     if (!session) return;
 
@@ -798,6 +811,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       family_id: session.id,
       tx_type,
+      payment_method: tx_type === 'income' ? 'cash' : payment_method,
       member_id,
       zone,
       category,
@@ -812,6 +826,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         .insert({
           family_id: session.id,
           tx_type,
+          payment_method: newTx.payment_method,
           member_id,
           zone,
           category,

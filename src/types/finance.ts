@@ -2,6 +2,7 @@ export type MemberId = 'chong' | 'vo' | 'winie' | 'ngoai' | 'noi';
 export type MemberFilter = MemberId | 'all';
 export type ZoneId = 'home' | 'car' | 'motorbike' | 'shopping' | 'education' | 'travel';
 export type TransactionType = 'expense' | 'income';
+export type PaymentMethod = 'cash' | 'credit_card';
 
 export interface FamilyMember {
   id: MemberId;
@@ -37,6 +38,7 @@ export interface Transaction {
   id: string;
   family_id: string;
   tx_type?: TransactionType; // defaults to 'expense' for backward compatibility
+  payment_method?: PaymentMethod; // defaults to 'cash'
   member_id: MemberId;
   zone: ZoneId | 'income';
   category: string;
@@ -48,6 +50,7 @@ export interface Transaction {
 export interface RecurringTemplate {
   id: string;
   tx_type: TransactionType;
+  payment_method?: PaymentMethod;
   member_id: MemberId;
   zone: ZoneId | 'income';
   category: string;

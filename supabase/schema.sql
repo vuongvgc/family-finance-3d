@@ -33,6 +33,7 @@ create table if not exists public.transactions (
   id uuid primary key default gen_random_uuid(),
   family_id uuid not null references public.families(id) on delete cascade,
   tx_type text not null default 'expense' check (tx_type in ('expense', 'income')),
+  payment_method text not null default 'cash' check (payment_method in ('cash', 'credit_card')),
   member_id text not null check (member_id in ('chong', 'vo', 'winie', 'ngoai', 'noi')),
   zone text not null check (zone in ('home', 'car', 'motorbike', 'shopping', 'education', 'travel', 'income')),
   category text not null,

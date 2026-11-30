@@ -12,10 +12,24 @@ export function exportTransactionsToCSV(
   filename: string,
   memberNames?: Partial<Record<MemberId, string>>
 ) {
-  const headers = ['Ngày', 'Loại', 'Thành viên', 'Khu vực', 'Danh mục', 'Số tiền (VNĐ)', 'Ghi chú'];
+  const headers = [
+    'Ngày',
+    'Loại',
+    'Nguồn tiền',
+    'Thành viên',
+    'Khu vực',
+    'Danh mục',
+    'Số tiền (VNĐ)',
+    'Ghi chú',
+  ];
 
   const rows = transactions.map((tx) => {
     const isIncome = tx.tx_type === 'income' || tx.zone === 'income';
+    const paymentLabel = isIncome
+      ? 'Thu nhập'
+      : tx.payment_method === 'credit_card'
+        ? 'Thẻ tín dụng'
+        : 'Tiền mặt / TK';
     const date = new Date(tx.spent_at).toLocaleDateString('vi-VN');
     const memberObj = FAMILY_MEMBERS.find((m) => m.id === tx.member_id);
     const memberLabel = memberNames?.[tx.member_id] || memberObj?.name || tx.member_id;
@@ -28,6 +42,7 @@ export function exportTransactionsToCSV(
     return [
       escape(date),
       escape(isIncome ? 'Thu nhập' : 'Chi tiêu'),
+      escape(paymentLabel),
       escape(memberLabel),
       escape(zoneLabel),
       escape(catLabel),
