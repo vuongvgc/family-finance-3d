@@ -31,6 +31,7 @@ import { WaterfallPond3D } from './WaterfallPond3D';
 import { CutePet3D } from './CutePet3D';
 import { HologramBars3D } from './HologramBars3D';
 import { Fireworks3D } from './Fireworks3D';
+import { IslandVillageProps } from './IslandVillageProps';
 
 interface FamilyIsland3DProps {
   activeMember: MemberFilter;
@@ -344,11 +345,17 @@ export function FamilyIsland3D({
           />
         )}
 
-        {/* Decorative Stylized Trees */}
+        {/* Decorative Stylized Trees (back-right tree replaced by Kenney Windmill!) */}
         <StylizedTree position={[-3.9, 0, -2.9]} scale={1.15} />
         <StylizedTree position={[1.0, 0, -3.0]} scale={0.95} />
-        <StylizedTree position={[3.9, 0, -2.8]} scale={1.05} />
         <StylizedTree position={[3.9, 0, 2.8]} scale={0.85} />
+
+        {/* Kenney Fences, Streetlamps, Windmill, Savings Balloon & Budget Rainbow/Rain */}
+        <IslandVillageProps
+          timeOfDay={timeOfDay}
+          budgetRatio={totalSpent / (monthlyBudget || 1)}
+          savingsRatio={totalSavings / 10_000_000}
+        />
 
         {/* Living World: Orbiting Airplane, Drifting Clouds, Floating Rocks & Night Stars */}
         <LivingWorldEffects timeOfDay={timeOfDay} isOverBudget={isOverBudget} />
