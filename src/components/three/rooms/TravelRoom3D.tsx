@@ -9,6 +9,7 @@ import {
 import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
+import { ResponsiveFov } from '../ResponsiveFov';
 import { RoomStation } from './RoomStation';
 
 interface TravelRoom3DProps {
@@ -33,6 +34,7 @@ export function TravelRoom3D({
     return {
       trip: filtered.filter((t) => t.category === 'travel_trip').reduce((s, t) => s + t.amount, 0),
       dining: filtered.filter((t) => t.category === 'travel_dining').reduce((s, t) => s + t.amount, 0),
+      friends: filtered.filter((t) => t.category === 'friends_hangout').reduce((s, t) => s + t.amount, 0),
     };
   }, [transactions, activeMember]);
 
@@ -55,6 +57,7 @@ export function TravelRoom3D({
       <fog attach="fog" args={['#cffafe', 13, 26]} />
 
       <SceneLighting mood="sunny" sparkles={true} />
+      <ResponsiveFov desktopFov={42} mobileFov={55} />
 
       <group position={[0, -0.7, 0]}>
         {/* Sandy Beach Deck */}
@@ -72,9 +75,9 @@ export function TravelRoom3D({
           <GlbModel url="/models/city-suburban/tree-small.glb" position={[2.6, 0, -1.9]} targetSize={1.55} />
         </Suspense>
 
-        {/* STATION 1: ✈️ DU LỊCH & NGHỈ DƯỠNG (Kenney Parasol + Luggage + Floating Airplane) */}
+        {/* STATION 1: ✈️ DU LỊCH & NGHỈ DƯỠNG */}
         <RoomStation
-          position={[-1.55, 0, 0.2]}
+          position={[-1.9, 0, -0.45]}
           labelPosition={[0, 2.2, 0]}
           emoji="✈️"
           label="Du lịch & Nghỉ dưỡng"
@@ -105,12 +108,12 @@ export function TravelRoom3D({
           </Float>
         </RoomStation>
 
-        {/* STATION 2: 🎉 GIA ĐÌNH ĐI ĂN NGOÀI & VUI CHƠI (Kenney Dining Table + Chairs + Balloons) */}
+        {/* STATION 2: 🎉 CẢ NHÀ ĐI ĂN & VUI CHƠI */}
         <RoomStation
-          position={[1.65, 0, 0.2]}
+          position={[1.9, 0, -0.45]}
           labelPosition={[0, 2.05, 0]}
           emoji="🎉"
-          label="Ăn ngoài & Vui chơi"
+          label="Cả nhà đi ăn & Vui chơi"
           amount={totals.dining}
           accentColor="#f97316"
           isSelected={selectedCategory === 'travel_dining'}
@@ -134,12 +137,47 @@ export function TravelRoom3D({
           </Float>
         </RoomStation>
 
+        {/* STATION 3: 🍻 NHẬU & GẶP BẠN BÈ */}
+        <RoomStation
+          position={[-1.55, 0, 1.85]}
+          labelPosition={[0, 1.65, 0]}
+          emoji="🍻"
+          label="Nhậu & Bạn bè"
+          amount={totals.friends}
+          accentColor="#8b5cf6"
+          isSelected={selectedCategory === 'friends_hangout'}
+          onSelect={() => onSelectCategory('friends_hangout')}
+        >
+          {/* Pub / Cafe Round Table */}
+          <mesh position={[0, 0.42, 0]} castShadow>
+            <cylinderGeometry args={[0.07, 0.14, 0.84, 14]} />
+            <meshStandardMaterial color="#475569" roughness={0.6} />
+          </mesh>
+          <mesh position={[0, 0.86, 0]} castShadow>
+            <cylinderGeometry args={[0.56, 0.56, 0.08, 24]} />
+            <meshStandardMaterial color="#a855f7" roughness={0.45} />
+          </mesh>
+          {/* Two Golden Beer Mugs with White Foam */}
+          {[-0.18, 0.18].map((x, idx) => (
+            <group key={idx} position={[x, 1.04, idx === 0 ? 0.06 : -0.06]}>
+              <mesh castShadow>
+                <cylinderGeometry args={[0.085, 0.075, 0.26, 16]} />
+                <meshStandardMaterial color="#f59e0b" roughness={0.25} />
+              </mesh>
+              <mesh position={[0, 0.15, 0]}>
+                <sphereGeometry args={[0.088, 14, 14]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.9} />
+              </mesh>
+            </group>
+          ))}
+        </RoomStation>
+
         {/* Active Family Member */}
         <ChibiCharacter
           member={activeMemberObj}
           isSelected={true}
-          position={[0.05, 0.04, 1.85]}
-          rotation={[0, 0, 0]}
+          position={[1.35, 0.04, 1.75]}
+          rotation={[0, -0.35, 0]}
           scale={0.88}
         />
 

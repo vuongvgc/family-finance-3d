@@ -209,10 +209,18 @@ export const CATEGORIES: CategoryMeta[] = [
   {
     id: 'food',
     zone: 'home',
-    label: 'Đi chợ & Ăn uống',
+    label: 'Đi chợ & Cơm nhà',
     color: '#f97316',
     bgClass: 'bg-orange-100 text-orange-700',
-    suggestions: ['Đi chợ sáng', 'Nấu cơm gia đình', 'Sữa & trái cây cho Winie', 'Cà phê sáng'],
+    suggestions: ['Đi chợ sáng', 'Nấu cơm gia đình', 'Sữa & trái cây cho Winie', 'Siêu thị thực phẩm'],
+  },
+  {
+    id: 'daily_meals',
+    zone: 'home',
+    label: 'Ăn sáng, Cà phê & Ăn ngày',
+    color: '#d97706',
+    bgClass: 'bg-amber-100 text-amber-800',
+    suggestions: ['Ăn sáng', 'Cà phê sáng', 'Ăn trưa / chiều đi làm', 'Ăn tối cá nhân'],
   },
   {
     id: 'utilities',
@@ -341,20 +349,28 @@ export const CATEGORIES: CategoryMeta[] = [
   },
   // Travel & Family Outing
   {
+    id: 'friends_hangout',
+    zone: 'travel',
+    label: 'Nhậu & Bạn bè',
+    color: '#8b5cf6',
+    bgClass: 'bg-violet-100 text-violet-700',
+    suggestions: ['Nhậu với bạn bè', 'Cà phê tụ tập bạn bè', 'Gặp gỡ / giao lưu'],
+  },
+  {
+    id: 'travel_dining',
+    zone: 'travel',
+    label: 'Cả nhà đi ăn & Vui chơi',
+    color: '#f97316',
+    bgClass: 'bg-orange-100 text-orange-700',
+    suggestions: ['Gia đình đi ăn nhà hàng', 'Khu vui chơi cho Winie', 'Xem phim / cà phê cuối tuần'],
+  },
+  {
     id: 'travel_trip',
     zone: 'travel',
     label: 'Du lịch & Nghỉ dưỡng',
     color: '#06b6d4',
     bgClass: 'bg-cyan-100 text-cyan-700',
     suggestions: ['Vé máy bay / tàu xe', 'Đặt phòng khách sạn / resort', 'Chi phí đi du lịch gia đình'],
-  },
-  {
-    id: 'travel_dining',
-    zone: 'travel',
-    label: 'Ăn ngoài & Vui chơi',
-    color: '#f97316',
-    bgClass: 'bg-orange-100 text-orange-700',
-    suggestions: ['Gia đình đi ăn nhà hàng', 'Khu vui chơi cho Winie', 'Xem phim / cà phê cuối tuần'],
   },
 ];
 

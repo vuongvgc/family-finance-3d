@@ -38,7 +38,7 @@ export function HomeRoom3D({
   const totals = useMemo(() => {
     const map = { food: 0, utilities: 0, savings: 0, debt: 0 };
     for (const t of homeTx) {
-      if (t.category === 'food') map.food += t.amount;
+      if (t.category === 'food' || t.category === 'daily_meals') map.food += t.amount;
       if (t.category === 'utilities') map.utilities += t.amount;
       if (t.category === 'savings') map.savings += t.amount;
       if (t.category === 'debt') map.debt += t.amount;
@@ -99,15 +99,15 @@ export function HomeRoom3D({
           <GlbModel url="/models/furniture/potted-plant.glb" position={[-2.6, 0, 2.5]} targetSize={0.95} />
         </Suspense>
 
-        {/* STATION 1: 🍽️ BÀN ĂN & TỦ LẠNH (Kenney Fridge + Dining Table + Chairs) */}
+        {/* STATION 1: 🍽️ BÀN ĂN & TỦ LẠNH (Đi chợ + Ăn sáng, Cà phê) */}
         <RoomStation
           position={[-1.65, 0, -1.35]}
           labelPosition={[0, 2.05, 0]}
           emoji="🍽️"
-          label="Đi chợ & Ăn uống"
+          label="Ăn uống & Cà phê"
           amount={totals.food}
           accentColor="#f97316"
-          isSelected={selectedCategory === 'food'}
+          isSelected={selectedCategory === 'food' || selectedCategory === 'daily_meals'}
           onSelect={() => onSelectCategory('food')}
         >
           <Suspense fallback={null}>
