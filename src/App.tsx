@@ -27,6 +27,7 @@ import { FamilyGate } from './components/ui/FamilyGate';
 import { MemberSelectOverlay } from './components/ui/MemberSelectOverlay';
 import { FamilyIsland3D } from './components/three/FamilyIsland3D';
 import { resolveTimeOfDay, type TimeOfDay } from './components/three/SceneLighting';
+import { getSeasonMeta } from './components/three/SeasonalDecorations';
 import { ZoneDetailDrawer } from './components/ui/ZoneDetailDrawer';
 import { QuickAddModal } from './components/ui/QuickAddModal';
 import { PeriodPill } from './components/ui/PeriodPill';
@@ -206,6 +207,7 @@ export default function App() {
   const isInsideRoom = activeWorld !== 'island';
   const activeZoneMeta = isInsideRoom ? ZONES[activeWorld] : null;
   const isInGarage = activeWorld === 'car' || activeWorld === 'motorbike';
+  const seasonMeta = getSeasonMeta(selectedMonth);
 
   return (
     <div className="relative w-full h-full overflow-hidden">
@@ -219,6 +221,7 @@ export default function App() {
             monthlyBudget={
               periodMode === 'year' ? session.monthly_budget * 12 : session.monthly_budget
             }
+            selectedMonth={selectedMonth}
             timeOfDay={activeTimeOfDay}
             onSelectZone={handleEnterZoneWorld}
           />
@@ -385,9 +388,12 @@ export default function App() {
               </div>
             ) : (
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
                     <Shield className="w-3 h-3" /> {session.family_code}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                    {seasonMeta.badge}
                   </span>
                   <span className="text-sm font-extrabold text-slate-900">
                     Chi: {formatVND(totalSpent)}

@@ -23,12 +23,14 @@ import {
 import { ChibiCharacter } from './ChibiCharacter';
 import { getSkyColors, SceneLighting, type TimeOfDay } from './SceneLighting';
 import { ResponsiveFov } from './ResponsiveFov';
+import { getSeasonMeta, SeasonalDecorations } from './SeasonalDecorations';
 
 interface FamilyIsland3DProps {
   activeMember: MemberFilter;
   selectedZone: ZoneId | null;
   transactions: Transaction[];
   monthlyBudget: number;
+  selectedMonth: number;
   timeOfDay?: TimeOfDay;
   onSelectZone: (zone: ZoneId | null) => void;
 }
@@ -125,6 +127,7 @@ export function FamilyIsland3D({
   selectedZone,
   transactions,
   monthlyBudget,
+  selectedMonth,
   timeOfDay = 'day',
   onSelectZone,
 }: FamilyIsland3DProps) {
@@ -167,6 +170,7 @@ export function FamilyIsland3D({
 
   const isOverBudget = totalSpent > monthlyBudget;
   const sky = getSkyColors(timeOfDay, isOverBudget);
+  const seasonMeta = getSeasonMeta(selectedMonth);
   const activeMemberObj =
     activeMember === 'all' ? null : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? null;
 
@@ -186,15 +190,18 @@ export function FamilyIsland3D({
       <SceneLighting
         mood={isOverBudget ? 'overcast' : 'sunny'}
         timeOfDay={timeOfDay}
-        sparkles={true}
+        sparkles={false}
       />
       <ResponsiveFov desktopFov={40} mobileFov={55} />
 
       <group position={[0, -0.35, 0]}>
-        {/* Floating Island Grass Top (expanded cleanly for 6 zones) */}
+        {/* Floating Island Grass Top (changes color by season — snowy white in December!) */}
         <RoundedBox args={[9.6, 0.55, 8.2]} radius={0.25} position={[0, -0.28, 0]} receiveShadow>
-          <meshStandardMaterial color="#86efac" roughness={0.85} />
+          <meshStandardMaterial color={seasonMeta.groundColor} roughness={0.85} />
         </RoundedBox>
+
+        {/* Seasonal & Vietnamese Festival 3D Decorations */}
+        <SeasonalDecorations month={selectedMonth} />
         {/* Island Earth Underside */}
         <RoundedBox args={[8.9, 0.72, 7.5]} radius={0.3} position={[0, -0.82, 0]}>
           <meshStandardMaterial color="#c2410c" roughness={0.95} />
