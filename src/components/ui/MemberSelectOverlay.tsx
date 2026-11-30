@@ -51,7 +51,7 @@ export function MemberSelectOverlay() {
             <span className="text-xs font-bold text-slate-700">{session?.family_name}</span>
           </div>
           <h1 className="text-lg font-extrabold text-slate-900 mt-0.5">
-            Hôm nay ai đang chi tiêu?
+            Xem chi tiêu của ai?
           </h1>
         </div>
 
@@ -116,7 +116,7 @@ export function MemberSelectOverlay() {
               onClick={() => setScreen('island')}
               className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-sm shadow-lg shadow-sky-500/25 active:scale-95 transition-all cursor-pointer"
             >
-              Vào Đảo 3D <ArrowRight className="w-4 h-4" />
+              Vào bản đồ nhà <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>

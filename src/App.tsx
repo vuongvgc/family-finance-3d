@@ -215,17 +215,17 @@ export default function App() {
               type="button"
               onClick={isInsideRoom ? handleBackToIsland : () => setScreen('select_member')}
               className="flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-white/90 backdrop-blur-md shadow-md border border-white/80 text-slate-800 font-bold text-xs hover:bg-white cursor-pointer"
-              title={isInsideRoom ? 'Ra lại Đảo' : 'Đổi nhân vật'}
+              title={isInsideRoom ? 'Về bản đồ' : 'Đổi người'}
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>{isInsideRoom ? 'Ra Đảo' : 'Nhân vật'}</span>
+              <span>{isInsideRoom ? 'Về bản đồ' : 'Đổi người'}</span>
             </button>
 
             <div className="bg-white/88 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-md border border-white/80">
               {isInsideRoom && activeZoneMeta ? (
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                    Thế giới 3D bên trong
+                    Đang xem khu vực
                   </div>
                   <div className="text-sm sm:text-base font-extrabold text-slate-900">
                     {activeZoneMeta.emoji} {activeZoneMeta.label}
@@ -364,8 +364,8 @@ export default function App() {
         <div className="pointer-events-none absolute bottom-5 inset-x-0 px-4 flex items-end justify-between gap-2 z-20">
           <div className="bg-white/85 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-md border border-white/80 text-xs font-semibold text-slate-700">
             {isInsideRoom
-              ? '👆 Chạm vào từng đồ vật 3D trong phòng để xem & ghi chi tiêu'
-              : '👆 Chạm vào Nhà, Ô tô, Xe máy, Cửa hàng để bước vào thế giới 3D'}
+              ? '👆 Chạm vào từng món đồ để xem & thêm'
+              : '👆 Chạm vào từng khu vực để xem chi tiết'}
           </div>
 
           <button
@@ -375,7 +375,7 @@ export default function App() {
             }
             className="pointer-events-auto flex items-center gap-2 px-5 py-3.5 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-sm shadow-xl shadow-sky-500/35 active:scale-95 transition-all shrink-0 cursor-pointer"
           >
-            <Plus className="w-5 h-5" /> Ghi chi tiêu
+            <Plus className="w-5 h-5" /> Ghi mới
           </button>
         </div>
       )}

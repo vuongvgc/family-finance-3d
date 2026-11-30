@@ -145,7 +145,7 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
           {/* Rename Members (so any family can customize names!) */}
           <div>
             <label className="block text-[11px] font-bold uppercase text-slate-400 mb-2">
-              Tên 5 nhân vật 3D trong gia đình
+              Đổi tên thành viên trong nhà
             </label>
             <div className="grid grid-cols-2 gap-2">
               {FAMILY_MEMBERS.map((m) => (
@@ -181,7 +181,7 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
               onClick={handleExportAll}
               className="flex-1 py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Download className="w-4 h-4" /> Xuất toàn bộ Excel (.csv)
+              <Download className="w-4 h-4" /> Tải file Excel (.csv)
             </button>
 
             <button

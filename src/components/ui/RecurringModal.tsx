@@ -229,7 +229,9 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
               className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-slate-700">Thêm mẫu cố định mới</span>
+                <span className="text-xs font-extrabold text-slate-700">
+                  Thêm khoản lặp lại mỗi tháng
+                </span>
                 <div className="flex gap-1">
                   <button
                     type="button"

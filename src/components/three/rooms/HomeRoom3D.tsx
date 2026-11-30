@@ -102,7 +102,7 @@ export function HomeRoom3D({
           position={[-1.65, 0, -1.35]}
           labelPosition={[0, 2.05, 0]}
           emoji="🍽️"
-          label="Ăn uống"
+          label="Đi chợ & Ăn uống"
           amount={totals.food}
           accentColor="#f97316"
           isSelected={selectedCategory === 'food'}

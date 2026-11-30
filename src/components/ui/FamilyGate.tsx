@@ -54,11 +54,11 @@ export function FamilyGate() {
           >
             {isSupabaseConfigured ? (
               <>
-                <Cloud className="w-3.5 h-3.5" /> Đang bật đồng bộ Supabase Cloud
+                <Cloud className="w-3.5 h-3.5" /> Đang đồng bộ cả nhà
               </>
             ) : (
               <>
-                <HardDrive className="w-3.5 h-3.5" /> Chế độ Demo Local (Sẵn sàng nối Supabase)
+                <HardDrive className="w-3.5 h-3.5" /> Đang lưu trên máy này
               </>
             )}
           </div>
@@ -118,7 +118,7 @@ export function FamilyGate() {
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-bold text-slate-600 uppercase tracking-wide">
-                Mã gia đình (Family Code)
+                Mã nhà mình
               </label>
               {tab === 'create' && (
                 <button
@@ -175,10 +175,10 @@ export function FamilyGate() {
             className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-sm shadow-lg shadow-sky-500/25 transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer"
           >
             {loading
-              ? 'Đang xác thực...'
+              ? 'Đang kiểm tra...'
               : tab === 'join'
-                ? 'Mở Đảo Gia Đình →'
-                : 'Tạo Mã & Bắt Đầu →'}
+                ? 'Vào sổ chi tiêu →'
+                : 'Tạo sổ mới →'}
           </button>
         </form>
 

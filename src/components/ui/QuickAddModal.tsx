@@ -154,7 +154,7 @@ export function QuickAddModal() {
           {/* 1. Thành viên */}
           <div>
             <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1.5">
-              {txType === 'income' ? 'Thu nhập của ai?' : 'Ai tiêu?'}
+              {txType === 'income' ? 'Thu nhập của ai?' : 'Ai chi / Chi cho ai?'}
             </label>
             <div className="grid grid-cols-5 gap-1.5">
               {FAMILY_MEMBERS.map((m) => (
@@ -211,7 +211,7 @@ export function QuickAddModal() {
           {/* 3. Mục chi tiết */}
           <div>
             <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1.5">
-              {txType === 'income' ? 'Nguồn thu nhập' : 'Chi tiết mục'}
+              {txType === 'income' ? 'Nguồn thu' : 'Loại chi tiêu'}
             </label>
             <div className="flex flex-wrap gap-1.5">
               {(txType === 'income' ? INCOME_CATEGORIES : zoneCategories).map((c) => (

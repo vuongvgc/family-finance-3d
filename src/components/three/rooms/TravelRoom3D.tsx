@@ -110,7 +110,7 @@ export function TravelRoom3D({
           position={[1.65, 0, 0.2]}
           labelPosition={[0, 2.05, 0]}
           emoji="🎉"
-          label="Đi ăn ngoài & Vui chơi"
+          label="Ăn ngoài & Vui chơi"
           amount={totals.dining}
           accentColor="#f97316"
           isSelected={selectedCategory === 'travel_dining'}

@@ -239,7 +239,7 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
           {/* Breakdown by 6 Zones */}
           <div>
             <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-400 mb-2.5">
-              Tỷ trọng theo 6 khu vực 3D
+              Chi nhiều nhất vào đâu?
             </h3>
             <div className="space-y-2.5">
               {sortedZones.map(({ id, meta, amount }) => {

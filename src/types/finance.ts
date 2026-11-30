@@ -193,7 +193,7 @@ export const ZONES: Record<ZoneId, ZoneMeta> = {
   },
   travel: {
     id: 'travel',
-    label: 'Du Lịch & Ăn Chơi',
+    label: 'Du lịch & Đi chơi',
     subtitle: 'Du lịch, nhà hàng & vui chơi cuối tuần',
     color: '#06b6d4',
     emoji: '✈️',
@@ -205,7 +205,7 @@ export const CATEGORIES: CategoryMeta[] = [
   {
     id: 'food',
     zone: 'home',
-    label: 'Ăn uống hằng ngày',
+    label: 'Đi chợ & Ăn uống',
     color: '#f97316',
     bgClass: 'bg-orange-100 text-orange-700',
     suggestions: ['Đi chợ sáng', 'Nấu cơm gia đình', 'Sữa & trái cây cho Winie', 'Cà phê sáng'],
@@ -347,7 +347,7 @@ export const CATEGORIES: CategoryMeta[] = [
   {
     id: 'travel_dining',
     zone: 'travel',
-    label: 'Đi ăn ngoài & Vui chơi',
+    label: 'Ăn ngoài & Vui chơi',
     color: '#f97316',
     bgClass: 'bg-orange-100 text-orange-700',
     suggestions: ['Gia đình đi ăn nhà hàng', 'Khu vui chơi cho Winie', 'Xem phim / cà phê cuối tuần'],
