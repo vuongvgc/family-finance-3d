@@ -1,0 +1,216 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import crypto from 'node:crypto';
+import {
+  ensureSchema,
+  getSql,
+  hashPin,
+  signFamilyToken,
+  verifyFamilyToken,
+  verifyPin,
+} from './_db.js';
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  try {
+    await ensureSchema();
+    const sql = getSql();
+
+    // POST /api/family — Create or Join a family using Family Code + PIN
+    if (req.method === 'POST') {
+      const body = (req.body ?? {}) as {
+        action?: 'create' | 'join';
+        code?: string;
+        name?: string;
+        pin?: string;
+        budget?: number;
+        member_names?: Record<string, string>;
+        recurring_templates?: unknown[];
+      };
+
+      const cleanCode = (body.code || '').trim().toUpperCase().replace(/\s+/g, '-');
+      const cleanPin = (body.pin || '').trim();
+
+      if (cleanCode.length < 4 || cleanPin.length < 4) {
+        return res
+          .status(400)
+          .json({ error: 'Mã nhà mình và Mã PIN cần ít nhất 4 ký tự.' });
+      }
+
+      if (body.action === 'create') {
+        const existing = await sql`
+          select id from families where family_code = ${cleanCode} limit 1
+        `;
+        if (existing.length > 0) {
+          return res
+            .status(409)
+            .json({ error: `Mã "${cleanCode}" đã có gia đình khác dùng. Hãy chọn mã khác!` });
+        }
+
+        const id = crypto.randomUUID();
+        const familyName = (body.name || '').trim() || `Gia đình ${cleanCode}`;
+        const budget = Number(body.budget) > 0 ? Math.round(Number(body.budget)) : 25_000_000;
+        const pinHash = hashPin(cleanPin);
+        const memberNames = JSON.stringify(body.member_names ?? {});
+        const recurringTemplates = JSON.stringify(body.recurring_templates ?? []);
+
+        await sql`
+          insert into families (id, family_code, family_name, pin_hash, monthly_budget, member_names, recurring_templates)
+          values (${id}, ${cleanCode}, ${familyName}, ${pinHash}, ${budget}, ${memberNames}::jsonb, ${recurringTemplates}::jsonb)
+        `;
+
+        const token = signFamilyToken(id);
+        return res.status(200).json({
+          token,
+          family: {
+            id,
+            family_code: cleanCode,
+            family_name: familyName,
+            monthly_budget: budget,
+            member_names: body.member_names ?? {},
+            recurring_templates: body.recurring_templates ?? [],
+          },
+          transactions: [],
+        });
+      }
+
+      if (body.action === 'join') {
+        const rows = await sql`
+          select id, family_code, family_name, pin_hash, monthly_budget, member_names, recurring_templates
+          from families
+          where family_code = ${cleanCode}
+          limit 1
+        `;
+        if (rows.length === 0) {
+          return res.status(404).json({ error: `Không tìm thấy mã nhà "${cleanCode}".` });
+        }
+
+        const fam = rows[0];
+        if (!verifyPin(cleanPin, String(fam.pin_hash))) {
+          return res.status(401).json({ error: 'Mã PIN không chính xác. Vui lòng thử lại!' });
+        }
+
+        const txs = await sql`
+          select id, family_id, tx_type, payment_method, member_id, zone, category, amount, note, spent_at
+          from transactions
+          where family_id = ${fam.id}
+          order by spent_at desc
+        `;
+
+        const token = signFamilyToken(String(fam.id));
+        return res.status(200).json({
+          token,
+          family: {
+            id: fam.id,
+            family_code: fam.family_code,
+            family_name: fam.family_name,
+            monthly_budget: Number(fam.monthly_budget) || 25_000_000,
+            member_names: fam.member_names ?? {},
+            recurring_templates: fam.recurring_templates ?? [],
+          },
+          transactions: txs.map((t) => ({
+            ...t,
+            amount: Number(t.amount),
+          })),
+        });
+      }
+
+      return res.status(400).json({ error: 'Hành động không hợp lệ.' });
+    }
+
+    // GET /api/family — Restore session & latest synced data via signed token
+    if (req.method === 'GET') {
+      const token = req.headers['x-family-token'] as string | undefined;
+      const familyId = verifyFamilyToken(token);
+      if (!familyId) {
+        return res.status(401).json({ error: 'Phiên gia đình không hợp lệ.' });
+      }
+
+      const rows = await sql`
+        select id, family_code, family_name, monthly_budget, member_names, recurring_templates
+        from families
+        where id = ${familyId}
+        limit 1
+      `;
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Không tìm thấy gia đình.' });
+      }
+      const fam = rows[0];
+
+      const txs = await sql`
+        select id, family_id, tx_type, payment_method, member_id, zone, category, amount, note, spent_at
+        from transactions
+        where family_id = ${familyId}
+        order by spent_at desc
+      `;
+
+      return res.status(200).json({
+        family: {
+          id: fam.id,
+          family_code: fam.family_code,
+          family_name: fam.family_name,
+          monthly_budget: Number(fam.monthly_budget) || 25_000_000,
+          member_names: fam.member_names ?? {},
+          recurring_templates: fam.recurring_templates ?? [],
+        },
+        transactions: txs.map((t) => ({
+          ...t,
+          amount: Number(t.amount),
+        })),
+      });
+    }
+
+    // PATCH /api/family — Update family name, budget, member names, or recurring templates
+    if (req.method === 'PATCH') {
+      const token = req.headers['x-family-token'] as string | undefined;
+      const familyId = verifyFamilyToken(token);
+      if (!familyId) {
+        return res.status(401).json({ error: 'Phiên gia đình không hợp lệ.' });
+      }
+
+      const body = (req.body ?? {}) as {
+        family_name?: string;
+        monthly_budget?: number;
+        member_names?: Record<string, string>;
+        recurring_templates?: unknown[];
+      };
+
+      const rows = await sql`
+        select family_name, monthly_budget, member_names, recurring_templates
+        from families
+        where id = ${familyId}
+        limit 1
+      `;
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Không tìm thấy gia đình.' });
+      }
+      const cur = rows[0];
+
+      const nextName = body.family_name?.trim() || String(cur.family_name);
+      const nextBudget =
+        body.monthly_budget && Number(body.monthly_budget) > 0
+          ? Math.round(Number(body.monthly_budget))
+          : Number(cur.monthly_budget);
+      const nextMembers = JSON.stringify(body.member_names ?? cur.member_names ?? {});
+      const nextRecurring = JSON.stringify(
+        body.recurring_templates ?? cur.recurring_templates ?? []
+      );
+
+      await sql`
+        update families
+        set family_name = ${nextName},
+            monthly_budget = ${nextBudget},
+            member_names = ${nextMembers}::jsonb,
+            recurring_templates = ${nextRecurring}::jsonb
+        where id = ${familyId}
+      `;
+
+      return res.status(200).json({ ok: true });
+    }
+
+    return res.status(405).json({ error: 'Method not allowed' });
+  } catch (err) {
+    console.error('[api/family]', err);
+    return res.status(500).json({
+      error: err instanceof Error ? err.message : 'Lỗi máy chủ Neon Postgres.',
+    });
+  }
+}

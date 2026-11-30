@@ -11,6 +11,15 @@ import {
   type ZoneId,
 } from '../types/finance';
 import { ensureAnonymousAuth, isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  checkNeonCloud,
+  neonAddTransaction,
+  neonCreateFamily,
+  neonDeleteTransaction,
+  neonFetchFamily,
+  neonJoinFamily,
+  neonUpdateFamily,
+} from '../lib/neonApi';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 type AppScreen = 'gate' | 'select_member' | 'island';
@@ -376,6 +385,7 @@ export function filterTransactionsByPeriod(
 
 interface FinanceStore {
   session: FamilySession | null;
+  cloudMode: 'neon' | 'supabase' | 'local';
   screen: AppScreen;
   activeMember: MemberFilter;
   activeWorld: 'island' | ZoneId;
@@ -393,6 +403,7 @@ interface FinanceStore {
   error: string | null;
 
   hydrate: () => Promise<void>;
+  syncNow: () => Promise<void>;
   joinFamily: (code: string, pin: string) => Promise<void>;
   createFamily: (code: string, name: string, pin: string, budget?: number) => Promise<void>;
   leaveFamily: () => void;
@@ -434,6 +445,7 @@ const initialNow = new Date();
 
 export const useFinanceStore = create<FinanceStore>((set, get) => ({
   session: null,
+  cloudMode: isSupabaseConfigured ? 'supabase' : 'local',
   screen: 'gate',
   activeMember: 'all',
   activeWorld: 'island',
@@ -453,9 +465,49 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   clearError: () => set({ error: null }),
 
   hydrate: async () => {
+    const neonReady = await checkNeonCloud();
+    const detectedCloud: 'neon' | 'supabase' | 'local' = neonReady
+      ? 'neon'
+      : isSupabaseConfigured
+        ? 'supabase'
+        : 'local';
+    set({ cloudMode: detectedCloud });
+
     const saved = loadSavedSession();
     if (!saved) {
       loadLocalFamilies(); // ensure demo family exists
+      return;
+    }
+
+    if (saved.mode === 'neon' && neonReady && saved.token) {
+      set({ loading: true, error: null });
+      try {
+        const res = await neonFetchFamily(saved.token);
+        const syncedSession: FamilySession = {
+          id: res.family.id,
+          family_code: res.family.family_code,
+          family_name: res.family.family_name,
+          monthly_budget: res.family.monthly_budget,
+          mode: 'neon',
+          token: saved.token,
+        };
+        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(syncedSession));
+        set({
+          session: syncedSession,
+          transactions: res.transactions,
+          memberNames: { ...DEFAULT_MEMBER_NAMES, ...(res.family.member_names ?? {}) },
+          recurringTemplates:
+            res.family.recurring_templates && res.family.recurring_templates.length > 0
+              ? res.family.recurring_templates
+              : DEFAULT_RECURRING_TEMPLATES,
+          showIncome: false,
+          screen: 'select_member',
+          loading: false,
+        });
+      } catch {
+        localStorage.removeItem(ACTIVE_SESSION_KEY);
+        set({ session: null, screen: 'gate', loading: false });
+      }
       return;
     }
 
@@ -530,6 +582,29 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     }
   },
 
+  syncNow: async () => {
+    const { session } = get();
+    if (!session || session.mode !== 'neon' || !session.token) return;
+    try {
+      const res = await neonFetchFamily(session.token);
+      set({
+        session: {
+          ...session,
+          family_name: res.family.family_name,
+          monthly_budget: res.family.monthly_budget,
+        },
+        transactions: res.transactions,
+        memberNames: { ...DEFAULT_MEMBER_NAMES, ...(res.family.member_names ?? {}) },
+        recurringTemplates:
+          res.family.recurring_templates && res.family.recurring_templates.length > 0
+            ? res.family.recurring_templates
+            : get().recurringTemplates,
+      });
+    } catch {
+      // silent background sync failure (e.g. offline)
+    }
+  },
+
   joinFamily: async (rawCode: string, rawPin: string) => {
     const code = rawCode.trim().toUpperCase();
     const pin = rawPin.trim();
@@ -539,6 +614,43 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     }
 
     set({ loading: true, error: null });
+
+    if (get().cloudMode === 'neon') {
+      try {
+        const res = await neonJoinFamily(code, pin);
+        const session: FamilySession = {
+          id: res.family.id,
+          family_code: res.family.family_code,
+          family_name: res.family.family_name,
+          monthly_budget: res.family.monthly_budget,
+          mode: 'neon',
+          token: res.token,
+        };
+        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
+        set({
+          session,
+          transactions: res.transactions,
+          memberNames: { ...DEFAULT_MEMBER_NAMES, ...(res.family.member_names ?? {}) },
+          recurringTemplates:
+            res.family.recurring_templates && res.family.recurring_templates.length > 0
+              ? res.family.recurring_templates
+              : DEFAULT_RECURRING_TEMPLATES,
+          showIncome: false,
+          screen: 'select_member',
+          activeMember: 'all',
+          activeWorld: 'island',
+          selectedCategory: null,
+          loading: false,
+        });
+        return;
+      } catch (err) {
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : 'Không thể vào gia đình.',
+        });
+        return;
+      }
+    }
 
     if (isSupabaseConfigured && supabase) {
       try {
@@ -617,6 +729,47 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     }
 
     set({ loading: true, error: null });
+
+    if (get().cloudMode === 'neon') {
+      try {
+        const res = await neonCreateFamily({
+          code,
+          name,
+          pin,
+          budget,
+          member_names: { ...DEFAULT_MEMBER_NAMES },
+          recurring_templates: DEFAULT_RECURRING_TEMPLATES,
+        });
+        const session: FamilySession = {
+          id: res.family.id,
+          family_code: res.family.family_code,
+          family_name: res.family.family_name,
+          monthly_budget: res.family.monthly_budget,
+          mode: 'neon',
+          token: res.token,
+        };
+        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
+        set({
+          session,
+          transactions: [],
+          memberNames: { ...DEFAULT_MEMBER_NAMES },
+          recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
+          showIncome: false,
+          screen: 'select_member',
+          activeMember: 'all',
+          activeWorld: 'island',
+          selectedCategory: null,
+          loading: false,
+        });
+        return;
+      } catch (err) {
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : 'Không thể tạo mã gia đình mới.',
+        });
+        return;
+      }
+    }
 
     if (isSupabaseConfigured && supabase) {
       try {
@@ -737,6 +890,14 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(nextSession));
     saveFamilyPrefs(session.family_code, { recurringTemplates, memberNames: nextNames });
 
+    if (session.mode === 'neon' && session.token) {
+      void neonUpdateFamily(session.token, {
+        family_name: nextSession.family_name,
+        monthly_budget: nextSession.monthly_budget,
+        member_names: nextNames,
+      }).catch(() => {});
+    }
+
     if (session.mode === 'local') {
       const families = loadLocalFamilies();
       if (families[session.family_code]) {
@@ -756,6 +917,9 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       { ...tpl, id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 5)}` },
     ];
     saveFamilyPrefs(session.family_code, { recurringTemplates: next, memberNames });
+    if (session.mode === 'neon' && session.token) {
+      void neonUpdateFamily(session.token, { recurring_templates: next }).catch(() => {});
+    }
     set({ recurringTemplates: next });
   },
 
@@ -764,6 +928,9 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     if (!session) return;
     const next = recurringTemplates.filter((t) => t.id !== id);
     saveFamilyPrefs(session.family_code, { recurringTemplates: next, memberNames });
+    if (session.mode === 'neon' && session.token) {
+      void neonUpdateFamily(session.token, { recurring_templates: next }).catch(() => {});
+    }
     set({ recurringTemplates: next });
   },
 
@@ -820,6 +987,25 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       spent_at: spent_at ? new Date(spent_at).toISOString() : new Date().toISOString(),
     };
 
+    if (session.mode === 'neon' && session.token) {
+      try {
+        const res = await neonAddTransaction(session.token, {
+          tx_type,
+          payment_method: newTx.payment_method ?? 'cash',
+          member_id,
+          zone,
+          category,
+          amount,
+          note: newTx.note,
+          spent_at: newTx.spent_at,
+        });
+        set({ transactions: [res.transaction, ...transactions] });
+      } catch (err) {
+        set({ error: err instanceof Error ? err.message : 'Lỗi lưu giao dịch.' });
+      }
+      return;
+    }
+
     if (session.mode === 'supabase' && supabase) {
       const { data, error } = await supabase
         .from('transactions')
@@ -856,6 +1042,15 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   deleteTransaction: async (id: string) => {
     const { session, transactions } = get();
     if (!session) return;
+
+    if (session.mode === 'neon' && session.token) {
+      try {
+        await neonDeleteTransaction(session.token, id);
+      } catch (err) {
+        set({ error: err instanceof Error ? err.message : 'Lỗi xóa giao dịch.' });
+        return;
+      }
+    }
 
     if (session.mode === 'supabase' && supabase) {
       const { error } = await supabase.from('transactions').delete().eq('id', id);

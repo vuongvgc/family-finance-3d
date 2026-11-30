@@ -97,7 +97,8 @@ export interface FamilySession {
   family_code: string;
   family_name: string;
   monthly_budget: number;
-  mode: 'supabase' | 'local';
+  mode: 'neon' | 'supabase' | 'local';
+  token?: string;
 }
 
 export const FAMILY_MEMBERS: FamilyMember[] = [

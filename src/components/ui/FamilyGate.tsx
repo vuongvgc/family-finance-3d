@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { ShieldCheck, KeyRound, Home, Sparkles, PlusCircle, LogIn, Cloud, HardDrive } from 'lucide-react';
 import { useFinanceStore } from '../../store/useFinanceStore';
-import { isSupabaseConfigured } from '../../lib/supabase';
 
 export function FamilyGate() {
-  const { joinFamily, createFamily, loading, error, clearError } = useFinanceStore();
+  const { joinFamily, createFamily, cloudMode, loading, error, clearError } = useFinanceStore();
+  const isCloud = cloudMode === 'neon' || cloudMode === 'supabase';
   const [tab, setTab] = useState<'join' | 'create'>('join');
 
   const [code, setCode] = useState('NHA-WINIE');
@@ -47,12 +47,12 @@ export function FamilyGate() {
 
           <div
             className={`mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-              isSupabaseConfigured
+              isCloud
                 ? 'bg-emerald-100 text-emerald-700'
                 : 'bg-amber-100 text-amber-800'
             }`}
           >
-            {isSupabaseConfigured ? (
+            {isCloud ? (
               <>
                 <Cloud className="w-3.5 h-3.5" /> Đang đồng bộ cả nhà
               </>
@@ -182,7 +182,7 @@ export function FamilyGate() {
           </button>
         </form>
 
-        {!isSupabaseConfigured && tab === 'join' && (
+        {!isCloud && tab === 'join' && (
           <div className="mt-4 pt-4 border-t border-slate-100 text-center">
             <p className="text-xs text-slate-500">
               Mã mẫu có sẵn: <span className="font-bold text-slate-700">NHA-WINIE</span> • PIN:{' '}

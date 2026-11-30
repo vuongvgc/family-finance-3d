@@ -1,0 +1,118 @@
+import { neon } from '@neondatabase/serverless';
+import crypto from 'node:crypto';
+
+export function getDatabaseUrl(): string | null {
+  return process.env.DATABASE_URL || process.env.POSTGRES_URL || null;
+}
+
+export function getSql() {
+  const url = getDatabaseUrl();
+  if (!url) {
+    throw new Error('DATABASE_URL chưa được cấu hình trên Vercel.');
+  }
+  return neon(url);
+}
+
+let schemaInitialized = false;
+
+export async function ensureSchema() {
+  if (schemaInitialized) return;
+  const sql = getSql();
+
+  await sql`
+    create table if not exists families (
+      id text primary key,
+      family_code text not null unique,
+      family_name text not null,
+      pin_hash text not null,
+      monthly_budget bigint not null default 25000000,
+      member_names jsonb not null default '{}'::jsonb,
+      recurring_templates jsonb not null default '[]'::jsonb,
+      created_at timestamptz not null default now()
+    )
+  `;
+
+  await sql`
+    create table if not exists transactions (
+      id text primary key,
+      family_id text not null references families(id) on delete cascade,
+      tx_type text not null default 'expense',
+      payment_method text not null default 'cash',
+      member_id text not null,
+      zone text not null,
+      category text not null,
+      amount bigint not null,
+      note text not null default '',
+      spent_at timestamptz not null default now(),
+      created_at timestamptz not null default now()
+    )
+  `;
+
+  await sql`
+    create index if not exists idx_transactions_family_spent
+      on transactions (family_id, spent_at desc)
+  `;
+
+  schemaInitialized = true;
+}
+
+export function hashPin(pin: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(pin.trim(), salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPin(pin: string, stored: string): boolean {
+  const [salt, keyHex] = stored.split(':');
+  if (!salt || !keyHex) return false;
+  const derived = crypto.scryptSync(pin.trim(), salt, 32);
+  const storedBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== storedBuf.length) return false;
+  return crypto.timingSafeEqual(new Uint8Array(derived), new Uint8Array(storedBuf));
+}
+
+function getSigningSecret(): string {
+  return (
+    process.env.FAMILY_AUTH_SECRET ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    'dev-fallback-secret'
+  );
+}
+
+export function signFamilyToken(familyId: string): string {
+  const payload = Buffer.from(JSON.stringify({ fid: familyId })).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyFamilyToken(token: string | undefined): string | null {
+  if (!token) return null;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return null;
+  const expected = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(payload)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (
+    sigBuf.length !== expBuf.length ||
+    !crypto.timingSafeEqual(new Uint8Array(sigBuf), new Uint8Array(expBuf))
+  ) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      fid?: string;
+    };
+    return parsed.fid ?? null;
+  } catch {
+    return null;
+  }
+}

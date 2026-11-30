@@ -54,6 +54,7 @@ export default function App() {
     memberNames,
     transactions,
     hydrate,
+    syncNow,
     setScreen,
     setActiveMember,
     enterWorld,
@@ -71,6 +72,17 @@ export default function App() {
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
+
+  // Auto-sync with Neon Cloud when switching back to the app on mobile
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void syncNow();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [syncNow]);
 
   const handleEnterZoneWorld = (zone: ZoneId | null) => {
     if (!zone) return;
