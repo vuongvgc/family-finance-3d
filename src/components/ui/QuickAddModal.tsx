@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, Sparkles, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Mic, MicOff, Sparkles, X } from 'lucide-react';
 import {
   CATEGORIES,
   FAMILY_MEMBERS,
@@ -37,8 +37,18 @@ export function QuickAddModal() {
   const [amountStr, setAmountStr] = useState<string>('');
   const [note, setNote] = useState<string>('');
   const [quickLine, setQuickLine] = useState<string>('');
+  const [isListening, setIsListening] = useState(false);
   const [dateStr, setDateStr] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  const supportsVoice =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
+        .SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
+    );
 
   const zoneCategories = useMemo(
     () => CATEGORIES.filter((c) => c.zone === zone),
@@ -105,6 +115,55 @@ export function QuickAddModal() {
     if (parsed.category) setCategory(parsed.category);
     if (parsed.amount) setAmountStr(parsed.amount.toLocaleString('vi-VN'));
     if (parsed.note) setNote(parsed.note);
+  };
+
+  const toggleVoiceInput = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    type SpeechRecCtor = new () => {
+      lang: string;
+      interimResults: boolean;
+      continuous: boolean;
+      onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+      onerror: () => void;
+      onend: () => void;
+      start: () => void;
+      stop: () => void;
+    };
+
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecCtor;
+      webkitSpeechRecognition?: SpeechRecCtor;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) return;
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'vi-VN';
+      rec.interimResults = true;
+      rec.continuous = false;
+
+      rec.onresult = (event) => {
+        let transcript = '';
+        for (let i = 0; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        handleQuickLineChange(transcript);
+      };
+      rec.onerror = () => setIsListening(false);
+      rec.onend = () => setIsListening(false);
+
+      recognitionRef.current = rec;
+      setIsListening(true);
+      rec.start();
+    } catch {
+      setIsListening(false);
+    }
   };
 
   if (!quickAddOpen) return null;
@@ -201,17 +260,37 @@ export function QuickAddModal() {
 
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
           <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
-            {/* 0. Nhập siêu nhanh 1 dòng kiểu Zalo (chỉ hiện khi thêm mới) */}
+            {/* 0. Nhập siêu nhanh 1 dòng kiểu Zalo + Nói tiếng Việt 🎤 */}
             {!editingTransaction && (
-              <div className="relative">
-                <Sparkles className="w-4 h-4 text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={quickLine}
-                  onChange={(e) => handleQuickLineChange(e.target.value)}
-                  placeholder='Gõ nhanh: "cafe sáng 45k", "xăng ô tô 900k thẻ"...'
-                  className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-amber-50/75 border border-amber-200 focus:border-amber-400 focus:bg-white outline-none text-xs font-bold text-slate-800 placeholder:text-amber-700/60"
-                />
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <Sparkles className="w-4 h-4 text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={quickLine}
+                    onChange={(e) => handleQuickLineChange(e.target.value)}
+                    placeholder={
+                      isListening
+                        ? 'Đang nghe... hãy nói VD: "cafe sáng 45k"'
+                        : 'Gõ hoặc nói: "cafe sáng 45k", "xăng ô tô 900k thẻ"...'
+                    }
+                    className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-amber-50/75 border border-amber-200 focus:border-amber-400 focus:bg-white outline-none text-xs font-bold text-slate-800 placeholder:text-amber-700/60"
+                  />
+                </div>
+                {supportsVoice && (
+                  <button
+                    type="button"
+                    onClick={toggleVoiceInput}
+                    title={isListening ? 'Dừng nghe' : 'Nói tiếng Việt để ghi nhanh'}
+                    className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                      isListening
+                        ? 'bg-rose-500 text-white animate-pulse shadow-md shadow-rose-500/35'
+                        : 'bg-amber-100 hover:bg-amber-200 text-amber-800'
+                    }`}
+                  >
+                    {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                )}
               </div>
             )}
 

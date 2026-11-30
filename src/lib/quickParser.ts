@@ -30,12 +30,17 @@ export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null 
   const lower = trimmed.toLowerCase();
   const result: ParsedQuickEntry = { note: trimmed };
 
+  // Normalize common spoken Vietnamese "rưỡi" (e.g. "1 triệu rưỡi" -> "1.5tr", "50k rưỡi")
+  const normalized = trimmed
+    .replace(/(\d+)\s*(tr|triệu|trieu)\s*rưỡi/gi, '$1.5tr')
+    .replace(/(\d+)\s*(k|ngàn|nghìn|nghin)\s*rưỡi/gi, '$1.5k');
+
   // 1. Parse amount: supports "1.5tr", "1,5tr", "25tr", "45k", "900k", "250.000", "250000"
   const amountRegex = /(\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|m|k|ngàn|nghin|nghìn|đ|d)?\b/gi;
   let matchedAmountStr = '';
   let bestAmount = 0;
 
-  for (const match of trimmed.matchAll(amountRegex)) {
+  for (const match of normalized.matchAll(amountRegex)) {
     const numRaw = match[1];
     const unit = (match[2] || '').toLowerCase();
     let val = 0;

@@ -7,11 +7,14 @@ import {
   Car,
   Eye,
   EyeOff,
+  Moon,
   PiggyBank,
   Plus,
   Repeat,
   Settings,
   Shield,
+  Sun,
+  Sunrise,
   Users,
   X,
 } from 'lucide-react';
@@ -23,6 +26,7 @@ import {
 import { FamilyGate } from './components/ui/FamilyGate';
 import { MemberSelectOverlay } from './components/ui/MemberSelectOverlay';
 import { FamilyIsland3D } from './components/three/FamilyIsland3D';
+import { resolveTimeOfDay, type TimeOfDay } from './components/three/SceneLighting';
 import { ZoneDetailDrawer } from './components/ui/ZoneDetailDrawer';
 import { QuickAddModal } from './components/ui/QuickAddModal';
 import { PeriodPill } from './components/ui/PeriodPill';
@@ -91,6 +95,14 @@ export default function App() {
   const [recurringOpen, setRecurringOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reminderDismissed, setReminderDismissed] = useState(false);
+  const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
+
+  const activeTimeOfDay = resolveTimeOfDay(timePref);
+  const cycleTimeTheme = () => {
+    setTimePref((prev) =>
+      prev === 'auto' ? 'night' : prev === 'night' ? 'sunset' : prev === 'sunset' ? 'day' : 'auto'
+    );
+  };
 
   useEffect(() => {
     void hydrate();
@@ -207,6 +219,7 @@ export default function App() {
             monthlyBudget={
               periodMode === 'year' ? session.monthly_budget * 12 : session.monthly_budget
             }
+            timeOfDay={activeTimeOfDay}
             onSelectZone={handleEnterZoneWorld}
           />
         )}
@@ -299,6 +312,24 @@ export default function App() {
                 className="w-8 h-8 flex items-center justify-center rounded-xl text-sky-600 hover:bg-sky-50 cursor-pointer"
               >
                 <Repeat className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={cycleTimeTheme}
+                title={
+                  timePref === 'auto'
+                    ? `Đang tự động theo giờ (${activeTimeOfDay === 'night' ? 'Đêm' : activeTimeOfDay === 'sunset' ? 'Chiều' : 'Ngày'}) — Bấm để đổi`
+                    : 'Bấm để đổi cảnh Sáng / Chiều / Đêm / Tự động'
+                }
+                className="w-8 h-8 flex items-center justify-center rounded-xl text-amber-500 hover:bg-amber-50 cursor-pointer"
+              >
+                {activeTimeOfDay === 'night' ? (
+                  <Moon className="w-4 h-4 text-indigo-600" />
+                ) : activeTimeOfDay === 'sunset' ? (
+                  <Sunrise className="w-4 h-4 text-orange-500" />
+                ) : (
+                  <Sun className="w-4 h-4 text-amber-500" />
+                )}
               </button>
               <button
                 type="button"

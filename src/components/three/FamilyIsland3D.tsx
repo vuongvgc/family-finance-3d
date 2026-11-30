@@ -21,7 +21,7 @@ import {
   TravelCorner,
 } from './IslandModels';
 import { ChibiCharacter } from './ChibiCharacter';
-import { SceneLighting } from './SceneLighting';
+import { getSkyColors, SceneLighting, type TimeOfDay } from './SceneLighting';
 import { ResponsiveFov } from './ResponsiveFov';
 
 interface FamilyIsland3DProps {
@@ -29,6 +29,7 @@ interface FamilyIsland3DProps {
   selectedZone: ZoneId | null;
   transactions: Transaction[];
   monthlyBudget: number;
+  timeOfDay?: TimeOfDay;
   onSelectZone: (zone: ZoneId | null) => void;
 }
 
@@ -124,6 +125,7 @@ export function FamilyIsland3D({
   selectedZone,
   transactions,
   monthlyBudget,
+  timeOfDay = 'day',
   onSelectZone,
 }: FamilyIsland3DProps) {
   const filteredTx = useMemo(
@@ -164,6 +166,7 @@ export function FamilyIsland3D({
   );
 
   const isOverBudget = totalSpent > monthlyBudget;
+  const sky = getSkyColors(timeOfDay, isOverBudget);
   const activeMemberObj =
     activeMember === 'all' ? null : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? null;
 
@@ -177,10 +180,14 @@ export function FamilyIsland3D({
         if (selectedZone) onSelectZone(null);
       }}
     >
-      <color attach="background" args={[isOverBudget ? '#e2e8f0' : '#dbeafe']} />
-      <fog attach="fog" args={[isOverBudget ? '#e2e8f0' : '#dbeafe', 15, 30]} />
+      <color attach="background" args={[sky.bg]} />
+      <fog attach="fog" args={[sky.fog, 15, 32]} />
 
-      <SceneLighting mood={isOverBudget ? 'overcast' : 'sunny'} sparkles={true} />
+      <SceneLighting
+        mood={isOverBudget ? 'overcast' : 'sunny'}
+        timeOfDay={timeOfDay}
+        sparkles={true}
+      />
       <ResponsiveFov desktopFov={40} mobileFov={55} />
 
       <group position={[0, -0.35, 0]}>
