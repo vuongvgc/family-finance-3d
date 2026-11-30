@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
+  Bell,
   Bike,
   Car,
   Eye,
@@ -12,6 +13,7 @@ import {
   Settings,
   Shield,
   Users,
+  X,
 } from 'lucide-react';
 import {
   filterTransactionsByPeriod,
@@ -71,6 +73,7 @@ export default function App() {
     selectedMonth,
     showIncome,
     memberNames,
+    recurringTemplates,
     transactions,
     hydrate,
     syncNow,
@@ -87,6 +90,7 @@ export default function App() {
   const [reportOpen, setReportOpen] = useState(false);
   const [recurringOpen, setRecurringOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reminderDismissed, setReminderDismissed] = useState(false);
 
   useEffect(() => {
     void hydrate();
@@ -155,6 +159,29 @@ export default function App() {
     () => filteredTx.filter((t) => isIncomeTransaction(t)).reduce((s, t) => s + t.amount, 0),
     [filteredTx]
   );
+
+  // Smart upcoming bill reminder (shows bills due within next 3 days that aren't logged this month yet)
+  const upcomingBills = useMemo(() => {
+    const now = new Date();
+    const today = now.getDate();
+    const currentMonthTx = filterTransactionsByPeriod(
+      transactions,
+      'month',
+      now.getFullYear(),
+      now.getMonth()
+    );
+
+    return recurringTemplates.filter((tpl) => {
+      if (tpl.tx_type !== 'expense' || !tpl.due_day) return false;
+      const diff = tpl.due_day - today;
+      if (diff < 0 || diff > 3) return false;
+      // Hide if a matching category + similar note was already recorded this month
+      const alreadyPaid = currentMonthTx.some(
+        (tx) => tx.category === tpl.category && tx.amount === tpl.amount
+      );
+      return !alreadyPaid;
+    });
+  }, [recurringTemplates, transactions]);
 
   if (screen === 'gate' || !session) {
     return <FamilyGate />;
@@ -383,6 +410,29 @@ export default function App() {
             </button>
           ))}
         </div>
+
+        {/* Smart Upcoming Bill / Credit Card Reminder Pill */}
+        {!isInsideRoom && !reminderDismissed && upcomingBills.length > 0 && (
+          <div className="pointer-events-auto self-start flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-amber-50/95 backdrop-blur-md border border-amber-300 shadow-md text-xs">
+            <Bell className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <button
+              type="button"
+              onClick={() => setRecurringOpen(true)}
+              className="font-bold text-amber-900 text-left hover:underline cursor-pointer"
+            >
+              Sắp đến hạn: {upcomingBills[0].note} (ngày {upcomingBills[0].due_day})
+              {upcomingBills.length > 1 ? ` +${upcomingBills.length - 1} khoản` : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => setReminderDismissed(true)}
+              className="p-0.5 text-amber-600 hover:text-amber-900 cursor-pointer"
+              title="Ẩn nhắc nhở"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Bottom Hint & Floating Quick Add Button */}

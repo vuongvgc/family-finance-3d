@@ -43,6 +43,7 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
   const [category, setCategory] = useState<string>('utilities');
   const [amountStr, setAmountStr] = useState('');
   const [note, setNote] = useState('');
+  const [dueDayStr, setDueDayStr] = useState('');
 
   if (!open) return null;
 
@@ -67,6 +68,10 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
     const numeric = Number(amountStr.replace(/\D/g, ''));
     if (!numeric || numeric <= 0) return;
 
+    const parsedDay = Number(dueDayStr);
+    const validDueDay =
+      txType === 'expense' && parsedDay >= 1 && parsedDay <= 31 ? Math.round(parsedDay) : undefined;
+
     addRecurringTemplate({
       tx_type: txType,
       member_id: memberId,
@@ -74,10 +79,12 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
       category,
       amount: numeric,
       note: note.trim() || 'Khoản cố định',
+      due_day: validDueDay,
     });
 
     setAmountStr('');
     setNote('');
+    setDueDayStr('');
     setAdding(false);
   };
 
@@ -198,9 +205,16 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
                       />
                       <div className="min-w-0">
                         <div className="text-sm font-bold text-slate-800 truncate">{tpl.note}</div>
-                        <div className="text-[11px] font-semibold text-slate-500">
-                          {member?.emoji} {memberNames[tpl.member_id] || member?.name} •{' '}
-                          {zMeta?.emoji} {zMeta?.label}
+                        <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            {member?.emoji} {memberNames[tpl.member_id] || member?.name} •{' '}
+                            {zMeta?.emoji} {zMeta?.label}
+                          </span>
+                          {tpl.due_day && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
+                              📅 Ngày {tpl.due_day}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </label>
@@ -310,7 +324,7 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
                   type="text"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="Tên khoản (VD: Học đàn)"
+                  placeholder="Tên khoản (VD: Hạn thẻ tín dụng)"
                   required
                   className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold"
                 />
@@ -327,6 +341,23 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
                   className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold"
                 />
               </div>
+
+              {txType === 'expense' && (
+                <div className="flex items-center gap-2">
+                  <label className="text-[11px] font-bold text-slate-500 shrink-0">
+                    📅 Nhắc vào ngày hàng tháng (tùy chọn):
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={dueDayStr}
+                    onChange={(e) => setDueDayStr(e.target.value)}
+                    placeholder="VD: 15"
+                    className="w-20 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-center"
+                  />
+                </div>
+              )}
 
               <div className="flex justify-end gap-2">
                 <button

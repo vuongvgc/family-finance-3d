@@ -56,6 +56,7 @@ export interface RecurringTemplate {
   category: string;
   amount: number;
   note: string;
+  due_day?: number; // Day of month (1-31) for bill/credit-card reminder
 }
 
 export interface IncomeCategoryMeta {

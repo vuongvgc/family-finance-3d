@@ -60,6 +60,7 @@ const DEFAULT_RECURRING_TEMPLATES: RecurringTemplate[] = [
     category: 'edu_winie',
     amount: 3_200_000,
     note: 'Học phí tháng của Winie',
+    due_day: 5,
   },
   {
     id: 'rec-exp-2',
@@ -69,6 +70,7 @@ const DEFAULT_RECURRING_TEMPLATES: RecurringTemplate[] = [
     category: 'car_other',
     amount: 1_200_000,
     note: 'Phí gửi xe ô tô tháng',
+    due_day: 10,
   },
   {
     id: 'rec-exp-3',
@@ -78,6 +80,7 @@ const DEFAULT_RECURRING_TEMPLATES: RecurringTemplate[] = [
     category: 'utilities',
     amount: 1_450_000,
     note: 'Điện, Nước & Internet WiFi',
+    due_day: 15,
   },
   {
     id: 'rec-exp-4',
@@ -86,7 +89,8 @@ const DEFAULT_RECURRING_TEMPLATES: RecurringTemplate[] = [
     zone: 'home',
     category: 'debt',
     amount: 4_500_000,
-    note: 'Trả góp ngân hàng hàng tháng',
+    note: 'Trả góp ngân hàng / Hạn thẻ tín dụng',
+    due_day: 20,
   },
 ];
 
