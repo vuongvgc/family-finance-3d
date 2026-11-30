@@ -21,6 +21,7 @@ import {
   TravelCorner,
 } from './IslandModels';
 import { ChibiCharacter } from './ChibiCharacter';
+import { SceneLighting } from './SceneLighting';
 
 interface FamilyIsland3DProps {
   activeMember: MemberFilter;
@@ -34,7 +35,7 @@ const CAMERA_PRESETS: Record<
   'overview' | ZoneId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  overview: { pos: [7.6, 6.8, 8.4], target: [0, 0.35, 0] },
+  overview: { pos: [11.5, 9.8, 12.6], target: [0, 0.2, 0] },
   home: { pos: [0.5, 4.1, 4.4], target: [-0.8, 1.0, -1.2] },
   car: { pos: [4.8, 3.0, 4.6], target: [1.5, 0.4, 1.7] },
   motorbike: { pos: [2.2, 2.7, 5.2], target: [-0.2, 0.4, 2.3] },
@@ -67,8 +68,8 @@ function CameraRig({ selectedZone }: { selectedZone: ZoneId | null }) {
     <OrbitControls
       ref={controlsRef}
       enablePan={false}
-      minDistance={4.2}
-      maxDistance={14}
+      minDistance={4.5}
+      maxDistance={20}
       minPolarAngle={Math.PI / 5}
       maxPolarAngle={Math.PI / 2.25}
     />
@@ -90,23 +91,23 @@ function ZoneLabel({
 }) {
   const meta = ZONES[zoneId];
   return (
-    <Html position={position} center distanceFactor={11} zIndexRange={[10, 0]}>
+    <Html position={position} center zIndexRange={[10, 0]}>
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
           onSelect();
         }}
-        className={`group flex items-center gap-1.5 px-3 py-1.5 rounded-full shadow-lg border backdrop-blur-md transition-all whitespace-nowrap cursor-pointer ${
+        className={`group flex items-center gap-1 px-2.5 py-1 rounded-full shadow-lg border backdrop-blur-md transition-all whitespace-nowrap cursor-pointer ${
           isSelected
             ? 'bg-slate-900 text-white border-slate-700 scale-110'
-            : 'bg-white/90 text-slate-800 border-white hover:scale-105'
+            : 'bg-white/92 text-slate-800 border-white hover:scale-105'
         }`}
       >
-        <span className="text-sm">{meta.emoji}</span>
-        <span className="text-xs font-bold">{meta.label}</span>
+        <span className="text-xs">{meta.emoji}</span>
+        <span className="text-[11px] font-bold">{meta.label}</span>
         <span
-          className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full ${
+          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
             isSelected ? 'bg-amber-400 text-slate-900' : 'bg-slate-100 text-slate-700'
           }`}
         >
@@ -176,22 +177,9 @@ export function FamilyIsland3D({
       }}
     >
       <color attach="background" args={[isOverBudget ? '#e2e8f0' : '#dbeafe']} />
-      <fog attach="fog" args={[isOverBudget ? '#e2e8f0' : '#dbeafe', 14, 28]} />
+      <fog attach="fog" args={[isOverBudget ? '#e2e8f0' : '#dbeafe', 15, 30]} />
 
-      {/* Warm daylight lighting */}
-      <hemisphereLight args={['#ffffff', '#86efac', isOverBudget ? 0.85 : 1.1]} />
-      <directionalLight
-        position={[8, 12, 7]}
-        intensity={isOverBudget ? 0.95 : 1.45}
-        color={isOverBudget ? '#e2e8f0' : '#fffbeb'}
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-7}
-        shadow-camera-right={7}
-        shadow-camera-top={7}
-        shadow-camera-bottom={-7}
-      />
-      <directionalLight position={[-6, 5, -6]} intensity={0.45} color="#bae6fd" />
+      <SceneLighting mood={isOverBudget ? 'overcast' : 'sunny'} sparkles={true} />
 
       <group position={[0, -0.35, 0]}>
         {/* Floating Island Grass Top (expanded cleanly for 6 zones) */}
@@ -222,7 +210,7 @@ export function FamilyIsland3D({
         <ZoneLabel
           zoneId="home"
           amount={zoneTotals.home}
-          position={[-0.7, 3.05, -1.35]}
+          position={[-0.7, 2.45, -1.35]}
           isSelected={selectedZone === 'home'}
           onSelect={() => onSelectZone('home')}
         />
@@ -346,7 +334,7 @@ export function FamilyIsland3D({
           </group>
         </Float>
 
-        <ContactShadows position={[0, 0.01, 0]} opacity={0.32} scale={12} blur={2.1} far={5} />
+        <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.32} scale={12} blur={2.1} far={5} />
       </group>
 
       <CameraRig selectedZone={selectedZone} />

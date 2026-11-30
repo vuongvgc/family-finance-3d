@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Float, Html, OrbitControls } from '@react-three/drei';
 import {
@@ -7,7 +8,10 @@ import {
   type MemberId,
   type Transaction,
 } from '../../types/finance';
+import { useFinanceStore } from '../../store/useFinanceStore';
 import { ChibiCharacter } from './ChibiCharacter';
+import { SceneLighting } from './SceneLighting';
+import { GlbModel } from './GlbModel';
 
 interface CharacterStage3DProps {
   activeMember: MemberFilter;
@@ -16,11 +20,11 @@ interface CharacterStage3DProps {
 }
 
 const STAGE_POSITIONS: [number, number, number][] = [
-  [-2.6, 0, -0.35],
-  [-1.3, 0, 0.35],
-  [0, 0, 0.6],
-  [1.3, 0, 0.35],
-  [2.6, 0, -0.35],
+  [-2.2, 0, -0.25],
+  [-1.1, 0, 0.3],
+  [0, 0, 0.55],
+  [1.1, 0, 0.3],
+  [2.2, 0, -0.25],
 ];
 
 export function CharacterStage3D({
@@ -28,6 +32,7 @@ export function CharacterStage3D({
   transactions,
   onSelectMember,
 }: CharacterStage3DProps) {
+  const memberNames = useFinanceStore((s) => s.memberNames);
   const memberTotals = FAMILY_MEMBERS.reduce<Record<MemberId, number>>(
     (acc, m) => {
       acc[m.id] = transactions
@@ -48,32 +53,30 @@ export function CharacterStage3D({
     <Canvas
       shadows
       dpr={[1, 2]}
-      camera={{ position: [0, 2.5, 6.4], fov: 42 }}
+      camera={{ position: [0, 3.0, 10.2], fov: 44 }}
       className="w-full h-full touch-none"
     >
-      <color attach="background" args={['#e0f2fe']} />
-      <fog attach="fog" args={['#e0f2fe', 11, 22]} />
+      <color attach="background" args={['#dbeafe']} />
+      <fog attach="fog" args={['#dbeafe', 12, 24]} />
 
-      {/* Warm daylight lighting */}
-      <hemisphereLight args={['#ffffff', '#bae6fd', 1.15]} />
-      <directionalLight
-        position={[5, 9, 6]}
-        intensity={1.35}
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-      />
-      <directionalLight position={[-5, 4, -3]} intensity={0.45} color="#fde68a" />
+      <SceneLighting mood="sunny" sparkles={true} />
 
       {/* Soft pastel floating stage */}
       <group position={[0, -0.85, 0]}>
         <mesh position={[0, -0.25, 0]} receiveShadow>
-          <cylinderGeometry args={[3.9, 3.4, 0.5, 48]} />
+          <cylinderGeometry args={[4.1, 3.6, 0.5, 48]} />
           <meshStandardMaterial color="#86efac" roughness={0.8} />
         </mesh>
         <mesh position={[0, -0.68, 0]}>
-          <cylinderGeometry args={[3.35, 2.5, 0.42, 48]} />
+          <cylinderGeometry args={[3.55, 2.7, 0.42, 48]} />
           <meshStandardMaterial color="#d97706" roughness={0.9} />
         </mesh>
+
+        {/* Background decorative real Kenney trees */}
+        <Suspense fallback={null}>
+          <GlbModel url="/models/city-suburban/tree-large.glb" position={[-2.9, 0, -1.6]} targetSize={1.7} />
+          <GlbModel url="/models/city-suburban/tree-small.glb" position={[2.9, 0, -1.6]} targetSize={1.3} />
+        </Suspense>
 
         {/* Characters */}
         {FAMILY_MEMBERS.map((member, index) => {
@@ -100,18 +103,18 @@ export function CharacterStage3D({
                 onClick={() => onSelectMember(member.id)}
               />
 
-              <Html position={[0, 2.25 * member.heightScale + 0.15, 0]} center distanceFactor={8}>
+              <Html position={[0, 2.05 * member.heightScale + 0.15, 0]} center zIndexRange={[10, 0]}>
                 <button
                   type="button"
                   onClick={() => onSelectMember(member.id)}
                   className={`flex flex-col items-center px-2.5 py-1 rounded-2xl shadow-md border transition-all whitespace-nowrap cursor-pointer ${
                     isSelected
                       ? 'bg-slate-900 text-white border-slate-700 scale-110'
-                      : 'bg-white/90 text-slate-800 border-white/80 hover:scale-105'
+                      : 'bg-white/92 text-slate-800 border-white/80 hover:scale-105'
                   }`}
                 >
                   <span className="text-xs font-bold leading-tight">
-                    {member.emoji} {member.name}
+                    {member.emoji} {memberNames[member.id] || member.name}
                   </span>
                   <span
                     className={`text-[10px] font-semibold ${
@@ -157,7 +160,7 @@ export function CharacterStage3D({
           </group>
         </Float>
 
-        <ContactShadows position={[0, 0.01, 0]} opacity={0.35} scale={9} blur={2.2} far={4} />
+        <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.35} scale={9} blur={2.2} far={4} />
       </group>
 
       <OrbitControls

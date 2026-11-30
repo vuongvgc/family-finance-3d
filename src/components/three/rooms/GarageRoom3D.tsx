@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { Suspense, useMemo, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { ContactShadows, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
@@ -9,6 +9,8 @@ import {
 } from '../../../types/finance';
 import { CuteCar, CuteMotorbike } from '../IslandModels';
 import { ChibiCharacter } from '../ChibiCharacter';
+import { GlbModel } from '../GlbModel';
+import { SceneLighting } from '../SceneLighting';
 import { RoomStation } from './RoomStation';
 
 interface GarageRoom3DProps {
@@ -72,23 +74,16 @@ export function GarageRoom3D({
     <Canvas
       shadows
       dpr={[1, 2]}
-      camera={{ position: [5.8, 5.1, 6.0], fov: 40 }}
+      camera={{ position: [7.5, 6.8, 7.8], fov: 40 }}
       className="w-full h-full touch-none"
       onPointerMissed={() => {
         if (selectedCategory) onSelectCategory(null);
       }}
     >
       <color attach="background" args={['#e0f2fe']} />
-      <fog attach="fog" args={['#e0f2fe', 12, 24]} />
+      <fog attach="fog" args={['#e0f2fe', 13, 25]} />
 
-      <hemisphereLight args={['#ffffff', '#cbd5e1', 1.15]} />
-      <directionalLight
-        position={[6, 10, 6]}
-        intensity={1.35}
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-      />
-      <pointLight position={[0, 3.2, 0]} intensity={0.8} color="#e0f2fe" />
+      <SceneLighting mood="cool" sparkles={false} />
 
       <group position={[0, -0.8, 0]}>
         {/* Modern Epoxy Garage Floor */}
@@ -223,6 +218,13 @@ export function GarageRoom3D({
           </mesh>
         </RoomStation>
 
+        {/* Decorative Real Kenney Garage Cones & Tire */}
+        <Suspense fallback={null}>
+          <GlbModel url="/models/car/cone.glb" position={[-2.6, 0, -0.3]} targetSize={0.5} />
+          <GlbModel url="/models/car/cone.glb" position={[2.6, 0, -0.3]} targetSize={0.5} />
+          <GlbModel url="/models/car/tire.glb" position={[2.5, 0, -2.5]} targetSize={0.62} />
+        </Suspense>
+
         {/* Active Family Member standing in garage */}
         <ChibiCharacter
           member={activeMemberObj}
@@ -232,7 +234,7 @@ export function GarageRoom3D({
           scale={0.85}
         />
 
-        <ContactShadows position={[0, 0.01, 0]} opacity={0.35} scale={11} blur={2} far={4} />
+        <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.35} scale={11} blur={2} far={4} />
       </group>
 
       <OrbitControls

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Suspense, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Float, OrbitControls, RoundedBox } from '@react-three/drei';
 import {
@@ -7,6 +7,8 @@ import {
   type Transaction,
 } from '../../../types/finance';
 import { ChibiCharacter } from '../ChibiCharacter';
+import { GlbModel } from '../GlbModel';
+import { SceneLighting } from '../SceneLighting';
 import { RoomStation } from './RoomStation';
 
 interface TravelRoom3DProps {
@@ -43,57 +45,37 @@ export function TravelRoom3D({
     <Canvas
       shadows
       dpr={[1, 2]}
-      camera={{ position: [5.6, 5.2, 5.9], fov: 40 }}
+      camera={{ position: [7.4, 6.6, 7.6], fov: 40 }}
       className="w-full h-full touch-none"
       onPointerMissed={() => {
         if (selectedCategory) onSelectCategory(null);
       }}
     >
       <color attach="background" args={['#cffafe']} />
-      <fog attach="fog" args={['#cffafe', 12, 25]} />
+      <fog attach="fog" args={['#cffafe', 13, 26]} />
 
-      <hemisphereLight args={['#ffffff', '#fde68a', 1.2]} />
-      <directionalLight
-        position={[7, 10, 6]}
-        intensity={1.4}
-        color="#fffbeb"
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-      />
+      <SceneLighting mood="sunny" sparkles={true} />
 
       <group position={[0, -0.7, 0]}>
-        {/* Tropical Sandy Beach Deck */}
+        {/* Sandy Beach Deck */}
         <RoundedBox args={[6.6, 0.35, 6.2]} radius={0.18} position={[0, -0.18, 0]} receiveShadow>
           <meshStandardMaterial color="#fde68a" roughness={0.85} />
         </RoundedBox>
-        {/* Turquoise Water Pool Edge */}
+        {/* Turquoise Pool Edge */}
         <RoundedBox args={[6.6, 0.22, 1.5]} radius={0.12} position={[0, -0.22, -2.6]} receiveShadow>
-          <meshStandardMaterial color="#22d3ee" roughness={0.2} metalness={0.1} />
+          <meshStandardMaterial color="#22d3ee" roughness={0.15} metalness={0.15} />
         </RoundedBox>
 
-        {/* Palm Tree */}
-        <group position={[-2.5, 0, -2.0]}>
-          <mesh position={[0, 1.1, 0]} rotation={[0, 0, -0.12]} castShadow>
-            <cylinderGeometry args={[0.1, 0.16, 2.2, 10]} />
-            <meshStandardMaterial color="#92400e" roughness={0.9} />
-          </mesh>
-          {[0, 1.25, 2.5, 3.75, 5.0].map((angle) => (
-            <mesh
-              key={angle}
-              position={[0.14, 2.15, 0]}
-              rotation={[0.45, angle, 0.5]}
-              castShadow
-            >
-              <coneGeometry args={[0.25, 1.15, 5]} />
-              <meshStandardMaterial color="#22c55e" roughness={0.7} />
-            </mesh>
-          ))}
-        </group>
+        {/* Real Kenney Trees along Resort Edge */}
+        <Suspense fallback={null}>
+          <GlbModel url="/models/city-suburban/tree-large.glb" position={[-2.5, 0, -2.0]} targetSize={2.2} />
+          <GlbModel url="/models/city-suburban/tree-small.glb" position={[2.6, 0, -1.9]} targetSize={1.55} />
+        </Suspense>
 
-        {/* STATION 1: ✈️ DU LỊCH & NGHỈ DƯỠNG */}
+        {/* STATION 1: ✈️ DU LỊCH & NGHỈ DƯỠNG (Kenney Parasol + Luggage + Floating Airplane) */}
         <RoomStation
           position={[-1.55, 0, 0.2]}
-          labelPosition={[0, 2.15, 0]}
+          labelPosition={[0, 2.2, 0]}
           emoji="✈️"
           label="Du lịch & Nghỉ dưỡng"
           amount={totals.trip}
@@ -101,45 +83,32 @@ export function TravelRoom3D({
           isSelected={selectedCategory === 'travel_trip'}
           onSelect={() => onSelectCategory('travel_trip')}
         >
-          {/* Beach Umbrella */}
-          <mesh position={[0, 0.85, -0.2]} castShadow>
-            <cylinderGeometry args={[0.04, 0.04, 1.7, 10]} />
-            <meshStandardMaterial color="#e2e8f0" />
-          </mesh>
-          <mesh position={[0, 1.65, -0.2]} castShadow>
-            <coneGeometry args={[0.92, 0.42, 8]} />
-            <meshStandardMaterial color="#06b6d4" roughness={0.5} />
-          </mesh>
+          <Suspense fallback={null}>
+            <GlbModel url="/models/city-commercial/parasol.glb" position={[0, 0, -0.2]} targetSize={1.75} />
+            <GlbModel url="/models/holiday/present-a.glb" position={[-0.35, 0, 0.45]} targetSize={0.58} />
+            <GlbModel url="/models/holiday/present-b.glb" position={[0.32, 0, 0.48]} targetSize={0.5} />
+          </Suspense>
 
-          {/* Cute Travel Suitcases */}
-          <RoundedBox args={[0.54, 0.68, 0.28]} radius={0.06} position={[-0.3, 0.35, 0.35]} castShadow>
-            <meshStandardMaterial color="#f43f5e" roughness={0.4} />
-          </RoundedBox>
-          <RoundedBox args={[0.42, 0.52, 0.24]} radius={0.05} position={[0.28, 0.27, 0.4]} rotation={[0, -0.25, 0]} castShadow>
-            <meshStandardMaterial color="#38bdf8" roughness={0.4} />
-          </RoundedBox>
-
-          {/* Floating Mini Airplane */}
           <Float speed={2.5} floatIntensity={0.22} rotationIntensity={0.15}>
             <group position={[0.1, 2.15, 0.1]} rotation={[0, 0.5, 0.08]}>
               <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
                 <capsuleGeometry args={[0.1, 0.46, 8, 12]} />
-                <meshStandardMaterial color="#ffffff" roughness={0.3} />
+                <meshStandardMaterial color="#ffffff" roughness={0.25} metalness={0.2} />
               </mesh>
               <RoundedBox args={[0.18, 0.04, 0.72]} radius={0.02} position={[0.02, 0, 0]} castShadow>
-                <meshStandardMaterial color="#0284c7" roughness={0.35} />
+                <meshStandardMaterial color="#0284c7" roughness={0.3} />
               </RoundedBox>
               <RoundedBox args={[0.12, 0.18, 0.04]} radius={0.01} position={[-0.24, 0.1, 0]} castShadow>
-                <meshStandardMaterial color="#0284c7" roughness={0.35} />
+                <meshStandardMaterial color="#0284c7" roughness={0.3} />
               </RoundedBox>
             </group>
           </Float>
         </RoomStation>
 
-        {/* STATION 2: 🎉 GIA ĐÌNH ĐI ĂN NGOÀI & VUI CHƠI */}
+        {/* STATION 2: 🎉 GIA ĐÌNH ĐI ĂN NGOÀI & VUI CHƠI (Kenney Dining Table + Chairs + Balloons) */}
         <RoomStation
           position={[1.65, 0, 0.2]}
-          labelPosition={[0, 2.0, 0]}
+          labelPosition={[0, 2.05, 0]}
           emoji="🎉"
           label="Đi ăn ngoài & Vui chơi"
           amount={totals.dining}
@@ -147,45 +116,25 @@ export function TravelRoom3D({
           isSelected={selectedCategory === 'travel_dining'}
           onSelect={() => onSelectCategory('travel_dining')}
         >
-          {/* Outdoor Restaurant / Picnic Table */}
-          <RoundedBox args={[1.35, 0.1, 0.92]} radius={0.05} position={[0, 0.68, 0]} castShadow>
-            <meshStandardMaterial color="#fb923c" roughness={0.55} />
-          </RoundedBox>
-          <RoundedBox args={[1.35, 0.08, 0.26]} radius={0.03} position={[0, 0.36, 0.68]} castShadow>
-            <meshStandardMaterial color="#fdba74" roughness={0.6} />
-          </RoundedBox>
-          <RoundedBox args={[1.35, 0.08, 0.26]} radius={0.03} position={[0, 0.36, -0.68]} castShadow>
-            <meshStandardMaterial color="#fdba74" roughness={0.6} />
-          </RoundedBox>
+          <Suspense fallback={null}>
+            <GlbModel url="/models/furniture/dining-table.glb" position={[0, 0, 0]} targetSize={1.4} />
+            <GlbModel url="/models/furniture/chair.glb" position={[-0.72, 0, 0]} rotation={[0, Math.PI / 2, 0]} targetSize={0.8} />
+            <GlbModel url="/models/furniture/chair.glb" position={[0.72, 0, 0]} rotation={[0, -Math.PI / 2, 0]} targetSize={0.8} />
+          </Suspense>
 
-          {/* Party Pizza / Cake & Drinks on Table */}
-          <mesh position={[0, 0.76, 0]} castShadow>
-            <cylinderGeometry args={[0.26, 0.26, 0.06, 20]} />
-            <meshStandardMaterial color="#facc15" roughness={0.5} />
-          </mesh>
-          <mesh position={[-0.38, 0.84, 0.15]} castShadow>
-            <cylinderGeometry args={[0.07, 0.05, 0.22, 12]} />
-            <meshStandardMaterial color="#f43f5e" />
-          </mesh>
-          <mesh position={[0.38, 0.84, -0.12]} castShadow>
-            <cylinderGeometry args={[0.07, 0.05, 0.22, 12]} />
-            <meshStandardMaterial color="#38bdf8" />
-          </mesh>
-
-          {/* Festive Floating Balloons */}
           <Float speed={2.2} floatIntensity={0.2} rotationIntensity={0}>
             <mesh position={[-0.45, 1.55, -0.3]} castShadow>
               <sphereGeometry args={[0.18, 16, 16]} />
-              <meshStandardMaterial color="#f43f5e" roughness={0.3} />
+              <meshStandardMaterial color="#f43f5e" roughness={0.25} />
             </mesh>
             <mesh position={[0.45, 1.68, -0.3]} castShadow>
               <sphereGeometry args={[0.16, 16, 16]} />
-              <meshStandardMaterial color="#a855f7" roughness={0.3} />
+              <meshStandardMaterial color="#a855f7" roughness={0.25} />
             </mesh>
           </Float>
         </RoomStation>
 
-        {/* Active Family Member enjoying vacation */}
+        {/* Active Family Member */}
         <ChibiCharacter
           member={activeMemberObj}
           isSelected={true}
@@ -194,7 +143,7 @@ export function TravelRoom3D({
           scale={0.88}
         />
 
-        <ContactShadows position={[0, 0.01, 0]} opacity={0.28} scale={11} blur={2} far={4} />
+        <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.28} scale={11} blur={2} far={4} />
       </group>
 
       <OrbitControls

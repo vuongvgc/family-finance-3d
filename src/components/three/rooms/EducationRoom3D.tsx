@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Suspense, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Float, OrbitControls, RoundedBox } from '@react-three/drei';
 import {
@@ -7,6 +7,8 @@ import {
   type Transaction,
 } from '../../../types/finance';
 import { ChibiCharacter } from '../ChibiCharacter';
+import { GlbModel } from '../GlbModel';
+import { SceneLighting } from '../SceneLighting';
 import { RoomStation } from './RoomStation';
 
 interface EducationRoom3DProps {
@@ -36,40 +38,28 @@ export function EducationRoom3D({
 
   const activeMemberObj =
     activeMember === 'all'
-      ? FAMILY_MEMBERS[2] // Winie studying!
+      ? FAMILY_MEMBERS[2]
       : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? FAMILY_MEMBERS[0];
 
   return (
     <Canvas
       shadows
       dpr={[1, 2]}
-      camera={{ position: [5.6, 5.1, 5.8], fov: 40 }}
+      camera={{ position: [7.4, 6.6, 7.6], fov: 40 }}
       className="w-full h-full touch-none"
       onPointerMissed={() => {
         if (selectedCategory) onSelectCategory(null);
       }}
     >
       <color attach="background" args={['#e0e7ff']} />
-      <fog attach="fog" args={['#e0e7ff', 12, 24]} />
+      <fog attach="fog" args={['#e0e7ff', 13, 25]} />
 
-      <hemisphereLight args={['#ffffff', '#c7d2fe', 1.15]} />
-      <directionalLight
-        position={[6, 10, 6]}
-        intensity={1.3}
-        color="#eef2ff"
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-      />
-      <pointLight position={[0, 3.2, 0]} intensity={0.6} color="#fef3c7" />
+      <SceneLighting mood="cool" sparkles={true} />
 
       <group position={[0, -0.8, 0]}>
         {/* Study Room Floor */}
         <RoundedBox args={[6.4, 0.3, 6.4]} radius={0.12} position={[0, -0.15, 0]} receiveShadow>
           <meshStandardMaterial color="#fde68a" roughness={0.75} />
-        </RoundedBox>
-        {/* Center Soft Indigo Rug */}
-        <RoundedBox args={[3.2, 0.04, 2.4]} radius={0.02} position={[0, 0.02, 0.4]} receiveShadow>
-          <meshStandardMaterial color="#c7d2fe" roughness={0.95} />
         </RoundedBox>
 
         {/* Walls */}
@@ -80,7 +70,7 @@ export function EducationRoom3D({
           <meshStandardMaterial color="#e0e7ff" roughness={0.8} />
         </RoundedBox>
 
-        {/* Classroom Chalkboard on Back Wall */}
+        {/* Classroom Chalkboard */}
         <group position={[0, 1.85, -2.95]}>
           <RoundedBox args={[2.5, 1.25, 0.08]} radius={0.05}>
             <meshStandardMaterial color="#b45309" roughness={0.6} />
@@ -91,7 +81,13 @@ export function EducationRoom3D({
           </mesh>
         </group>
 
-        {/* STATION 1: 🧸 GÓC HỌC CỦA WINIE */}
+        {/* Rug & Plant */}
+        <Suspense fallback={null}>
+          <GlbModel url="/models/furniture/rug.glb" position={[0, 0.01, 0.7]} targetSize={2.6} />
+          <GlbModel url="/models/furniture/potted-plant.glb" position={[-2.5, 0, 2.4]} targetSize={0.95} />
+        </Suspense>
+
+        {/* STATION 1: 🧸 GÓC HỌC CỦA WINIE (Kenney Desk + Chair + Bear + Books) */}
         <RoomStation
           position={[-1.65, 0, -0.8]}
           labelPosition={[0, 2.05, 0]}
@@ -102,50 +98,24 @@ export function EducationRoom3D({
           isSelected={selectedCategory === 'edu_winie'}
           onSelect={() => onSelectCategory('edu_winie')}
         >
-          {/* Cute Yellow Kid Study Desk */}
-          <RoundedBox args={[1.35, 0.1, 0.82]} radius={0.04} position={[0, 0.62, 0]} castShadow>
-            <meshStandardMaterial color="#fbbf24" roughness={0.5} />
-          </RoundedBox>
-          {[
-            [-0.55, 0.31, -0.3],
-            [0.55, 0.31, -0.3],
-            [-0.55, 0.31, 0.3],
-            [0.55, 0.31, 0.3],
-          ].map(([x, y, z], i) => (
-            <mesh key={i} position={[x, y, z]} castShadow>
-              <cylinderGeometry args={[0.04, 0.04, 0.62, 10]} />
-              <meshStandardMaterial color="#d97706" />
-            </mesh>
-          ))}
-          {/* Colorful Storybooks & Globe */}
-          <RoundedBox args={[0.38, 0.1, 0.3]} radius={0.02} position={[-0.32, 0.72, 0.05]} castShadow>
-            <meshStandardMaterial color="#f43f5e" />
-          </RoundedBox>
-          <RoundedBox args={[0.34, 0.08, 0.28]} radius={0.02} position={[-0.3, 0.8, 0.05]} rotation={[0, 0.2, 0]} castShadow>
-            <meshStandardMaterial color="#38bdf8" />
-          </RoundedBox>
-          {/* Mini Globe */}
-          <mesh position={[0.36, 0.92, -0.08]} castShadow>
-            <sphereGeometry args={[0.18, 18, 18]} />
-            <meshStandardMaterial color="#38bdf8" roughness={0.4} />
-          </mesh>
-          <mesh position={[0.36, 0.72, -0.08]}>
-            <cylinderGeometry args={[0.04, 0.09, 0.12, 12]} />
-            <meshStandardMaterial color="#94a3b8" />
-          </mesh>
-          {/* Floating Star */}
+          <Suspense fallback={null}>
+            <GlbModel url="/models/furniture/desk.glb" position={[0, 0, 0]} targetSize={1.35} />
+            <GlbModel url="/models/furniture/chair.glb" position={[0, 0, 0.75]} rotation={[0, Math.PI, 0]} targetSize={0.75} />
+            <GlbModel url="/models/furniture/books.glb" position={[-0.32, 0.68, 0]} targetSize={0.44} />
+            <GlbModel url="/models/furniture/bear.glb" position={[0.35, 0.68, -0.08]} rotation={[0, -0.35, 0]} targetSize={0.5} />
+          </Suspense>
           <Float speed={2.6} floatIntensity={0.16} rotationIntensity={0.8}>
-            <mesh position={[0, 1.38, 0]}>
-              <octahedronGeometry args={[0.14, 0]} />
+            <mesh position={[0, 1.48, 0]}>
+              <octahedronGeometry args={[0.13, 0]} />
               <meshStandardMaterial color="#facc15" emissive="#f59e0b" emissiveIntensity={0.45} />
             </mesh>
           </Float>
         </RoomStation>
 
-        {/* STATION 2: 💻 GÓC HỌC CỦA BA / MẸ */}
+        {/* STATION 2: 💻 GÓC HỌC CỦA BA / MẸ (Kenney Bookcase + Desk + Laptop + Lamp) */}
         <RoomStation
           position={[1.65, 0, -0.8]}
-          labelPosition={[0, 2.1, 0]}
+          labelPosition={[0, 2.15, 0]}
           emoji="💻"
           label="Học của Ba / Mẹ"
           amount={totals.parents}
@@ -153,54 +123,24 @@ export function EducationRoom3D({
           isSelected={selectedCategory === 'edu_parents'}
           onSelect={() => onSelectCategory('edu_parents')}
         >
-          {/* Tall Bookshelf behind desk */}
-          <RoundedBox args={[1.3, 1.65, 0.42]} radius={0.06} position={[0, 0.84, -0.58]} castShadow>
-            <meshStandardMaterial color="#4f46e5" roughness={0.6} />
-          </RoundedBox>
-          {/* Books on shelf */}
-          {[-0.38, -0.18, 0.02, 0.22, 0.4].map((x, idx) => (
-            <RoundedBox
-              key={x}
-              args={[0.14, 0.34, 0.28]}
-              radius={0.02}
-              position={[x, 1.25, -0.52]}
-              castShadow
-            >
-              <meshStandardMaterial
-                color={['#f43f5e', '#38bdf8', '#facc15', '#10b981', '#f97316'][idx]}
-              />
-            </RoundedBox>
-          ))}
-
-          {/* Modern Desk + Glowing Laptop */}
-          <RoundedBox args={[1.35, 0.1, 0.72]} radius={0.04} position={[0, 0.72, 0.25]} castShadow>
-            <meshStandardMaterial color="#f8fafc" roughness={0.45} />
-          </RoundedBox>
-          {/* Laptop base & screen */}
-          <RoundedBox args={[0.56, 0.04, 0.38]} radius={0.02} position={[0, 0.79, 0.28]} castShadow>
-            <meshStandardMaterial color="#334155" metalness={0.4} />
-          </RoundedBox>
-          <RoundedBox
-            args={[0.56, 0.38, 0.04]}
-            radius={0.02}
-            position={[0, 0.98, 0.1]}
-            rotation={[-0.2, 0, 0]}
-            castShadow
-          >
-            <meshStandardMaterial color="#1e293b" emissive="#6366f1" emissiveIntensity={0.45} />
-          </RoundedBox>
+          <Suspense fallback={null}>
+            <GlbModel url="/models/furniture/bookcase.glb" position={[0, 0, -0.62]} targetSize={1.68} />
+            <GlbModel url="/models/furniture/desk.glb" position={[0, 0, 0.25]} targetSize={1.4} />
+            <GlbModel url="/models/furniture/laptop.glb" position={[0, 0.7, 0.25]} targetSize={0.58} />
+            <GlbModel url="/models/furniture/lamp.glb" position={[0.45, 0.7, 0.12]} targetSize={0.48} />
+          </Suspense>
         </RoomStation>
 
-        {/* Active Family Member in study room */}
+        {/* Active Family Member */}
         <ChibiCharacter
           member={activeMemberObj}
           isSelected={true}
-          position={[0, 0.04, 1.4]}
+          position={[0, 0.04, 1.45]}
           rotation={[0, 0, 0]}
           scale={0.9}
         />
 
-        <ContactShadows position={[0, 0.01, 0]} opacity={0.3} scale={10} blur={2} far={4} />
+        <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.3} scale={10} blur={2} far={4} />
       </group>
 
       <OrbitControls

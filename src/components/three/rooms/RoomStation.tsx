@@ -73,7 +73,7 @@ export function RoomStation({
 
       <group ref={animRef}>{children}</group>
 
-      <Html position={labelPosition} center distanceFactor={9.5} zIndexRange={[10, 0]}>
+      <Html position={labelPosition} center zIndexRange={[10, 0]}>
         <button
           type="button"
           onClick={(e) => {
