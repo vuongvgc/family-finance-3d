@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { BarChart3, Download, Eye, EyeOff, Plus, Trash2, X } from 'lucide-react';
+import { BarChart3, Download, Eye, EyeOff, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   FAMILY_MEMBERS,
   INCOME_CATEGORIES,
@@ -30,6 +30,7 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
     memberNames,
     toggleShowIncome,
     openQuickAdd,
+    openEditTransaction,
     deleteTransaction,
   } = useFinanceStore();
 
@@ -246,14 +247,26 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
                           ({memberNames[tx.member_id] || member?.name})
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span className="font-extrabold text-emerald-600">
                           +{formatVND(tx.amount)}
                         </span>
                         <button
                           type="button"
+                          onClick={() => {
+                            onClose();
+                            openEditTransaction(tx);
+                          }}
+                          title="Sửa thu nhập"
+                          className="p-1 text-slate-400 hover:text-sky-600 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => deleteTransaction(tx.id)}
-                          className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                          title="Xóa thu nhập"
+                          className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

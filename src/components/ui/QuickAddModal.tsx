@@ -19,10 +19,12 @@ export function QuickAddModal() {
   const {
     quickAddOpen,
     quickAddPreset,
+    editingTransaction,
     activeMember,
     memberNames,
     closeQuickAdd,
     addTransaction,
+    updateTransaction,
   } = useFinanceStore();
 
   const [txType, setTxType] = useState<TransactionType>('expense');
@@ -49,6 +51,23 @@ export function QuickAddModal() {
 
   useEffect(() => {
     if (!quickAddOpen) return;
+
+    if (editingTransaction) {
+      const isInc =
+        editingTransaction.tx_type === 'income' || editingTransaction.zone === 'income';
+      setTxType(isInc ? 'income' : 'expense');
+      setPaymentMethod(editingTransaction.payment_method ?? 'cash');
+      setMemberId(editingTransaction.member_id);
+      if (!isInc && editingTransaction.zone !== 'income') {
+        setZone(editingTransaction.zone);
+      }
+      setCategory(editingTransaction.category);
+      setAmountStr(editingTransaction.amount.toLocaleString('vi-VN'));
+      setNote(editingTransaction.note || '');
+      setDateStr(new Date(editingTransaction.spent_at).toISOString().slice(0, 10));
+      return;
+    }
+
     const nextType: TransactionType = quickAddPreset?.tx_type ?? 'expense';
     setTxType(nextType);
     setPaymentMethod('cash');
@@ -69,7 +88,7 @@ export function QuickAddModal() {
     setAmountStr('');
     setNote('');
     setDateStr(new Date().toISOString().slice(0, 10));
-  }, [quickAddOpen, quickAddPreset, activeMember]);
+  }, [quickAddOpen, quickAddPreset, editingTransaction, activeMember]);
 
   if (!quickAddOpen) return null;
 
@@ -100,16 +119,22 @@ export function QuickAddModal() {
         : CATEGORIES.find((c) => c.id === category)?.label;
 
     setSaving(true);
-    await addTransaction({
+    const payload = {
       tx_type: txType,
-      payment_method: txType === 'income' ? 'cash' : paymentMethod,
+      payment_method: txType === 'income' ? ('cash' as const) : paymentMethod,
       member_id: memberId,
-      zone: txType === 'income' ? 'income' : zone,
+      zone: txType === 'income' ? ('income' as const) : zone,
       category,
       amount: numericAmount,
       note: note.trim() || fallbackLabel || '',
       spent_at: dateStr ? `${dateStr}T12:00:00` : undefined,
-    });
+    };
+
+    if (editingTransaction) {
+      await updateTransaction(editingTransaction.id, payload);
+    } else {
+      await addTransaction(payload);
+    }
     setSaving(false);
     closeQuickAdd();
   };
@@ -357,7 +382,13 @@ export function QuickAddModal() {
               }`}
             >
               <Check className="w-4 h-4" />{' '}
-              {saving ? 'Đang lưu...' : txType === 'income' ? 'Lưu thu nhập' : 'Lưu chi tiêu'}
+              {saving
+                ? 'Đang lưu...'
+                : editingTransaction
+                  ? 'Lưu thay đổi'
+                  : txType === 'income'
+                    ? 'Lưu thu nhập'
+                    : 'Lưu chi tiêu'}
             </button>
           </div>
         </form>

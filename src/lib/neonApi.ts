@@ -116,6 +116,31 @@ export async function neonAddTransaction(
   return parseJson<{ transaction: Transaction }>(res);
 }
 
+export async function neonUpdateTransaction(
+  token: string,
+  id: string,
+  input: {
+    tx_type: TransactionType;
+    payment_method: PaymentMethod;
+    member_id: MemberId;
+    zone: ZoneId | 'income';
+    category: string;
+    amount: number;
+    note: string;
+    spent_at?: string;
+  }
+) {
+  const res = await fetch('/api/transactions', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-family-token': token,
+    },
+    body: JSON.stringify({ id, ...input }),
+  });
+  return parseJson<{ transaction: Transaction }>(res);
+}
+
 export async function neonDeleteTransaction(token: string, id: string) {
   const res = await fetch(`/api/transactions?id=${encodeURIComponent(id)}`, {
     method: 'DELETE',

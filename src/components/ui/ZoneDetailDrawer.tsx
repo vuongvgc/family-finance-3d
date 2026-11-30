@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   CATEGORIES,
   FAMILY_MEMBERS,
@@ -24,6 +24,7 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
     selectedMonth,
     deleteTransaction,
     openQuickAdd,
+    openEditTransaction,
   } = useFinanceStore();
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'all');
 
@@ -233,9 +234,9 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`text-sm font-extrabold ${
+                      className={`text-sm font-extrabold mr-1 ${
                         cat?.isPositive ? 'text-emerald-600' : 'text-slate-900'
                       }`}
                     >
@@ -244,9 +245,17 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
                     </span>
                     <button
                       type="button"
+                      onClick={() => openEditTransaction(tx)}
+                      title="Chỉnh sửa giao dịch"
+                      className="p-2 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => deleteTransaction(tx.id)}
                       title="Xóa giao dịch"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

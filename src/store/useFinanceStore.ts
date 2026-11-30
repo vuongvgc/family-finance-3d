@@ -19,6 +19,7 @@ import {
   neonFetchFamily,
   neonJoinFamily,
   neonUpdateFamily,
+  neonUpdateTransaction,
 } from '../lib/neonApi';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
@@ -399,6 +400,7 @@ interface FinanceStore {
   memberNames: Record<MemberId, string>;
   quickAddOpen: boolean;
   quickAddPreset: { tx_type?: TransactionType; zone?: ZoneId; category?: string } | null;
+  editingTransaction: Transaction | null;
   transactions: Transaction[];
   loading: boolean;
   error: string | null;
@@ -423,6 +425,7 @@ interface FinanceStore {
   stepPeriod: (delta: -1 | 1) => void;
   toggleShowIncome: () => void;
   openQuickAdd: (preset?: { tx_type?: TransactionType; zone?: ZoneId; category?: string }) => void;
+  openEditTransaction: (tx: Transaction) => void;
   closeQuickAdd: () => void;
   clearError: () => void;
 
@@ -445,6 +448,19 @@ interface FinanceStore {
     note: string;
     spent_at?: string;
   }) => Promise<void>;
+  updateTransaction: (
+    id: string,
+    input: {
+      tx_type?: TransactionType;
+      payment_method?: PaymentMethod;
+      member_id: MemberId;
+      zone: ZoneId | 'income';
+      category: string;
+      amount: number;
+      note: string;
+      spent_at?: string;
+    }
+  ) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
 }
 
@@ -466,6 +482,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   memberNames: { ...DEFAULT_MEMBER_NAMES },
   quickAddOpen: false,
   quickAddPreset: null,
+  editingTransaction: null,
   transactions: [],
   loading: false,
   error: null,
@@ -889,8 +906,12 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       return { selectedYear: next.getFullYear(), selectedMonth: next.getMonth() };
     }),
   toggleShowIncome: () => set((s) => ({ showIncome: !s.showIncome })),
-  openQuickAdd: (preset) => set({ quickAddOpen: true, quickAddPreset: preset ?? null }),
-  closeQuickAdd: () => set({ quickAddOpen: false, quickAddPreset: null }),
+  openQuickAdd: (preset) =>
+    set({ quickAddOpen: true, quickAddPreset: preset ?? null, editingTransaction: null }),
+  openEditTransaction: (tx) =>
+    set({ quickAddOpen: true, quickAddPreset: null, editingTransaction: tx }),
+  closeQuickAdd: () =>
+    set({ quickAddOpen: false, quickAddPreset: null, editingTransaction: null }),
 
   updateFamilySettings: ({ family_name, monthly_budget, memberNames }) => {
     const { session, recurringTemplates, memberNames: currentNames } = get();
@@ -1052,6 +1073,82 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     if (families[session.family_code]) {
       families[session.family_code].transactions = updated;
       saveLocalFamilies(families);
+    }
+  },
+
+  updateTransaction: async (
+    id,
+    { tx_type = 'expense', payment_method = 'cash', member_id, zone, category, amount, note, spent_at }
+  ) => {
+    const { session, transactions } = get();
+    if (!session) return;
+
+    const existing = transactions.find((t) => t.id === id);
+    const updatedTx: Transaction = {
+      id,
+      family_id: session.id,
+      tx_type,
+      payment_method: tx_type === 'income' ? 'cash' : payment_method,
+      member_id,
+      zone,
+      category,
+      amount,
+      note: note.trim(),
+      spent_at: spent_at
+        ? new Date(spent_at).toISOString()
+        : existing?.spent_at ?? new Date().toISOString(),
+    };
+
+    if (session.mode === 'neon' && session.token) {
+      try {
+        const res = await neonUpdateTransaction(session.token, id, {
+          tx_type,
+          payment_method: updatedTx.payment_method ?? 'cash',
+          member_id,
+          zone,
+          category,
+          amount,
+          note: updatedTx.note,
+          spent_at: updatedTx.spent_at,
+        });
+        set({
+          transactions: transactions.map((t) => (t.id === id ? res.transaction : t)),
+        });
+      } catch (err) {
+        set({ error: err instanceof Error ? err.message : 'Lỗi cập nhật giao dịch.' });
+      }
+      return;
+    }
+
+    if (session.mode === 'supabase' && supabase) {
+      const { error } = await supabase
+        .from('transactions')
+        .update({
+          tx_type,
+          payment_method: updatedTx.payment_method,
+          member_id,
+          zone,
+          category,
+          amount,
+          note: updatedTx.note,
+          spent_at: updatedTx.spent_at,
+        })
+        .eq('id', id);
+      if (error) {
+        set({ error: error.message });
+        return;
+      }
+    }
+
+    const updated = transactions.map((t) => (t.id === id ? updatedTx : t));
+    set({ transactions: updated });
+
+    if (session.mode === 'local') {
+      const families = loadLocalFamilies();
+      if (families[session.family_code]) {
+        families[session.family_code].transactions = updated;
+        saveLocalFamilies(families);
+      }
     }
   },
 

@@ -77,6 +77,63 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    if (req.method === 'PATCH') {
+      const body = (req.body ?? {}) as {
+        id?: string;
+        tx_type?: string;
+        payment_method?: string;
+        member_id?: string;
+        zone?: string;
+        category?: string;
+        amount?: number;
+        note?: string;
+        spent_at?: string;
+      };
+
+      const amount = Math.round(Number(body.amount) || 0);
+      if (!body.id || amount <= 0 || !body.member_id || !body.zone || !body.category) {
+        return res.status(400).json({ error: 'Thiếu thông tin giao dịch hợp lệ để cập nhật.' });
+      }
+
+      const txType = body.tx_type === 'income' ? 'income' : 'expense';
+      const paymentMethod =
+        txType === 'income'
+          ? 'cash'
+          : body.payment_method === 'credit_card'
+            ? 'credit_card'
+            : 'cash';
+      const note = (body.note || '').trim();
+      const spentAt = body.spent_at ? new Date(body.spent_at).toISOString() : new Date().toISOString();
+
+      await sql`
+        update transactions
+        set tx_type = ${txType},
+            payment_method = ${paymentMethod},
+            member_id = ${body.member_id},
+            zone = ${body.zone},
+            category = ${body.category},
+            amount = ${amount},
+            note = ${note},
+            spent_at = ${spentAt}
+        where id = ${body.id} and family_id = ${familyId}
+      `;
+
+      return res.status(200).json({
+        transaction: {
+          id: body.id,
+          family_id: familyId,
+          tx_type: txType,
+          payment_method: paymentMethod,
+          member_id: body.member_id,
+          zone: body.zone,
+          category: body.category,
+          amount,
+          note,
+          spent_at: spentAt,
+        },
+      });
+    }
+
     if (req.method === 'DELETE') {
       const id = (req.query.id as string | undefined) || (req.body as { id?: string } | undefined)?.id;
       if (!id) {
