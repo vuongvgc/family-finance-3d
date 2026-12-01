@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Float, OrbitControls, RoundedBox, Sparkles } from '@react-three/drei';
+import { ContactShadows, Float, Html, OrbitControls, RoundedBox, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { ArrowLeft, BookOpen, Headphones, Moon, RotateCcw, Sun, Volume2 } from 'lucide-react';
@@ -15,14 +15,21 @@ import { Fireworks3D } from '../Fireworks3D';
 import {
   ChimneySmoke,
   ForestStreamAndBridge,
+  GreenStreamFrog,
   HoppingWhiteRabbit,
   ProminentFriendlyWolf,
+  RainbowMusicMushrooms,
+  TODDLER_HITBOX_GEO,
+  TODDLER_HITBOX_MAT,
   WoodsmanHunter,
+  type MusicMushroomSpec,
 } from './ForestCharacters';
 import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG, PARTICLE_SCALE, usePageVisible } from '../../../lib/devicePerf';
 import { playCoinSound, playSparkleSound } from '../../../lib/soundEffects';
 import {
   playBirdChirp,
+  playFrogRibbit,
+  playPentatonicNote,
   playWaterBloop,
   playWolfPlayful,
   speakForestVocab,
@@ -31,11 +38,14 @@ import {
   type ForestLang,
 } from '../../../lib/forestSpeech';
 
+export type ColorGroup = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'white' | 'gray' | 'purple';
+
 export interface VocabItem {
   key: string;
   emoji: string;
   vi: string;
   en: string;
+  colorGroup: ColorGroup;
   colorClass: string;
 }
 
@@ -45,6 +55,7 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     emoji: '🦋',
     vi: 'Con Bướm',
     en: 'Butterfly',
+    colorGroup: 'blue',
     colorClass: 'bg-sky-50 border-sky-200 text-sky-900',
   },
   yellow_flower: {
@@ -52,6 +63,7 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     emoji: '🌼',
     vi: 'Bông Hoa Vàng',
     en: 'Yellow Flower',
+    colorGroup: 'yellow',
     colorClass: 'bg-amber-50 border-amber-200 text-amber-900',
   },
   red_flower: {
@@ -59,6 +71,7 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     emoji: '🌺',
     vi: 'Bông Hoa Đỏ',
     en: 'Red Flower',
+    colorGroup: 'red',
     colorClass: 'bg-rose-50 border-rose-200 text-rose-900',
   },
   mushroom: {
@@ -66,6 +79,7 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     emoji: '🍄',
     vi: 'Cây Nấm Đỏ',
     en: 'Red Mushroom',
+    colorGroup: 'red',
     colorClass: 'bg-red-50 border-red-200 text-red-900',
   },
   apple: {
@@ -73,20 +87,31 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     emoji: '🍎',
     vi: 'Quả Táo Đỏ',
     en: 'Red Apple',
+    colorGroup: 'red',
     colorClass: 'bg-red-50 border-red-200 text-red-900',
   },
   bird: {
     key: 'bird',
     emoji: '🐦',
-    vi: 'Con Chim Sẻ',
-    en: 'Little Bird',
+    vi: 'Con Chim Xanh',
+    en: 'Blue Bird',
+    colorGroup: 'blue',
     colorClass: 'bg-cyan-50 border-cyan-200 text-cyan-900',
+  },
+  frog: {
+    key: 'frog',
+    emoji: '🐸',
+    vi: 'Bạn Ếch Xanh',
+    en: 'Green Frog',
+    colorGroup: 'green',
+    colorClass: 'bg-emerald-50 border-emerald-200 text-emerald-900',
   },
   rabbit: {
     key: 'rabbit',
     emoji: '🐇',
-    vi: 'Con Thỏ Trắng',
+    vi: 'Bạn Thỏ Trắng',
     en: 'White Rabbit',
+    colorGroup: 'white',
     colorClass: 'bg-pink-50 border-pink-200 text-pink-900',
   },
   fish: {
@@ -94,13 +119,15 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     emoji: '🐟',
     vi: 'Con Cá Vàng',
     en: 'Golden Fish',
-    colorClass: 'bg-sky-50 border-sky-200 text-sky-900',
+    colorGroup: 'yellow',
+    colorClass: 'bg-amber-50 border-amber-200 text-amber-900',
   },
   pine_tree: {
     key: 'pine_tree',
     emoji: '🌲',
-    vi: 'Cây Thông',
-    en: 'Pine Tree',
+    vi: 'Cây Xanh',
+    en: 'Green Tree',
+    colorGroup: 'green',
     colorClass: 'bg-emerald-50 border-emerald-200 text-emerald-900',
   },
   wolf: {
@@ -108,6 +135,7 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     emoji: '🐺',
     vi: 'Chú Sói Xám',
     en: 'Friendly Wolf',
+    colorGroup: 'gray',
     colorClass: 'bg-slate-100 border-slate-300 text-slate-900',
   },
   woodsman: {
@@ -115,6 +143,7 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     emoji: '🪓',
     vi: 'Bác Thợ Săn',
     en: 'Kind Woodsman',
+    colorGroup: 'green',
     colorClass: 'bg-emerald-50 border-emerald-300 text-emerald-900',
   },
   sun: {
@@ -122,33 +151,168 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     emoji: '☀️',
     vi: 'Ông Mặt Trời',
     en: 'The Sun',
+    colorGroup: 'yellow',
     colorClass: 'bg-yellow-50 border-yellow-200 text-yellow-900',
   },
   grandma: {
     key: 'grandma',
-    emoji: '🏡',
-    vi: 'Nhà Bà Ngoại',
-    en: "Grandma's House",
+    emoji: '👵',
+    vi: 'Bà Ngoại',
+    en: 'Grandma',
+    colorGroup: 'purple',
     colorClass: 'bg-purple-50 border-purple-200 text-purple-900',
+  },
+  music_red: {
+    key: 'music_red',
+    emoji: '🎵',
+    vi: 'Nấm Đỏ — Đồ',
+    en: 'Red — Do',
+    colorGroup: 'red',
+    colorClass: 'bg-red-50 border-red-200 text-red-900',
+  },
+  music_orange: {
+    key: 'music_orange',
+    emoji: '🎵',
+    vi: 'Nấm Cam — Rê',
+    en: 'Orange — Re',
+    colorGroup: 'orange',
+    colorClass: 'bg-orange-50 border-orange-200 text-orange-900',
+  },
+  music_yellow: {
+    key: 'music_yellow',
+    emoji: '🎵',
+    vi: 'Nấm Vàng — Mi',
+    en: 'Yellow — Mi',
+    colorGroup: 'yellow',
+    colorClass: 'bg-yellow-50 border-yellow-200 text-yellow-900',
+  },
+  music_green: {
+    key: 'music_green',
+    emoji: '🎵',
+    vi: 'Nấm Xanh Lá — Son',
+    en: 'Green — Sol',
+    colorGroup: 'green',
+    colorClass: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+  },
+  music_blue: {
+    key: 'music_blue',
+    emoji: '🎵',
+    vi: 'Nấm Xanh Dương — La',
+    en: 'Blue — La',
+    colorGroup: 'blue',
+    colorClass: 'bg-sky-50 border-sky-200 text-sky-900',
   },
 };
 
-const QUIZ_KEYS = [
-  'butterfly',
-  'rabbit',
-  'fish',
-  'mushroom',
-  'bird',
-  'wolf',
-  'woodsman',
-  'grandma',
+interface ToddlerChallenge {
+  id: string;
+  kind: 'color' | 'object';
+  swatchHex?: string;
+  emoji: string;
+  labelVi: string;
+  labelEn: string;
+  promptVi: string;
+  promptEn: string;
+  matchColor?: ColorGroup;
+  matchKey?: string;
+}
+
+/**
+ * 3-year-old friendly challenges: mixes big Color Swatches (any item of that color wins!)
+ * and big Animal/Object icons so non-reading toddlers succeed effortlessly!
+ */
+const TODDLER_CHALLENGES: ToddlerChallenge[] = [
+  {
+    id: 'c_red',
+    kind: 'color',
+    swatchHex: '#ef4444',
+    emoji: '🔴',
+    labelVi: 'Màu Đỏ',
+    labelEn: 'Red Color',
+    promptVi: 'Winie ơi, màu Đỏ ở đâu nhỉ?',
+    promptEn: 'Winie, find something Red!',
+    matchColor: 'red',
+  },
+  {
+    id: 'c_yellow',
+    kind: 'color',
+    swatchHex: '#facc15',
+    emoji: '🟡',
+    labelVi: 'Màu Vàng',
+    labelEn: 'Yellow Color',
+    promptVi: 'Winie ơi, màu Vàng ở đâu nhỉ?',
+    promptEn: 'Winie, find something Yellow!',
+    matchColor: 'yellow',
+  },
+  {
+    id: 'c_green',
+    kind: 'color',
+    swatchHex: '#22c55e',
+    emoji: '🟢',
+    labelVi: 'Màu Xanh Lá',
+    labelEn: 'Green Color',
+    promptVi: 'Winie ơi, màu Xanh Lá đâu rồi?',
+    promptEn: 'Winie, find something Green!',
+    matchColor: 'green',
+  },
+  {
+    id: 'o_rabbit',
+    kind: 'object',
+    emoji: '🐇',
+    labelVi: 'Bạn Thỏ Trắng',
+    labelEn: 'White Rabbit',
+    promptVi: 'Bạn Thỏ Trắng nhảy ở đâu nhỉ?',
+    promptEn: 'Where is the White Rabbit?',
+    matchKey: 'rabbit',
+  },
+  {
+    id: 'o_frog',
+    kind: 'object',
+    emoji: '🐸',
+    labelVi: 'Bạn Ếch Ộp Ộp',
+    labelEn: 'Green Frog',
+    promptVi: 'Ai kêu ộp ộp bên bờ suối thế nhỉ?',
+    promptEn: 'Who says ribbit by the stream?',
+    matchKey: 'frog',
+  },
+  {
+    id: 'o_bird',
+    kind: 'object',
+    emoji: '🐦',
+    labelVi: 'Chim Chíp Chíp',
+    labelEn: 'Blue Bird',
+    promptVi: 'Ai kêu chíp chíp trên khúc gỗ nhỉ?',
+    promptEn: 'Who says chirp chirp?',
+    matchKey: 'bird',
+  },
+  {
+    id: 'o_wolf',
+    kind: 'object',
+    emoji: '🐺',
+    labelVi: 'Chú Sói Xám',
+    labelEn: 'Friendly Wolf',
+    promptVi: 'Chú Sói Xám đứng ở đâu rồi?',
+    promptEn: 'Where is the Friendly Wolf?',
+    matchKey: 'wolf',
+  },
+  {
+    id: 'o_grandma',
+    kind: 'object',
+    emoji: '👵',
+    labelVi: 'Bà Ngoại',
+    labelEn: 'Grandma',
+    promptVi: 'Winie chạy tới chào Bà Ngoại nào!',
+    promptEn: 'Let us say hello to Grandma!',
+    matchKey: 'grandma',
+  },
 ];
+
 const COUNT_VI = ['Một', 'Hai', 'Ba', 'Bốn', 'Năm'];
 const COUNT_EN = ['One', 'Two', 'Three', 'Four', 'Five'];
 
 const APPLE_SPOTS: [number, number, number][] = [
   [-2.0, 0.24, 3.8],
-  [2.3, 0.24, 2.5],
+  [2.3, 0.24, 2.2],
   [-3.2, 0.24, -0.2],
   [2.6, 0.24, -2.6],
   [-1.6, 0.24, -3.5],
@@ -163,24 +327,24 @@ const STORY_SCENES: {
 }[] = [
   {
     pos: [0, 4.6],
-    caption: '📖 Cảnh 1/4: Winie quàng khăn đỏ mang táo đi thăm Bà Ngoại...',
-    viSpeech: 'Ngày xửa ngày xưa, cô bé Winie quàng khăn đỏ mang giỏ táo thơm đi thăm Bà Ngoại.',
+    caption: '📖 Cảnh 1/4: Winie quàng khăn đỏ mang táo thăm Bà Ngoại...',
+    viSpeech: 'Ngày xửa ngày xưa, bé Winie quàng khăn đỏ mang táo đi thăm Bà Ngoại.',
   },
   {
     pos: [-1.4, 2.2],
-    caption: '📖 Cảnh 2/4: Qua vườn hoa vàng gặp Thỏ Trắng và Đàn Cá bơi...',
-    viSpeech: 'Đi qua vườn hoa vàng và cây cầu gỗ, Winie gặp bạn Thỏ Trắng và đàn cá vàng đang bơi.',
+    caption: '📖 Cảnh 2/4: Gặp Bạn Thỏ Trắng, Bạn Ếch Xanh & Cá Vàng...',
+    viSpeech: 'Qua cầu gỗ, Winie gặp bạn Thỏ Trắng, bạn Ếch kêu ộp ộp và đàn cá vàng!',
   },
   {
     pos: [0.0, -1.2],
-    caption: '📖 Cảnh 3/4: Chú Sói Xám ra trêu, Bác Thợ Săn liền đuổi Sói đi!',
-    viSpeech: 'Chợt chú Sói Xám ló ra trêu! May quá có Bác Thợ Săn hiền lành ra đuổi Sói chạy tọt vào bụi cây!',
+    caption: '📖 Cảnh 3/4: Bác Thợ Săn đuổi Chú Sói Xám chạy tọt vào bụi!',
+    viSpeech: 'Chú Sói Xám ra trêu! Bác Thợ Săn liền hô to đuổi Sói chạy tọt vào bụi cây!',
     shooWolf: true,
   },
   {
     pos: [0, -4.3],
-    caption: '📖 Cảnh 4/4: Winie tới Nhà Bà Ngoại an toàn! Hoan hô! 🎉',
-    viSpeech: 'Cuối cùng Winie đã tới nhà Bà Ngoại an toàn! Bà Ngoại ôm Winie khen con thật dũng cảm! Hoan hô!',
+    caption: '📖 Cảnh 4/4: Cháu chào Bà Ngoại ạ! Hoan hô Winie! 🎉',
+    viSpeech: 'Tới nơi rồi! Winie khoanh tay: Cháu chào Bà Ngoại ạ! Bà khen Winie ngoan quá!',
     celebrate: true,
   },
 ];
@@ -188,16 +352,18 @@ const STORY_SCENES: {
 const WINIE_MEMBER = FAMILY_MEMBERS.find((m) => m.id === 'winie')!;
 const NGOAI_MEMBER = FAMILY_MEMBERS.find((m) => m.id === 'ngoai')!;
 
-/** Animated 3D Butterfly fluttering in a figure-8 path */
+/** Animated 3D Butterfly with 2.5x toddler hitbox */
 function FlutteringButterfly({
   center,
   color,
   phase = 0,
+  isSleeping = false,
   onTap,
 }: {
   center: [number, number, number];
   color: string;
   phase?: number;
+  isSleeping?: boolean;
   onTap: (pos: [number, number, number]) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -206,11 +372,17 @@ function FlutteringButterfly({
   const boostUntil = useRef(0);
 
   useFrame(({ clock }) => {
+    if (isSleeping) {
+      if (groupRef.current) groupRef.current.position.set(center[0], 0.45, center[2]);
+      if (leftWing.current) leftWing.current.rotation.z = 0.4;
+      if (rightWing.current) rightWing.current.rotation.z = -0.4;
+      return;
+    }
     const t = clock.getElapsedTime() + phase;
     const isBoost = clock.getElapsedTime() < boostUntil.current;
     if (groupRef.current) {
-      const rx = 1.2;
-      const rz = 0.8;
+      const rx = 1.1;
+      const rz = 0.75;
       const x = center[0] + Math.sin(t * 0.9) * rx;
       const z = center[2] + Math.sin(t * 1.8) * rz;
       const y = center[1] + Math.sin(t * 2.5) * 0.22 + (isBoost ? 0.55 : 0);
@@ -228,7 +400,7 @@ function FlutteringButterfly({
       position={center}
       onClick={(e) => {
         e.stopPropagation();
-        boostUntil.current = performance.now() / 1000 + 1.2;
+        if (!isSleeping) boostUntil.current = performance.now() / 1000 + 1.2;
         onTap([center[0], 0, center[2]]);
       }}
       onPointerOver={(e) => {
@@ -239,6 +411,7 @@ function FlutteringButterfly({
         document.body.style.cursor = 'auto';
       }}
     >
+      <mesh scale={1.1} geometry={TODDLER_HITBOX_GEO} material={TODDLER_HITBOX_MAT} />
       <mesh>
         <capsuleGeometry args={[0.03, 0.14, 4, 6]} />
         <meshStandardMaterial color="#1e293b" />
@@ -255,12 +428,14 @@ function FlutteringButterfly({
   );
 }
 
-/** Cute Little Blue Bird perched on a wooden log */
+/** Cute Little Blue Bird perched on a wooden log (sleeps with 💤 at night!) */
 function ForestBird({
   position,
+  isSleeping = false,
   onTap,
 }: {
   position: [number, number, number];
+  isSleeping?: boolean;
   onTap: () => void;
 }) {
   const ref = useRef<THREE.Group>(null);
@@ -268,6 +443,10 @@ function ForestBird({
 
   useFrame(({ clock }) => {
     if (!ref.current) return;
+    if (isSleeping) {
+      ref.current.position.y = position[1];
+      return;
+    }
     const t = clock.getElapsedTime();
     const hop = t < hopUntil.current ? Math.abs(Math.sin(t * 18)) * 0.35 : Math.abs(Math.sin(t * 3)) * 0.03;
     ref.current.position.y = position[1] + hop;
@@ -279,8 +458,10 @@ function ForestBird({
       position={position}
       onClick={(e) => {
         e.stopPropagation();
-        hopUntil.current = performance.now() / 1000 + 0.9;
-        playBirdChirp();
+        if (!isSleeping) {
+          hopUntil.current = performance.now() / 1000 + 0.9;
+          playBirdChirp();
+        }
         onTap();
       }}
       onPointerOver={(e) => {
@@ -291,6 +472,14 @@ function ForestBird({
         document.body.style.cursor = 'auto';
       }}
     >
+      <mesh scale={1.05} geometry={TODDLER_HITBOX_GEO} material={TODDLER_HITBOX_MAT} />
+      {isSleeping && (
+        <Html position={[0, 0.55, 0]} center zIndexRange={[12, 0]}>
+          <div className="pointer-events-none px-1.5 py-0.5 rounded-full bg-indigo-950/85 text-amber-200 text-xs font-black">
+            💤
+          </div>
+        </Html>
+      )}
       <mesh castShadow>
         <sphereGeometry args={[0.2, 12, 12]} />
         <meshStandardMaterial color="#38bdf8" roughness={0.45} />
@@ -303,11 +492,11 @@ function ForestBird({
         <coneGeometry args={[0.045, 0.1, 6]} />
         <meshStandardMaterial color="#facc15" />
       </mesh>
-      <mesh position={[-0.055, 0.21, 0.22]}>
+      <mesh position={[-0.055, 0.21, 0.22]} scale={isSleeping ? [1.2, 0.25, 1] : [1, 1, 1]}>
         <sphereGeometry args={[0.022, 6, 6]} />
         <meshStandardMaterial color="#0f172a" />
       </mesh>
-      <mesh position={[0.055, 0.21, 0.22]}>
+      <mesh position={[0.055, 0.21, 0.22]} scale={isSleeping ? [1.2, 0.25, 1] : [1, 1, 1]}>
         <sphereGeometry args={[0.022, 6, 6]} />
         <meshStandardMaterial color="#0f172a" />
       </mesh>
@@ -315,7 +504,7 @@ function ForestBird({
   );
 }
 
-/** Interactive Collectible Red Apple along the trail */
+/** Interactive Collectible Red Apple with 2.5x toddler hitbox */
 function CollectibleApple({
   position,
   collected,
@@ -342,15 +531,16 @@ function CollectibleApple({
           document.body.style.cursor = 'auto';
         }}
       >
+        <mesh scale={0.95} geometry={TODDLER_HITBOX_GEO} material={TODDLER_HITBOX_MAT} />
         <mesh castShadow>
-          <sphereGeometry args={[0.22, 14, 14]} />
+          <sphereGeometry args={[0.23, 14, 14]} />
           <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={0.2} roughness={0.22} />
         </mesh>
-        <mesh position={[0, 0.23, 0]}>
+        <mesh position={[0, 0.24, 0]}>
           <cylinderGeometry args={[0.02, 0.025, 0.1, 6]} />
           <meshStandardMaterial color="#78350f" />
         </mesh>
-        <mesh position={[0.07, 0.24, 0]} rotation={[0, 0, -0.6]} scale={[1.3, 0.4, 0.8]}>
+        <mesh position={[0.07, 0.25, 0]} rotation={[0, 0, -0.6]} scale={[1.3, 0.4, 0.8]}>
           <sphereGeometry args={[0.06, 6, 6]} />
           <meshStandardMaterial color="#22c55e" />
         </mesh>
@@ -359,7 +549,7 @@ function CollectibleApple({
   );
 }
 
-/** Interactive Bouncy Kenney Nature Prop */
+/** Interactive Bouncy Kenney Nature Prop with toddler hitbox */
 function InteractiveNatureProp({
   url,
   position,
@@ -381,7 +571,7 @@ function InteractiveNatureProp({
     if (!g) return;
     const t = clock.getElapsedTime();
     if (t < bounceUntil.current) {
-      const s = 1 + Math.sin(t * 22) * 0.14;
+      const s = 1 + Math.sin(t * 22) * 0.16;
       g.scale.set(s, 1 / Math.sqrt(s), s);
     } else if (Math.abs(g.scale.x - 1) > 0.002) {
       g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, 1, 0.18));
@@ -405,6 +595,7 @@ function InteractiveNatureProp({
         document.body.style.cursor = 'auto';
       }}
     >
+      <mesh position={[0, 0.4, 0]} scale={1.0} geometry={TODDLER_HITBOX_GEO} material={TODDLER_HITBOX_MAT} />
       <group ref={ref}>
         <Suspense fallback={null}>
           <GlbModel url={url} targetSize={targetSize} />
@@ -521,7 +712,6 @@ function WalkingWinieRig({
     }
 
     if (winieGroupRef.current) {
-      // Gently step up slightly when walking across the wooden bridge (z near 0.75, |x| < 1.1)
       const onBridge = Math.abs(cur.z - 0.75) < 0.9 && Math.abs(cur.x) < 1.15;
       winieGroupRef.current.position.set(cur.x, onBridge ? 0.14 : 0, cur.z);
     }
@@ -594,10 +784,10 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
   const [targetPos, setTargetPos] = useState<[number, number]>([0, 5.2]);
   const [activeCard, setActiveCard] = useState<VocabItem | null>(null);
   const [speechText, setSpeechText] = useState<string | null>(
-    'Chạm vào Thỏ, Sói, Bác Thợ Săn hay Táo Đỏ nha! 🧺'
+    'Chạm vào Nấm Nhạc, Ếch Xanh hay Thỏ Trắng nha! 🎵🐸'
   );
   const [collectedApples, setCollectedApples] = useState<number[]>([]);
-  const [quizKey, setQuizKey] = useState<string | null>(null);
+  const [challengeIdx, setChallengeIdx] = useState<number | null>(null);
   const [storyStep, setStoryStep] = useState<number | null>(null);
   const [wolfShooed, setWolfShooed] = useState(false);
   const [woodsmanCheering, setWoodsmanCheering] = useState(false);
@@ -637,9 +827,48 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
     setTimeout(() => setWolfShooed(false), 5200);
   }, []);
 
+  const checkToddlerChallenge = useCallback(
+    (item: VocabItem): boolean => {
+      if (challengeIdx === null) return false;
+      const ch = TODDLER_CHALLENGES[challengeIdx];
+      const isMatch =
+        ch.kind === 'color' ? item.colorGroup === ch.matchColor : item.key === ch.matchKey;
+
+      if (isMatch) {
+        setCelebrating(true);
+        setTimeout(() => setCelebrating(false), 2500);
+        showCard(item, `🎉 Đúng rồi! ${item.vi}!`);
+        speakSingle(
+          lang === 'en'
+            ? `Yay! Good job Winie! ${item.en}!`
+            : `Đúng rồi! Hoan hô Winie giỏi quá! ${item.vi}!`,
+          lang === 'en' ? 'en-US' : 'vi-VN'
+        );
+        setTimeout(() => {
+          const nextIdx = (challengeIdx + 1) % TODDLER_CHALLENGES.length;
+          setChallengeIdx(nextIdx);
+          const nextCh = TODDLER_CHALLENGES[nextIdx];
+          speakSingle(
+            lang === 'en' ? nextCh.promptEn : nextCh.promptVi,
+            lang === 'en' ? 'en-US' : 'vi-VN'
+          );
+        }, 2500);
+      } else {
+        showCard(item, `${item.emoji} ${item.vi}! Tìm ${ch.labelVi} nha!`);
+        speakSingle(
+          lang === 'en'
+            ? `${item.en}! Let's find ${ch.labelEn}!`
+            : `Đây là ${item.vi}! Mình tìm ${ch.labelVi} nhé!`,
+          lang === 'en' ? 'en-US' : 'vi-VN'
+        );
+      }
+      return true;
+    },
+    [challengeIdx, lang, showCard]
+  );
+
   const triggerVocabInteraction = useCallback(
-    (vocabKey: string, pos: [number, number], extraFn?: () => void) => {
-      // Stop story mode if toddler taps freely
+    (vocabKey: string, pos: [number, number], skipSound = false) => {
       if (storyStep !== null) {
         clearStoryTimers();
         setStoryStep(null);
@@ -657,53 +886,44 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
       const destZ = THREE.MathUtils.clamp(cur.z + (dz / dist) * stopDist, -6.5, 7.5);
       setTargetPos([destX, destZ]);
 
-      playSparkleSound();
-      extraFn?.();
+      if (!skipSound) playSparkleSound();
 
-      if (quizKey) {
-        if (vocabKey === quizKey) {
-          setCelebrating(true);
-          setTimeout(() => setCelebrating(false), 2600);
-          showCard(item, `🎉 Đúng rồi! ${item.vi}!`);
-          speakSingle(
-            lang === 'en'
-              ? `Awesome Winie! That is ${item.en}!`
-              : `Đúng rồi! Hoan hô Winie! Đây là ${item.vi}!`,
-            lang === 'en' ? 'en-US' : 'vi-VN'
-          );
-          setTimeout(() => {
-            const others = QUIZ_KEYS.filter((k) => k !== quizKey);
-            const next = others[Math.floor(Math.random() * others.length)];
-            setQuizKey(next);
-            const nextItem = VOCAB_CATALOG[next];
-            speakSingle(
-              lang === 'en'
-                ? `Winie, where is ${nextItem.en}?`
-                : `Winie ơi, ${nextItem.vi} đâu rồi nhỉ?`,
-              lang === 'en' ? 'en-US' : 'vi-VN'
-            );
-          }, 2400);
-        } else {
-          const targetItem = VOCAB_CATALOG[quizKey];
-          showCard(item, `Đây là ${item.vi} nè! Tìm ${targetItem.vi} nha!`);
-          speakSingle(
-            lang === 'en'
-              ? `That is ${item.en}. Let's find ${targetItem.en}!`
-              : `Ồ đây là ${item.vi} nè, mình cùng tìm ${targetItem.vi} nhé!`,
-            lang === 'en' ? 'en-US' : 'vi-VN'
-          );
-        }
+      // Check Color / Object Quiz first!
+      if (checkToddlerChallenge(item)) return;
+
+      // 🌙 Bedtime habit routine for sleeping animals when Night Mode is ON!
+      const isAnimal =
+        vocabKey === 'rabbit' || vocabKey === 'frog' || vocabKey === 'bird' || vocabKey === 'wolf';
+      if (fireflyMode && isAnimal) {
+        showCard(item, `💤 Suỵt... ${item.vi} đang ngủ ngoan nè!`);
+        speakSingle(
+          lang === 'en'
+            ? `Shhh... ${item.en} is sleeping! Night night!`
+            : `Suỵt... Trời tối rồi, ${item.vi} đi ngủ ngoan nè!`,
+          lang === 'en' ? 'en-US' : 'vi-VN',
+          true
+        );
         return;
       }
 
-      if (vocabKey === 'wolf') {
+      // Standard 3-year-old sound imitation & polite greetings!
+      if (vocabKey === 'frog') {
+        playFrogRibbit();
+        showCard(item, '🐸 Ộp ộp! Bạn Ếch Xanh nè!');
+        speakForestVocab('Ộp ộp! Bạn Ếch Xanh!', 'Ribbit! Green Frog!', lang);
+      } else if (vocabKey === 'wolf') {
         playWolfPlayful();
-        showCard(item, '🐺 Gâu ư! Sói Xám nè! Gọi Bác Thợ Săn đi!');
-        speakForestVocab('Chú Sói Xám! Sói ngoan lắm!', 'Friendly Wolf!', lang);
+        showCard(item, '🐺 Gâu ư! Chú Sói Xám nè!');
+        speakForestVocab('Gâu ư! Chú Sói Xám!', 'Friendly Wolf!', lang);
       } else if (vocabKey === 'woodsman') {
         shooWolfPlayfully();
-        showCard(item, '🪓 Bác Thợ Săn đuổi Sói đi rồi! Winie yên tâm nhé!');
-        speakForestVocab('Bác Thợ Săn! Bác bảo vệ Winie nhé!', 'Kind Woodsman!', lang);
+        showCard(item, '🙏 Cháu chào Bác Thợ Săn ạ!');
+        speakSingle(
+          lang === 'en'
+            ? 'Hello Kind Woodsman! Thank you!'
+            : 'Cháu chào Bác Thợ Săn ạ! Bác bảo vệ Winie nhé!',
+          lang === 'en' ? 'en-US' : 'vi-VN'
+        );
       } else if (vocabKey === 'fish') {
         playWaterBloop();
         showCard(item);
@@ -711,39 +931,70 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
       } else if (vocabKey === 'grandma') {
         if (collectedApples.length >= 5) {
           setCelebrating(true);
-          showCard(item, '👵 Bà Ngoại khen Winie giỏi quá! 🎉');
-          speakSingle('Winie giỏi quá! Bà Ngoại cảm ơn con đã mang 5 quả táo đỏ nhé!', 'vi-VN');
+          showCard(item, '🎁 Cháu biếu Bà Ngoại giỏ táo ạ! 🎉');
+          speakSingle(
+            'Cháu chào Bà Ngoại ạ! Cháu biếu Bà năm quả táo đỏ ạ! Bà khen Winie ngoan quá!',
+            'vi-VN'
+          );
         } else {
-          showCard(item, `🏡 Nhà Bà Ngoại! Hái đủ 5 quả táo nhé (${collectedApples.length}/5)`);
-          speakForestVocab(item.vi, item.en, lang);
+          showCard(item, '🙏 Cháu chào Bà Ngoại ạ! ❤️');
+          speakSingle(
+            lang === 'en'
+              ? 'Hello Grandma! I love you!'
+              : 'Cháu chào Bà Ngoại ạ! Cháu yêu Bà!',
+            lang === 'en' ? 'en-US' : 'vi-VN'
+          );
         }
       } else {
         showCard(item);
         speakForestVocab(item.vi, item.en, lang);
       }
     },
-    [quizKey, lang, collectedApples.length, showCard, shooWolfPlayfully, storyStep, clearStoryTimers]
+    [
+      storyStep,
+      clearStoryTimers,
+      checkToddlerChallenge,
+      fireflyMode,
+      lang,
+      collectedApples.length,
+      showCard,
+      shooWolfPlayfully,
+    ]
+  );
+
+  const handlePlayMusicMushroom = useCallback(
+    (spec: MusicMushroomSpec) => {
+      playPentatonicNote(spec.noteIdx);
+      triggerVocabInteraction(spec.vocabKey, [spec.pos[0], spec.pos[2]], true);
+    },
+    [triggerVocabInteraction]
   );
 
   const handleCollectApple = useCallback(
     (idx: number, spot: [number, number, number]) => {
       setTargetPos([spot[0], spot[2]]);
-      if (collectedApples.includes(idx)) return;
+      const item = VOCAB_CATALOG.apple;
 
+      // Also counts toward Red Color Challenge!
+      if (challengeIdx !== null) {
+        checkToddlerChallenge(item);
+      }
+
+      if (collectedApples.includes(idx)) return;
       const nextList = [...collectedApples, idx];
       setCollectedApples(nextList);
       playCoinSound();
 
-      const count = nextList.length;
-      const item = VOCAB_CATALOG.apple;
+      if (challengeIdx !== null) return;
 
+      const count = nextList.length;
       if (count >= 5) {
         setCelebrating(true);
-        showCard(item, '🎉 Đủ 5 quả táo rồi! Mang tới Nhà Bà Ngoại thôi!');
+        showCard(item, '🎉 Đủ 5 quả táo rồi! Tới chào Bà Ngoại thôi!');
         speakSingle(
           lang === 'en'
-            ? 'Five red apples! Great job Winie! Let us visit Grandma!'
-            : 'Năm quả táo đỏ! Giỏi quá Winie ơi! Mang tới nhà Bà Ngoại thôi!',
+            ? 'Five red apples! Yay! Let us give them to Grandma!'
+            : 'Năm quả táo đỏ! Hoan hô! Mình mang biếu Bà Ngoại thôi!',
           lang === 'en' ? 'en-US' : 'vi-VN'
         );
       } else {
@@ -755,28 +1006,44 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
         );
       }
     },
-    [collectedApples, lang, showCard]
+    [collectedApples, challengeIdx, checkToddlerChallenge, lang, showCard]
   );
 
   const toggleQuizMode = () => {
     clearStoryTimers();
     setStoryStep(null);
-    if (quizKey) {
-      setQuizKey(null);
+    if (challengeIdx !== null) {
+      setChallengeIdx(null);
       stopForestSpeech();
       return;
     }
-    const first = QUIZ_KEYS[Math.floor(Math.random() * QUIZ_KEYS.length)];
-    setQuizKey(first);
-    const item = VOCAB_CATALOG[first];
+    setChallengeIdx(0);
+    const ch = TODDLER_CHALLENGES[0];
     speakSingle(
-      lang === 'en' ? `Winie, where is ${item.en}?` : `Winie ơi, ${item.vi} đâu rồi nhỉ?`,
+      lang === 'en' ? ch.promptEn : ch.promptVi,
       lang === 'en' ? 'en-US' : 'vi-VN'
     );
   };
 
+  const toggleFireflyBedtime = () => {
+    setFireflyMode((prev) => {
+      const next = !prev;
+      if (next) {
+        speakSingle(
+          'Trời tối rồi, đom đóm bay lên và các bạn thú đi ngủ ngoan nè!',
+          'vi-VN',
+          true
+        );
+      } else {
+        playBirdChirp();
+        speakSingle('Trời sáng rồi! Ông mặt trời thức dậy rồi nè!', 'vi-VN');
+      }
+      return next;
+    });
+  };
+
   const toggleStoryMode = () => {
-    setQuizKey(null);
+    setChallengeIdx(null);
     if (storyStep !== null) {
       clearStoryTimers();
       setStoryStep(null);
@@ -815,7 +1082,7 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
     playSparkleSound();
   };
 
-  const quizItem = quizKey ? VOCAB_CATALOG[quizKey] : null;
+  const activeChallenge = challengeIdx !== null ? TODDLER_CHALLENGES[challengeIdx] : null;
   const currentStory = storyStep !== null ? STORY_SCENES[storyStep] : null;
 
   return (
@@ -841,7 +1108,6 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
         />
         <ResponsiveFov desktopFov={44} mobileFov={58} />
 
-        {/* Magical Fireflies (Twilight) or Sunlit Pollen (Day) */}
         {!ecoMode && (
           <Sparkles
             count={Math.max(16, Math.round((fireflyMode ? 65 : 28) * PARTICLE_SCALE))}
@@ -854,7 +1120,7 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
           />
         )}
 
-        {/* Lush Fairytale Meadow Floor — Tap anywhere to walk Winie there! */}
+        {/* Lush Fairytale Meadow Floor */}
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
           position={[0, 0, 0]}
@@ -885,13 +1151,23 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
           </RoundedBox>
         ))}
 
-        {/* 🌊 SPARKLING FOREST STREAM + WOODEN FOOTBRIDGE + 3 SWIMMING FISH */}
+        {/* 🌊 STREAM + WOODEN BRIDGE + 🐟 SWIMMING FISH */}
         <ForestStreamAndBridge
           z={0.75}
           onTapFish={() => triggerVocabInteraction('fish', [0, 1.8])}
         />
 
-        {/* Smiling Sun (Day) or Glowing Moon (Firefly Twilight) */}
+        {/* 🐸 GREEN FROG ON LILY PAD ("Ộp ộp!") */}
+        <GreenStreamFrog
+          position={[-1.75, 0, 0.75]}
+          isSleeping={fireflyMode}
+          onTap={() => triggerVocabInteraction('frog', [-1.5, 1.8], true)}
+        />
+
+        {/* 🎹 5 PENTATONIC RAINBOW MUSICAL MUSHROOMS */}
+        <RainbowMusicMushrooms onPlayNote={handlePlayMusicMushroom} />
+
+        {/* Smiling Sun / Moon */}
         <Float speed={1.2} floatIntensity={0.2} rotationIntensity={0}>
           <mesh
             position={[5.8, 6.4, -7.5]}
@@ -930,10 +1206,8 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
             <GlbModel url="/models/city-suburban/fence.glb" position={[2.6, 0, 1.2]} targetSize={1.5} />
           </Suspense>
 
-          {/* Ghibli-style Rising White Chimney Smoke */}
           <ChimneySmoke position={[0.75, 2.55, -0.35]} />
 
-          {/* Warm Cozy Window Glow in Firefly Twilight */}
           {fireflyMode && (
             <mesh position={[0, 1.05, 1.15]}>
               <sphereGeometry args={[0.35, 10, 10]} />
@@ -950,34 +1224,36 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
           />
         </group>
 
-        {/* 🪓 KIND WOODSMAN HUNTER (Bác Thợ Săn — Dad protecting Winie!) */}
+        {/* 🪓 KIND WOODSMAN HUNTER */}
         <WoodsmanHunter
           position={[-2.4, 0, -1.65]}
           isCheering={woodsmanCheering}
           onTap={() => triggerVocabInteraction('woodsman', [-2.4, -1.65])}
         />
 
-        {/* 🐺 PROMINENT FRIENDLY GRAY WOLF beside the trail (runs back when Woodsman shoos him!) */}
+        {/* 🐺 PROMINENT FRIENDLY GRAY WOLF */}
         <ProminentFriendlyWolf
           position={[2.35, 0, -1.35]}
           isShooed={wolfShooed}
-          onTap={() => triggerVocabInteraction('wolf', [2.35, -1.35])}
+          isSleeping={fireflyMode}
+          onTap={() => triggerVocabInteraction('wolf', [2.35, -1.35], true)}
         />
 
-        {/* 🐇 HOPPING WHITE RABBIT near the yellow flowers */}
+        {/* 🐇 HOPPING WHITE RABBIT */}
         <HoppingWhiteRabbit
           center={[-2.7, 0, 2.8]}
+          isSleeping={fireflyMode}
           onTap={() => triggerVocabInteraction('rabbit', [-2.7, 2.8])}
         />
 
-        {/* 🌲 KENNEY NATURE KIT PINE & OAK TREES */}
+        {/* 🌲 PINE & OAK TREES */}
         {[
           { pos: [-5.8, 0, -4.5] as [number, number, number], url: '/models/nature/tree_pineDefaultA.glb', size: 3.4 },
           { pos: [5.6, 0, -4.2] as [number, number, number], url: '/models/nature/tree_pineDefaultA.glb', size: 3.2 },
           { pos: [-6.4, 0, 0.2] as [number, number, number], url: '/models/nature/tree_oak.glb', size: 3.1 },
           { pos: [6.2, 0, 0.8] as [number, number, number], url: '/models/nature/tree_oak.glb', size: 3.0 },
           { pos: [-5.4, 0, 4.6] as [number, number, number], url: '/models/nature/tree_pineDefaultA.glb', size: 2.8 },
-          { pos: [5.2, 0, 4.8] as [number, number, number], url: '/models/nature/tree_pineDefaultA.glb', size: 2.9 },
+          { pos: [5.5, 0, 4.8] as [number, number, number], url: '/models/nature/tree_pineDefaultA.glb', size: 2.9 },
         ].map((t, i) => (
           <InteractiveNatureProp
             key={i}
@@ -992,25 +1268,19 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
         <InteractiveNatureProp
           url="/models/nature/flower_yellowA.glb"
           position={[-2.2, 0, 2.1]}
-          targetSize={1.05}
+          targetSize={1.1}
           onTap={() => triggerVocabInteraction('yellow_flower', [-2.2, 2.1])}
         />
         <InteractiveNatureProp
-          url="/models/nature/flower_yellowA.glb"
-          position={[2.9, 0, 3.8]}
-          targetSize={0.95}
-          onTap={() => triggerVocabInteraction('yellow_flower', [2.9, 3.8])}
-        />
-        <InteractiveNatureProp
           url="/models/nature/flower_redA.glb"
-          position={[2.5, 0, 2.0]}
-          targetSize={1.05}
-          onTap={() => triggerVocabInteraction('red_flower', [2.5, 2.0])}
+          position={[2.5, 0, 1.8]}
+          targetSize={1.1}
+          onTap={() => triggerVocabInteraction('red_flower', [2.5, 1.8])}
         />
         <InteractiveNatureProp
           url="/models/nature/flower_redA.glb"
           position={[-3.2, 0, -3.2]}
-          targetSize={1.0}
+          targetSize={1.05}
           onTap={() => triggerVocabInteraction('red_flower', [-3.2, -3.2])}
         />
 
@@ -1018,38 +1288,41 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
         <InteractiveNatureProp
           url="/models/nature/mushroom_redGroup.glb"
           position={[-3.6, 0, 3.6]}
-          targetSize={1.05}
+          targetSize={1.1}
           onTap={() => triggerVocabInteraction('mushroom', [-3.6, 3.6])}
         />
         <InteractiveNatureProp
           url="/models/nature/mushroom_redGroup.glb"
           position={[3.6, 0, -3.0]}
-          targetSize={0.95}
+          targetSize={1.0}
           onTap={() => triggerVocabInteraction('mushroom', [3.6, -3.0])}
         />
 
-        {/* 🐦 LITTLE BLUE BIRD perched on a wooden log */}
-        <group position={[3.8, 0, 2.6]} rotation={[0, -0.5, 0]}>
+        {/* 🐦 LITTLE BLUE BIRD */}
+        <group position={[4.1, 0, 0.0]} rotation={[0, -0.5, 0]}>
           <Suspense fallback={null}>
             <GlbModel url="/models/nature/log.glb" targetSize={1.35} />
           </Suspense>
           <ForestBird
             position={[0, 0.42, 0]}
-            onTap={() => triggerVocabInteraction('bird', [3.8, 2.6])}
+            isSleeping={fireflyMode}
+            onTap={() => triggerVocabInteraction('bird', [4.1, 0.0], true)}
           />
         </group>
 
         {/* 🦋 TWO FLUTTERING 3D BUTTERFLIES */}
         <FlutteringButterfly
           center={[-1.4, 1.45, 2.4]}
-          color="#f472b6"
+          color="#38bdf8"
           phase={0}
+          isSleeping={fireflyMode}
           onTap={(p) => triggerVocabInteraction('butterfly', [p[0], p[2]])}
         />
         <FlutteringButterfly
           center={[1.6, 1.5, -2.5]}
-          color="#38bdf8"
+          color="#f472b6"
           phase={2.5}
+          isSleeping={fireflyMode}
           onTap={(p) => triggerVocabInteraction('butterfly', [p[0], p[2]])}
         />
 
@@ -1063,7 +1336,7 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
           />
         ))}
 
-        {/* 🧸 WALKING LITTLE RED RIDING HOOD WINIE + FOLLOW CAMERA */}
+        {/* 🧸 WALKING WINIE + FOLLOW CAMERA */}
         <WalkingWinieRig
           targetPos={targetPos}
           winiePosRef={winiePosRef}
@@ -1075,7 +1348,7 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
         <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.28} scale={22} blur={2.2} far={6} />
       </Canvas>
 
-      {/* KID-SAFE TOP BAR (fits 360px-390px cleanly, ZERO finance controls!) */}
+      {/* KID-SAFE TOP BAR */}
       <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-3 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-1">
           <button
@@ -1090,7 +1363,6 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
             <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Về nhà
           </button>
 
-          {/* Apple Basket Counter */}
           <div className="pointer-events-auto flex items-center gap-1 px-2.5 h-9 sm:h-10 rounded-2xl bg-white/95 shadow-md border border-amber-200 text-[11px] sm:text-xs font-black text-amber-900 shrink-0">
             <span>🧺</span>
             <span>{collectedApples.length}/5 🍎</span>
@@ -1106,7 +1378,6 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
             )}
           </div>
 
-          {/* Right Kid Controls: Lang | Firefly Night | Story | Quiz */}
           <div className="pointer-events-auto flex items-center gap-1 shrink-0">
             <button
               type="button"
@@ -1121,13 +1392,13 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
             </button>
             <button
               type="button"
-              onClick={() => setFireflyMode((v) => !v)}
+              onClick={toggleFireflyBedtime}
               className={`w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-2xl shadow-md border cursor-pointer transition-colors ${
                 fireflyMode
                   ? 'bg-indigo-700 text-amber-300 border-indigo-500'
                   : 'bg-white/95 text-amber-500 border-amber-200'
               }`}
-              title={fireflyMode ? 'Đổi sang Ban Ngày' : 'Đổi sang Chiều Đom Đóm'}
+              title={fireflyMode ? 'Đổi sang Ban Ngày' : 'Đổi sang Ban Đêm (Các bạn thú đi ngủ)'}
             >
               {fireflyMode ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </button>
@@ -1148,40 +1419,50 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
               type="button"
               onClick={toggleQuizMode}
               className={`px-2 sm:px-2.5 h-9 sm:h-10 rounded-2xl shadow-md border text-[11px] sm:text-xs font-extrabold flex items-center gap-1 cursor-pointer transition-colors ${
-                quizKey
+                activeChallenge
                   ? 'bg-amber-500 text-white border-amber-600'
                   : 'bg-white/95 text-amber-800 border-amber-200'
               }`}
-              title="Trò chơi đố bé tìm đồ vật"
+              title="Đố Màu Sắc & Con Vật cho bé 3 tuổi"
             >
               <Headphones className="w-4 h-4" />
-              <span className="hidden sm:inline">{quizKey ? 'Tắt đố' : 'Đố bé tìm'}</span>
+              <span className="hidden sm:inline">{activeChallenge ? 'Tắt đố' : 'Đố bé'}</span>
             </button>
           </div>
         </div>
 
-        {/* Active Quiz or Story Banner */}
-        {quizItem && (
-          <div className="pointer-events-auto self-center flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500 text-white shadow-lg text-xs sm:text-sm font-black">
-            <span>
-              🎧 Đố Winie tìm: {quizItem.emoji} {lang === 'en' ? quizItem.en : quizItem.vi}!
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                speakSingle(
-                  lang === 'en'
-                    ? `Winie, where is ${quizItem.en}?`
-                    : `Winie ơi, ${quizItem.vi} đâu rồi nhỉ?`,
-                  lang === 'en' ? 'en-US' : 'vi-VN'
-                )
-              }
-              className="p-1 rounded-lg bg-white/20 hover:bg-white/30 cursor-pointer"
-              title="Nghe lại câu hỏi"
-            >
+        {/* 3-YEAR-OLD VISUAL QUIZ CARD (Giant Color Swatch or Giant Animal Icon — zero reading required!) */}
+        {activeChallenge && (
+          <button
+            type="button"
+            onClick={() =>
+              speakSingle(
+                lang === 'en' ? activeChallenge.promptEn : activeChallenge.promptVi,
+                lang === 'en' ? 'en-US' : 'vi-VN'
+              )
+            }
+            className="pointer-events-auto self-center flex items-center gap-3 px-4 py-2 rounded-3xl bg-white/95 border-2 border-amber-400 shadow-xl cursor-pointer active:scale-95 transition-transform"
+          >
+            {activeChallenge.swatchHex ? (
+              <span
+                className="w-10 h-10 rounded-full border-4 border-white shadow-md shrink-0"
+                style={{ backgroundColor: activeChallenge.swatchHex }}
+              />
+            ) : (
+              <span className="text-3xl leading-none shrink-0">{activeChallenge.emoji}</span>
+            )}
+            <div className="text-left">
+              <div className="text-[10px] font-extrabold uppercase text-amber-600">
+                🎧 Đố Winie tìm
+              </div>
+              <div className="text-sm font-black text-slate-900">
+                {lang === 'en' ? activeChallenge.labelEn : activeChallenge.labelVi}
+              </div>
+            </div>
+            <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
               <Volume2 className="w-4 h-4" />
-            </button>
-          </div>
+            </div>
+          </button>
         )}
 
         {currentStory && (
@@ -1210,7 +1491,7 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
           </button>
         ) : (
           <div className="px-4 py-2.5 rounded-2xl bg-white/92 shadow-md border border-emerald-200 text-xs font-bold text-emerald-900">
-            👆 Chạm vào Thỏ, Sói Xám, Bác Thợ Săn, Cá Vàng hay Hoa để học nhé!
+            🎵 Gõ 5 Nấm Nhạc hoặc chạm Ếch 🐸, Thỏ 🐇, Sói 🐺 nhé!
           </div>
         )}
       </div>

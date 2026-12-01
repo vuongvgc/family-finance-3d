@@ -19,15 +19,16 @@ export function stopForestSpeech() {
   }
 }
 
-export function speakSingle(text: string, locale: 'vi-VN' | 'en-US') {
+export function speakSingle(text: string, locale: 'vi-VN' | 'en-US', gentleWhisper = false) {
   if (loadSoundMuted()) return;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = locale;
-    utter.rate = 0.92;
-    utter.pitch = 1.12;
+    utter.rate = gentleWhisper ? 0.84 : 0.9;
+    utter.pitch = gentleWhisper ? 1.02 : 1.14;
+    utter.volume = gentleWhisper ? 0.75 : 1;
     const voice = pickVoice(locale.slice(0, 2));
     if (voice) utter.voice = voice;
     window.speechSynthesis.speak(utter);
@@ -167,6 +168,87 @@ export function playWaterBloop() {
     osc.start(now);
     osc.stop(now + 0.18);
     setTimeout(() => ctx.close().catch(() => {}), 300);
+  } catch {
+    // ignore
+  }
+}
+
+/** Cute bouncy frog "Ộp ộp / Ribbit!" sound via Web Audio (0 KB) */
+export function playFrogRibbit() {
+  if (loadSoundMuted()) return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    for (const offset of [0, 0.17]) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(145, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(340, now + offset + 0.09);
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.12);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.13);
+    }
+    setTimeout(() => ctx.close().catch(() => {}), 420);
+  } catch {
+    // ignore
+  }
+}
+
+const PENTATONIC_FREQS = [523.25, 587.33, 659.25, 783.99, 880.0]; // C5, D5, E5, G5, A5
+
+/**
+ * Warm wooden Xylophone / Marimba pentatonic note (0..4) for 3-year-old musical play!
+ * Every combination of C-D-E-G-A sounds harmonious so toddlers can tap freely!
+ */
+export function playPentatonicNote(noteIndex: number) {
+  if (loadSoundMuted()) return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const freq = PENTATONIC_FREQS[noteIndex % PENTATONIC_FREQS.length];
+
+    const osc = ctx.createOscillator();
+    const overtone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const overGain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(freq * 2, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.22, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+
+    overGain.gain.setValueAtTime(0.001, now);
+    overGain.gain.exponentialRampToValueAtTime(0.06, now + 0.01);
+    overGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+
+    osc.connect(gain);
+    overtone.connect(overGain);
+    gain.connect(ctx.destination);
+    overGain.connect(ctx.destination);
+
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + 0.58);
+    overtone.stop(now + 0.2);
+
+    setTimeout(() => ctx.close().catch(() => {}), 680);
   } catch {
     // ignore
   }
