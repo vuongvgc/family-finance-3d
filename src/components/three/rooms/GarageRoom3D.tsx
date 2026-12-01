@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { ContactShadows, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
@@ -13,6 +13,7 @@ import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
 import { ResponsiveFov } from '../ResponsiveFov';
 import { RoomCameraRig, RoomStation } from './RoomStation';
+import { playHornSound } from '../../../lib/soundEffects';
 
 const GARAGE_CAMERA_POS: [number, number, number] = [7.5, 6.8, 7.8];
 
@@ -27,18 +28,48 @@ interface GarageRoom3DProps {
 
 function TurntableVehicle({ vehicleType }: { vehicleType: 'car' | 'motorbike' }) {
   const ref = useRef<THREE.Group>(null);
+  const [headlightsOn, setHeadlightsOn] = useState(false);
+  const honkUntil = useRef(0);
+
   useFrame(({ clock }) => {
-    if (ref.current) {
-      ref.current.rotation.y = Math.sin(clock.getElapsedTime() * 0.45) * 0.35 - 0.3;
-    }
+    const g = ref.current;
+    if (!g) return;
+    const t = clock.getElapsedTime();
+    g.rotation.y = Math.sin(t * 0.45) * 0.35 - 0.3;
+    g.position.y =
+      t < honkUntil.current ? 0.14 + Math.abs(Math.sin(t * 18)) * 0.08 : 0.14;
   });
+
+  const handleHonk = () => {
+    honkUntil.current = performance.now() / 1000 + 0.55;
+    playHornSound();
+    setHeadlightsOn(true);
+    setTimeout(() => setHeadlightsOn(false), 550);
+  };
+
   return (
     <group ref={ref} position={[0, 0.14, 0.25]}>
       {vehicleType === 'car' ? (
-        <CuteCar position={[0, 0, 0]} isSelected={false} onSelect={() => {}} />
+        <CuteCar position={[0, 0, 0]} isSelected={false} onSelect={handleHonk} />
       ) : (
         <group scale={1.35}>
-          <CuteMotorbike position={[0, 0, 0]} isSelected={false} onSelect={() => {}} />
+          <CuteMotorbike position={[0, 0, 0]} isSelected={false} onSelect={handleHonk} />
+        </group>
+      )}
+
+      {/* Flashing Headlight Beams when honked! */}
+      {headlightsOn && (
+        <group position={vehicleType === 'car' ? [0.95, 0.38, 0] : [0.65, 0.72, 0]}>
+          <mesh position={[0, 0, vehicleType === 'car' ? 0.32 : 0]}>
+            <sphereGeometry args={[0.18, 10, 10]} />
+            <meshBasicMaterial color="#fef08a" transparent opacity={0.85} />
+          </mesh>
+          {vehicleType === 'car' && (
+            <mesh position={[0, 0, -0.32]}>
+              <sphereGeometry args={[0.18, 10, 10]} />
+              <meshBasicMaterial color="#fef08a" transparent opacity={0.85} />
+            </mesh>
+          )}
         </group>
       )}
     </group>

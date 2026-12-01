@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   FAMILY_MEMBERS,
   ZONES,
+  type DreamGoal,
   type FamilySession,
   type MemberFilter,
   type MemberId,
@@ -12,6 +13,7 @@ import {
   type ZoneId,
 } from '../types/finance';
 import { ensureAnonymousAuth, getSupabase, isSupabaseConfigured } from '../lib/supabase';
+import { loadSoundMuted, saveSoundMuted } from '../lib/soundEffects';
 import {
   checkNeonCloud,
   neonAddTransaction,
@@ -314,9 +316,15 @@ function createSampleTransactions(familyId: string): Transaction[] {
   ];
 }
 
+export const DEFAULT_DREAM_GOAL: DreamGoal = {
+  title: 'Chuyến đi chơi cả nhà',
+  target: 15_000_000,
+};
+
 function loadFamilyPrefs(familyCode: string): {
   recurringTemplates: RecurringTemplate[];
   memberNames: Record<MemberId, string>;
+  dreamGoal: DreamGoal;
 } {
   try {
     const raw = localStorage.getItem(`${FAMILY_PREFS_PREFIX}${familyCode}`);
@@ -325,6 +333,10 @@ function loadFamilyPrefs(familyCode: string): {
       return {
         recurringTemplates: parsed.recurringTemplates ?? DEFAULT_RECURRING_TEMPLATES,
         memberNames: { ...DEFAULT_MEMBER_NAMES, ...(parsed.memberNames ?? {}) },
+        dreamGoal:
+          parsed.dreamGoal && parsed.dreamGoal.target > 0
+            ? parsed.dreamGoal
+            : { ...DEFAULT_DREAM_GOAL },
       };
     }
   } catch {
@@ -333,12 +345,17 @@ function loadFamilyPrefs(familyCode: string): {
   return {
     recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
     memberNames: { ...DEFAULT_MEMBER_NAMES },
+    dreamGoal: { ...DEFAULT_DREAM_GOAL },
   };
 }
 
 function saveFamilyPrefs(
   familyCode: string,
-  prefs: { recurringTemplates: RecurringTemplate[]; memberNames: Record<MemberId, string> }
+  prefs: {
+    recurringTemplates: RecurringTemplate[];
+    memberNames: Record<MemberId, string>;
+    dreamGoal?: DreamGoal;
+  }
 ) {
   localStorage.setItem(`${FAMILY_PREFS_PREFIX}${familyCode}`, JSON.stringify(prefs));
 }
@@ -411,6 +428,8 @@ interface FinanceStore {
   selectedMonth: number;
   showIncome: boolean;
   ecoMode: boolean;
+  soundMuted: boolean;
+  dreamGoal: DreamGoal;
   recurringTemplates: RecurringTemplate[];
   memberNames: Record<MemberId, string>;
   quickAddOpen: boolean;
@@ -442,6 +461,8 @@ interface FinanceStore {
   stepPeriod: (delta: -1 | 1) => void;
   toggleShowIncome: () => void;
   setEcoMode: (enabled: boolean) => void;
+  setSoundMuted: (muted: boolean) => void;
+  updateDreamGoal: (goal: DreamGoal) => void;
   openQuickAdd: (preset?: { tx_type?: TransactionType; zone?: ZoneId; category?: string }) => void;
   openEditTransaction: (tx: Transaction) => void;
   closeQuickAdd: () => void;
@@ -499,6 +520,8 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   selectedMonth: initialNow.getMonth(),
   showIncome: false, // Always hidden as *** by default for office privacy!
   ecoMode: loadEcoMode(),
+  soundMuted: loadSoundMuted(),
+  dreamGoal: { ...DEFAULT_DREAM_GOAL },
   recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
   memberNames: { ...DEFAULT_MEMBER_NAMES },
   quickAddOpen: false,
@@ -549,6 +572,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
             res.family.recurring_templates && res.family.recurring_templates.length > 0
               ? res.family.recurring_templates
               : DEFAULT_RECURRING_TEMPLATES,
+          dreamGoal:
+            res.family.dream_goal && res.family.dream_goal.target > 0
+              ? res.family.dream_goal
+              : { ...DEFAULT_DREAM_GOAL },
           showIncome: false,
           screen: 'select_member',
           loading: false,
@@ -625,6 +652,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         transactions: record.transactions,
         recurringTemplates: prefs.recurringTemplates,
         memberNames: prefs.memberNames,
+        dreamGoal: prefs.dreamGoal,
         showIncome: false,
         screen: 'select_member',
       });
@@ -686,6 +714,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
             res.family.recurring_templates && res.family.recurring_templates.length > 0
               ? res.family.recurring_templates
               : DEFAULT_RECURRING_TEMPLATES,
+          dreamGoal:
+            res.family.dream_goal && res.family.dream_goal.target > 0
+              ? res.family.dream_goal
+              : { ...DEFAULT_DREAM_GOAL },
           showIncome: false,
           screen: 'select_member',
           activeMember: 'all',
@@ -946,6 +978,28 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       // ignore
     }
     set({ ecoMode: enabled });
+  },
+  setSoundMuted: (muted) => {
+    saveSoundMuted(muted);
+    set({ soundMuted: muted });
+  },
+  updateDreamGoal: (goal) => {
+    const { session, recurringTemplates, memberNames } = get();
+    const cleanGoal: DreamGoal = {
+      title: goal.title.trim() || DEFAULT_DREAM_GOAL.title,
+      target: goal.target > 0 ? Math.round(goal.target) : DEFAULT_DREAM_GOAL.target,
+    };
+    if (session) {
+      saveFamilyPrefs(session.family_code, {
+        recurringTemplates,
+        memberNames,
+        dreamGoal: cleanGoal,
+      });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { dream_goal: cleanGoal }).catch(() => {});
+      }
+    }
+    set({ dreamGoal: cleanGoal });
   },
   openQuickAdd: (preset) =>
     set({ quickAddOpen: true, quickAddPreset: preset ?? null, editingTransaction: null }),

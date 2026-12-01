@@ -1,11 +1,13 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   ArrowLeft,
   BarChart3,
   Bell,
   Bike,
+  Camera,
   Car,
+  Dices,
   Eye,
   EyeOff,
   Moon,
@@ -14,6 +16,7 @@ import {
   Repeat,
   Settings,
   Shield,
+  Sprout,
   Sun,
   Sunrise,
   Users,
@@ -59,6 +62,15 @@ const RecurringModal = lazy(() =>
 const FamilySettingsModal = lazy(() =>
   import('./components/ui/FamilySettingsModal').then((m) => ({ default: m.FamilySettingsModal }))
 );
+const DreamGoalModal = lazy(() =>
+  import('./components/ui/DreamGoalModal').then((m) => ({ default: m.DreamGoalModal }))
+);
+const MealSpinnerModal = lazy(() =>
+  import('./components/ui/MealSpinnerModal').then((m) => ({ default: m.MealSpinnerModal }))
+);
+const PostcardModal = lazy(() =>
+  import('./components/ui/PostcardModal').then((m) => ({ default: m.PostcardModal }))
+);
 
 export default function App() {
   const {
@@ -72,6 +84,7 @@ export default function App() {
     selectedMonth,
     showIncome,
     ecoMode,
+    dreamGoal,
     memberNames,
     recurringTemplates,
     quickAddOpen,
@@ -96,6 +109,7 @@ export default function App() {
       selectedMonth: s.selectedMonth,
       showIncome: s.showIncome,
       ecoMode: s.ecoMode,
+      dreamGoal: s.dreamGoal,
       memberNames: s.memberNames,
       recurringTemplates: s.recurringTemplates,
       quickAddOpen: s.quickAddOpen,
@@ -116,9 +130,17 @@ export default function App() {
   const [reportOpen, setReportOpen] = useState(false);
   const [recurringOpen, setRecurringOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
+  const [mealOpen, setMealOpen] = useState(false);
+  const [postcard, setPostcard] = useState<{ dataUrl: string; blob: Blob | null } | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
   const [show3DBars, setShow3DBars] = useState(false);
+  const captureFnRef = useRef<(() => string) | null>(null);
+
+  const registerCapture = useCallback((fn: (() => string) | null) => {
+    captureFnRef.current = fn;
+  }, []);
 
   const activeTimeOfDay = resolveTimeOfDay(timePref);
   const cycleTimeTheme = () => {
@@ -190,6 +212,15 @@ export default function App() {
     [filteredTx]
   );
 
+  // Cumulative family savings across all time for the 3D Dream Tree goal!
+  const cumulativeSavings = useMemo(
+    () =>
+      transactions
+        .filter((t) => !isIncomeTransaction(t) && t.category === 'savings')
+        .reduce((s, t) => s + t.amount, 0),
+    [transactions]
+  );
+
   const totalIncome = useMemo(
     () => filteredTx.filter((t) => isIncomeTransaction(t)).reduce((s, t) => s + t.amount, 0),
     [filteredTx]
@@ -244,7 +275,35 @@ export default function App() {
     reportOpen ||
     recurringOpen ||
     settingsOpen ||
+    goalOpen ||
+    mealOpen ||
+    Boolean(postcard) ||
     Boolean(selectedCategory);
+
+  const periodLabel =
+    periodMode === 'month' ? `Tháng ${selectedMonth + 1}/${selectedYear}` : `Năm ${selectedYear}`;
+  const dreamPct = Math.min(
+    100,
+    Math.round((cumulativeSavings / Math.max(1, dreamGoal.target)) * 100)
+  );
+
+  const handleCapturePostcard = async () => {
+    const snap = captureFnRef.current?.();
+    if (!snap) return;
+    const [{ composePolaroidPostcard }, { playSparkleSound }] = await Promise.all([
+      import('./lib/postcardCapture'),
+      import('./lib/soundEffects'),
+    ]);
+    playSparkleSound();
+    const result = await composePolaroidPostcard(snap, {
+      familyName: session.family_name,
+      periodLabel,
+      seasonBadge: seasonMeta.badge,
+      cumulativeSavings,
+      dreamGoal,
+    });
+    setPostcard(result);
+  };
 
   return (
     <div className="relative w-full h-full overflow-hidden">
@@ -257,6 +316,8 @@ export default function App() {
             selectedZone={portalTarget}
             selectedCategory={selectedCategory}
             transactions={periodTransactions}
+            cumulativeSavings={cumulativeSavings}
+            dreamGoal={dreamGoal}
             monthlyBudget={
               periodMode === 'year' ? session.monthly_budget * 12 : session.monthly_budget
             }
@@ -267,6 +328,8 @@ export default function App() {
             ecoMode={ecoMode}
             onSelectZone={handleEnterZoneWorld}
             onSelectCategory={setSelectedCategory}
+            onOpenGoal={() => setGoalOpen(true)}
+            onRegisterCapture={registerCapture}
           />
         </Suspense>
       </div>
@@ -395,9 +458,14 @@ export default function App() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600">
+                  <button
+                    type="button"
+                    onClick={() => setGoalOpen(true)}
+                    title="Xem & sửa Cây Tài Lộc mục tiêu gia đình"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:underline cursor-pointer"
+                  >
                     <PiggyBank className="w-3.5 h-3.5" /> {formatShortVND(totalSavings)}
-                  </span>
+                  </button>
                   <button
                     type="button"
                     onClick={toggleShowIncome}
@@ -467,21 +535,52 @@ export default function App() {
         )}
       </div>
 
-      {/* Bottom Hint / 3D Bars Toggle & Floating Quick Add Button */}
+      {/* Bottom Controls (Clean on Mobile, Spacious on Desktop!) */}
       {!selectedCategory && (
         <div className="pointer-events-none absolute bottom-5 inset-x-0 px-4 flex items-end justify-between gap-2 z-20">
           {!isInsideRoom ? (
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShow3DBars((v) => !v)}
+                className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl shadow-md border text-xs font-extrabold transition-all cursor-pointer ${
+                  show3DBars
+                    ? 'bg-slate-900 text-white border-slate-700'
+                    : 'bg-white/88 backdrop-blur-md text-slate-700 border-white/80 hover:bg-white'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4" />
+                <span>{show3DBars ? 'Tắt cột 3D' : 'Cột 3D'}</span>
+              </button>
+
+              {/* Desktop-only convenience pills (hidden on <640px mobile to keep screen super clean!) */}
+              <button
+                type="button"
+                onClick={() => setGoalOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-emerald-50/95 backdrop-blur-md text-emerald-800 border border-emerald-200/80 shadow-md text-xs font-extrabold hover:bg-emerald-100 cursor-pointer"
+                title="Mở Cây Tài Lộc mục tiêu gia đình"
+              >
+                <Sprout className="w-4 h-4 text-emerald-600" />
+                <span>Mục tiêu {dreamPct}%</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCapturePostcard()}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/88 backdrop-blur-md text-sky-700 border border-white/80 shadow-md text-xs font-extrabold hover:bg-white cursor-pointer"
+                title="Chụp Bưu Thiếp Đảo 3D gửi Zalo"
+              >
+                <Camera className="w-4 h-4" />
+                <span>Bưu thiếp</span>
+              </button>
+            </div>
+          ) : activeWorld === 'home' ? (
             <button
               type="button"
-              onClick={() => setShow3DBars((v) => !v)}
-              className={`pointer-events-auto flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl shadow-md border text-xs font-extrabold transition-all cursor-pointer ${
-                show3DBars
-                  ? 'bg-slate-900 text-white border-slate-700'
-                  : 'bg-white/88 backdrop-blur-md text-slate-700 border-white/80 hover:bg-white'
-              }`}
+              onClick={() => setMealOpen(true)}
+              className="pointer-events-auto flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-orange-50/95 backdrop-blur-md text-orange-800 border border-orange-200 shadow-md text-xs font-extrabold hover:bg-orange-100 active:scale-95 transition-all cursor-pointer"
             >
-              <BarChart3 className="w-4 h-4" />
-              <span>{show3DBars ? 'Tắt cột 3D' : 'Cột 3D'}</span>
+              <Dices className="w-4 h-4 text-orange-600" />
+              <span>Hôm nay ăn gì?</span>
             </button>
           ) : (
             <div className="bg-white/85 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-md border border-white/80 text-xs font-semibold text-slate-700">
@@ -514,12 +613,43 @@ export default function App() {
       {/* Quick Add, Lazy Modals & Undo Delete Toast */}
       <QuickAddModal />
       <Suspense fallback={null}>
-        {reportOpen && <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} />}
+        {reportOpen && (
+          <ReportModal
+            open={reportOpen}
+            onClose={() => setReportOpen(false)}
+            onCapturePostcard={() => void handleCapturePostcard()}
+          />
+        )}
         {recurringOpen && (
           <RecurringModal open={recurringOpen} onClose={() => setRecurringOpen(false)} />
         )}
         {settingsOpen && (
           <FamilySettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        )}
+        {goalOpen && (
+          <DreamGoalModal
+            open={goalOpen}
+            totalSavings={cumulativeSavings}
+            onClose={() => setGoalOpen(false)}
+          />
+        )}
+        {mealOpen && (
+          <MealSpinnerModal
+            open={mealOpen}
+            onClose={() => setMealOpen(false)}
+            onLogMeal={() => {
+              setMealOpen(false);
+              openQuickAdd({ zone: 'home', category: 'food' });
+            }}
+          />
+        )}
+        {postcard && (
+          <PostcardModal
+            dataUrl={postcard.dataUrl}
+            blob={postcard.blob}
+            fileName={`dao-gia-dinh-${session.family_code}-T${selectedMonth + 1}-${selectedYear}.png`}
+            onClose={() => setPostcard(null)}
+          />
         )}
       </Suspense>
       <UndoToast />

@@ -15,6 +15,7 @@ import { GlbModel } from './GlbModel';
 import { ResponsiveFov } from './ResponsiveFov';
 import { CanvasPerf } from './CanvasPerf';
 import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG, usePageVisible } from '../../lib/devicePerf';
+import { computeMonthlyAwards } from '../../lib/funInsights';
 
 interface CharacterStage3DProps {
   activeMember: MemberFilter;
@@ -38,6 +39,10 @@ export function CharacterStage3D({
   const pageVisible = usePageVisible();
   const memberNames = useFinanceStore((s) => s.memberNames);
   const ecoMode = useFinanceStore((s) => s.ecoMode);
+  const { topSaverId } = useMemo(
+    () => computeMonthlyAwards(transactions, memberNames),
+    [transactions, memberNames]
+  );
   const memberTotals = useMemo(
     () =>
       FAMILY_MEMBERS.reduce<Record<MemberId, number>>(
@@ -112,6 +117,7 @@ export function CharacterStage3D({
               <ChibiCharacter
                 member={member}
                 isSelected={isSelected}
+                hasCrown={topSaverId === member.id}
                 position={[0, 0.05, 0]}
                 onClick={() => onSelectMember(member.id)}
               />

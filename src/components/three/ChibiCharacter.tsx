@@ -1,12 +1,14 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { RoundedBox } from '@react-three/drei';
+import { Html, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FamilyMember } from '../../types/finance';
 
 interface ChibiCharacterProps {
   member: FamilyMember;
   isSelected?: boolean;
+  hasCrown?: boolean;
+  speechText?: string | null;
   position?: [number, number, number];
   rotation?: [number, number, number];
   scale?: number;
@@ -16,6 +18,8 @@ interface ChibiCharacterProps {
 export function ChibiCharacter({
   member,
   isSelected = false,
+  hasCrown = false,
+  speechText = null,
   position = [0, 0, 0],
   rotation = [0, 0, 0],
   scale = 1,
@@ -211,6 +215,39 @@ export function ChibiCharacter({
               <meshStandardMaterial color="#334155" metalness={0.4} roughness={0.3} />
             </mesh>
           </group>
+        )}
+        {/* Cute 3D Golden Crown for Monthly Top Saver ("Vua Giữ Tiền") */}
+        {hasCrown && (
+          <group position={[0, isKid ? 0.48 : 0.44, 0]}>
+            <mesh>
+              <cylinderGeometry args={[0.17, 0.13, 0.14, 6]} />
+              <meshStandardMaterial
+                color="#facc15"
+                emissive="#f59e0b"
+                emissiveIntensity={0.3}
+                metalness={0.75}
+                roughness={0.2}
+              />
+            </mesh>
+            {[0, 1, 2, 3].map((i) => {
+              const a = (i / 4) * Math.PI * 2;
+              return (
+                <mesh key={i} position={[Math.cos(a) * 0.14, 0.09, Math.sin(a) * 0.14]}>
+                  <sphereGeometry args={[0.032, 6, 6]} />
+                  <meshStandardMaterial color="#fef08a" emissive="#facc15" emissiveIntensity={0.45} />
+                </mesh>
+              );
+            })}
+          </group>
+        )}
+
+        {/* Crisp solid-background Speech Bubble (no backdrop-blur for 60fps mobile!) */}
+        {speechText && (
+          <Html position={[0, 0.85, 0]} center zIndexRange={[18, 0]}>
+            <div className="pointer-events-none max-w-[190px] px-3 py-1.5 rounded-2xl bg-white/95 text-slate-800 text-[11px] font-bold leading-snug text-center shadow-lg border border-slate-200/90 will-change-transform">
+              {speechText}
+            </div>
+          </Html>
         )}
       </group>
     </group>

@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { BatteryCharging, Check, Copy, Download, LogOut, Settings, Shield, X } from 'lucide-react';
+import {
+  BatteryCharging,
+  Check,
+  Copy,
+  Download,
+  LogOut,
+  Settings,
+  Shield,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { FAMILY_MEMBERS, type MemberId } from '../../types/finance';
 import { useFinanceStore } from '../../store/useFinanceStore';
@@ -16,7 +27,9 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
     memberNames,
     transactions,
     ecoMode,
+    soundMuted,
     setEcoMode,
+    setSoundMuted,
     updateFamilySettings,
     leaveFamily,
   } = useFinanceStore(
@@ -25,7 +38,9 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
       memberNames: s.memberNames,
       transactions: s.transactions,
       ecoMode: s.ecoMode,
+      soundMuted: s.soundMuted,
       setEcoMode: s.setEcoMode,
+      setSoundMuted: s.setSoundMuted,
       updateFamilySettings: s.updateFamilySettings,
       leaveFamily: s.leaveFamily,
     }))
@@ -207,6 +222,38 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
               <span
                 className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
                   ecoMode ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Sound Effects Mute Toggle (Office-friendly) */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                {soundMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-slate-900">
+                  Âm thanh hiệu ứng vui (Web Audio)
+                </div>
+                <p className="text-[11px] font-medium text-slate-500 leading-snug">
+                  Tiếng xu keng, còi xe, lửa khinh khí cầu (tắt khi ngồi văn phòng)
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!soundMuted}
+              onClick={() => setSoundMuted(!soundMuted)}
+              className={`relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer ${
+                !soundMuted ? 'bg-sky-500' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                  !soundMuted ? 'translate-x-6' : 'translate-x-1'
                 }`}
               />
             </button>

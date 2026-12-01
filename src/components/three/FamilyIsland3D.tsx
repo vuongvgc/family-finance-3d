@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
@@ -7,6 +7,7 @@ import {
   FAMILY_MEMBERS,
   ZONES,
   formatShortVND,
+  type DreamGoal,
   type MemberFilter,
   type Transaction,
   type ZoneId,
@@ -31,17 +32,24 @@ import { CutePet3D } from './CutePet3D';
 import { HologramBars3D } from './HologramBars3D';
 import { Fireworks3D } from './Fireworks3D';
 import { IslandVillageProps } from './IslandVillageProps';
+import { DreamTree3D } from './DreamTree3D';
+import { computeMonthlyAwards, pickChibiQuote } from '../../lib/funInsights';
+import { IS_MOBILE_DEVICE } from '../../lib/devicePerf';
+import { playSparkleSound } from '../../lib/soundEffects';
 
 interface FamilyIsland3DProps {
   activeMember: MemberFilter;
   selectedZone: ZoneId | null;
   transactions: Transaction[];
+  cumulativeSavings: number;
+  dreamGoal: DreamGoal;
   monthlyBudget: number;
   selectedMonth: number;
   timeOfDay?: TimeOfDay;
   show3DBars?: boolean;
   ecoMode?: boolean;
   onSelectZone: (zone: ZoneId | null) => void;
+  onOpenGoal: () => void;
 }
 
 const CAMERA_PRESETS: Record<
@@ -164,13 +172,20 @@ export function FamilyIsland3D({
   activeMember,
   selectedZone,
   transactions,
+  cumulativeSavings,
+  dreamGoal,
   monthlyBudget,
   selectedMonth,
   timeOfDay = 'day',
   show3DBars = false,
   ecoMode = false,
   onSelectZone,
+  onOpenGoal,
 }: FamilyIsland3DProps) {
+  const [speechText, setSpeechText] = useState<string | null>(null);
+  const quoteSeedRef = useRef(0);
+  const speechTimerRef = useRef<number | null>(null);
+  const memberNames = useFinanceStore((s) => s.memberNames);
   const filteredTx = useMemo(
     () =>
       activeMember === 'all'
@@ -209,11 +224,53 @@ export function FamilyIsland3D({
   );
 
   const lastBurst = useFinanceStore((s) => s.lastBurst);
+  const { topSaverId } = useMemo(
+    () => computeMonthlyAwards(transactions, memberNames),
+    [transactions, memberNames]
+  );
+
   const isOverBudget = totalSpent > monthlyBudget;
+  const budgetPct = Math.round((totalSpent / Math.max(1, monthlyBudget)) * 100);
   const sky = getSkyColors(timeOfDay, isOverBudget);
   const seasonMeta = getSeasonMeta(selectedMonth);
   const activeMemberObj =
-    activeMember === 'all' ? null : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? null;
+    activeMember === 'all'
+      ? FAMILY_MEMBERS.find((m) => m.id === topSaverId) ?? FAMILY_MEMBERS[2]
+      : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? FAMILY_MEMBERS[0];
+
+  const showBubbleBriefly = (zoneOverride?: ZoneId | null) => {
+    quoteSeedRef.current += 1;
+    const text = pickChibiQuote({
+      memberId: activeMemberObj.id,
+      budgetPct,
+      totalSavings: cumulativeSavings,
+      lastZone: zoneOverride,
+      seed: quoteSeedRef.current,
+    });
+    setSpeechText(text);
+    if (speechTimerRef.current) window.clearTimeout(speechTimerRef.current);
+    speechTimerRef.current = window.setTimeout(() => setSpeechText(null), 3500);
+  };
+
+  // Trigger a cheerful speech bubble right after logging a transaction!
+  useEffect(() => {
+    if (!lastBurst) return;
+    showBubbleBriefly(lastBurst.zone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastBurst?.id]);
+
+  // Desktop-only gentle periodic speech bubble every 13s (Mobile stays clutter-free: tap-only!)
+  useEffect(() => {
+    if (IS_MOBILE_DEVICE || ecoMode) return;
+    const id = window.setInterval(() => {
+      showBubbleBriefly(null);
+    }, 13000);
+    return () => {
+      window.clearInterval(id);
+      if (speechTimerRef.current) window.clearTimeout(speechTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeMemberObj.id, budgetPct, ecoMode]);
 
   return (
     <>
@@ -256,7 +313,8 @@ export function FamilyIsland3D({
           rotation={[0, 0.12, 0]}
           isSelected={selectedZone === 'home'}
           onSelect={() => onSelectZone('home')}
-          savingsRatio={totalSavings / 10_000_000}
+          savingsRatio={cumulativeSavings / Math.max(1, dreamGoal.target)}
+          totalSavings={cumulativeSavings}
         />
         <ZoneLabel
           zoneId="home"
@@ -341,20 +399,29 @@ export function FamilyIsland3D({
           onSelect={() => onSelectZone('travel')}
         />
 
-        {/* Active Spender mini avatar standing on the garden path */}
-        {activeMemberObj && (
-          <ChibiCharacter
-            member={activeMemberObj}
-            isSelected={true}
-            position={[-1.1, 0.04, 0.95]}
-            rotation={[0, 0.45, 0]}
-            scale={0.62}
-          />
-        )}
+        {/* Active/Crowned Family Member standing on garden path (tap for funny speech bubble!) */}
+        <ChibiCharacter
+          member={activeMemberObj}
+          isSelected={activeMember !== 'all'}
+          hasCrown={topSaverId === activeMemberObj.id}
+          speechText={speechText}
+          position={[-1.1, 0.04, 0.95]}
+          rotation={[0, 0.45, 0]}
+          scale={0.62}
+          onClick={() => {
+            playSparkleSound();
+            showBubbleBriefly(null);
+          }}
+        />
 
-        {/* Decorative Stylized Trees (back-right tree replaced by Kenney Windmill!) */}
+        {/* Decorative Trees + 3D Dream Goal Tree (replaces center-back tree to keep island spacious!) */}
         <StylizedTree position={[-3.9, 0, -2.9]} scale={1.15} />
-        <StylizedTree position={[1.0, 0, -3.0]} scale={0.95} />
+        <DreamTree3D
+          position={[1.0, 0, -3.0]}
+          totalSavings={cumulativeSavings}
+          dreamGoal={dreamGoal}
+          onOpenGoal={onOpenGoal}
+        />
         <StylizedTree position={[3.9, 0, 2.8]} scale={0.85} />
 
         {/* Kenney Fences, Streetlamps, Windmill, Savings Balloon & Budget Rainbow/Rain */}

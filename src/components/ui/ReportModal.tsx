@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Download, Eye, EyeOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { BarChart3, Camera, Download, Eye, EyeOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   CATEGORIES,
@@ -15,15 +15,17 @@ import {
   useFinanceStore,
 } from '../../store/useFinanceStore';
 import { exportTransactionsToCSV } from '../../lib/csvExport';
+import { computeMonthlyAwards } from '../../lib/funInsights';
 
 const SEARCH_PAGE_SIZE = 40;
 
 interface ReportModalProps {
   open: boolean;
   onClose: () => void;
+  onCapturePostcard?: () => void;
 }
 
-export function ReportModal({ open, onClose }: ReportModalProps) {
+export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalProps) {
   const {
     session,
     transactions,
@@ -150,6 +152,11 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
     [periodTx]
   );
 
+  const { awards } = useMemo(
+    () => computeMonthlyAwards(periodTx, memberNames),
+    [periodTx, memberNames]
+  );
+
   const searchedList = useMemo(() => {
     const q = query.trim().toLowerCase();
     const base = periodTx.filter((t) => (showIncome ? true : !isIncomeTransaction(t)));
@@ -212,10 +219,23 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
           </div>
 
           <div className="flex items-center gap-1.5">
+            {onCapturePostcard && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  setTimeout(() => onCapturePostcard(), 120);
+                }}
+                className="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold cursor-pointer"
+                title="Chụp Bưu Thiếp Đảo 3D gửi Zalo"
+              >
+                <Camera className="w-3.5 h-3.5" /> Bưu thiếp
+              </button>
+            )}
             <button
               type="button"
               onClick={handleExport}
-              className="flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold cursor-pointer"
               title="Tải file Excel (.csv)"
             >
               <Download className="w-3.5 h-3.5" /> Excel
@@ -440,6 +460,31 @@ export function ReportModal({ open, onClose }: ReportModalProps) {
                 </div>
               </div>
             </div>
+
+            {/* Playful Monthly Family Awards */}
+            {awards.length > 0 && (
+              <div>
+                <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-400 mb-2">
+                  🏆 Danh hiệu vui {periodLabel}
+                </h3>
+                <div className="grid grid-cols-2 gap-2">
+                  {awards.map((aw) => (
+                    <div
+                      key={aw.id}
+                      className={`p-2.5 rounded-2xl border ${aw.badgeClass}`}
+                    >
+                      <div className="text-[11px] font-extrabold">
+                        {aw.emoji} {aw.title}
+                      </div>
+                      <div className="text-xs font-black mt-0.5 truncate">
+                        {aw.memberEmoji} {aw.memberName}
+                      </div>
+                      <div className="text-[10px] font-semibold opacity-75">{aw.detail}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Breakdown by 6 Zones */}
             <div>

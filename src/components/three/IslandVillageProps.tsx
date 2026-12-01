@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GlbModel } from './GlbModel';
 import type { TimeOfDay } from './SceneLighting';
 import { PARTICLE_SCALE } from '../../lib/devicePerf';
+import { playWhooshSound } from '../../lib/soundEffects';
 
 const RAIN_GEO = new THREE.CylinderGeometry(0.015, 0.015, 0.28, 5);
 const RAIN_MAT = new THREE.MeshBasicMaterial({ color: '#93c5fd', transparent: true, opacity: 0.65 });
@@ -25,25 +26,52 @@ interface IslandVillageProps {
   savingsRatio: number; // 0..1+
 }
 
-/** Colorful 3D Hot Air Balloon that rises higher as monthly savings grow! */
+/** Colorful 3D Hot Air Balloon — tap to fire the burner & soar higher! */
 function SavingsHotAirBalloon({ savingsRatio }: { savingsRatio: number }) {
   const ref = useRef<THREE.Group>(null);
+  const flameRef = useRef<THREE.Mesh>(null);
+  const boostUntil = useRef(0);
   const clamped = Math.min(1.5, Math.max(0, savingsRatio));
   const targetY = 3.0 + clamped * 1.4;
 
   useFrame(({ clock }) => {
     if (!ref.current) return;
     const t = clock.getElapsedTime();
+    const isBoosting = t < boostUntil.current;
+    const desiredY = targetY + (isBoosting ? 1.05 : 0) + Math.sin(t * 1.1) * 0.2;
     ref.current.position.y = THREE.MathUtils.lerp(
       ref.current.position.y,
-      targetY + Math.sin(t * 1.1) * 0.2,
-      0.05
+      desiredY,
+      isBoosting ? 0.12 : 0.05
     );
     ref.current.rotation.y = Math.sin(t * 0.4) * 0.25;
+
+    if (flameRef.current) {
+      const targetFlame = isBoosting ? 2.1 + Math.sin(t * 32) * 0.3 : 1;
+      flameRef.current.scale.setScalar(
+        THREE.MathUtils.lerp(flameRef.current.scale.x, targetFlame, 0.2)
+      );
+    }
   });
 
   return (
-    <group ref={ref} position={[-5.0, targetY, -3.2]} scale={0.9}>
+    <group
+      ref={ref}
+      position={[-5.0, targetY, -3.2]}
+      scale={0.9}
+      onClick={(e) => {
+        e.stopPropagation();
+        boostUntil.current = performance.now() / 1000 + 1.8;
+        playWhooshSound();
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        document.body.style.cursor = 'auto';
+      }}
+    >
       <mesh position={[0, 0.85, 0]} castShadow scale={[1, 1.16, 1]}>
         <sphereGeometry args={[0.7, 20, 16]} />
         <meshStandardMaterial color="#f43f5e" roughness={0.35} />
@@ -56,9 +84,9 @@ function SavingsHotAirBalloon({ savingsRatio }: { savingsRatio: number }) {
         <cylinderGeometry args={[0.4, 0.2, 0.34, 16]} />
         <meshStandardMaterial color="#38bdf8" roughness={0.35} />
       </mesh>
-      <mesh position={[0, -0.02, 0]}>
+      <mesh ref={flameRef} position={[0, -0.02, 0]}>
         <sphereGeometry args={[0.09, 10, 10]} />
-        <meshStandardMaterial color="#fef08a" emissive="#f59e0b" emissiveIntensity={1.2} />
+        <meshStandardMaterial color="#fef08a" emissive="#f59e0b" emissiveIntensity={1.6} />
       </mesh>
       <RoundedBox args={[0.32, 0.25, 0.32]} radius={0.04} position={[0, -0.36, 0]} castShadow>
         <meshStandardMaterial color="#b45309" roughness={0.85} />

@@ -93,6 +93,11 @@ export const INCOME_CATEGORIES: IncomeCategoryMeta[] = [
   },
 ];
 
+export interface DreamGoal {
+  title: string;
+  target: number;
+}
+
 export interface FamilySession {
   id: string;
   family_code: string;

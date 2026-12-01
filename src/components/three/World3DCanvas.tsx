@@ -1,6 +1,6 @@
-import { Suspense, lazy } from 'react';
-import { Canvas } from '@react-three/fiber';
-import type { MemberFilter, Transaction, ZoneId } from '../../types/finance';
+import { Suspense, lazy, useEffect } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
+import type { DreamGoal, MemberFilter, Transaction, ZoneId } from '../../types/finance';
 import { FamilyIsland3D } from './FamilyIsland3D';
 import { CanvasPerf } from './CanvasPerf';
 import type { TimeOfDay } from './SceneLighting';
@@ -22,12 +22,39 @@ const TravelRoom3D = lazy(() =>
   import('./rooms/TravelRoom3D').then((m) => ({ default: m.TravelRoom3D }))
 );
 
+/**
+ * Registers an on-demand synchronous WebGL snapshot callback without needing preserveDrawingBuffer: true
+ * (keeps 100% mobile GPU fill-rate performance during normal gameplay!).
+ */
+function PostcardBridge({
+  onRegisterCapture,
+}: {
+  onRegisterCapture?: (fn: (() => string) | null) => void;
+}) {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+
+  useEffect(() => {
+    if (!onRegisterCapture) return;
+    onRegisterCapture(() => {
+      gl.render(scene, camera);
+      return gl.domElement.toDataURL('image/png');
+    });
+    return () => onRegisterCapture(null);
+  }, [gl, scene, camera, onRegisterCapture]);
+
+  return null;
+}
+
 interface World3DCanvasProps {
   activeWorld: 'island' | ZoneId;
   activeMember: MemberFilter;
   selectedZone: ZoneId | null;
   selectedCategory: string | null;
   transactions: Transaction[];
+  cumulativeSavings: number;
+  dreamGoal: DreamGoal;
   monthlyBudget: number;
   selectedMonth: number;
   timeOfDay: TimeOfDay;
@@ -36,6 +63,8 @@ interface World3DCanvasProps {
   ecoMode: boolean;
   onSelectZone: (zone: ZoneId | null) => void;
   onSelectCategory: (cat: string | null) => void;
+  onOpenGoal: () => void;
+  onRegisterCapture?: (fn: (() => string) | null) => void;
 }
 
 /**
@@ -48,6 +77,8 @@ export function World3DCanvas({
   selectedZone,
   selectedCategory,
   transactions,
+  cumulativeSavings,
+  dreamGoal,
   monthlyBudget,
   selectedMonth,
   timeOfDay,
@@ -56,6 +87,8 @@ export function World3DCanvas({
   ecoMode,
   onSelectZone,
   onSelectCategory,
+  onOpenGoal,
+  onRegisterCapture,
 }: World3DCanvasProps) {
   return (
     <Canvas
@@ -74,18 +107,22 @@ export function World3DCanvas({
       }}
     >
       <CanvasPerf ecoMode={ecoMode} paused={paused} />
+      <PostcardBridge onRegisterCapture={onRegisterCapture} />
 
       {activeWorld === 'island' && (
         <FamilyIsland3D
           activeMember={activeMember}
           selectedZone={selectedZone}
           transactions={transactions}
+          cumulativeSavings={cumulativeSavings}
+          dreamGoal={dreamGoal}
           monthlyBudget={monthlyBudget}
           selectedMonth={selectedMonth}
           timeOfDay={timeOfDay}
           show3DBars={show3DBars}
           ecoMode={ecoMode}
           onSelectZone={onSelectZone}
+          onOpenGoal={onOpenGoal}
         />
       )}
 

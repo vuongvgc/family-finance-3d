@@ -1,8 +1,10 @@
 import { Suspense, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Float, RoundedBox } from '@react-three/drei';
+import { Float, Html, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { GlbModel } from './GlbModel';
+import { playCoinSound } from '../../lib/soundEffects';
+import { formatShortVND } from '../../types/finance';
 
 interface InteractiveModelProps {
   position: [number, number, number];
@@ -46,10 +48,26 @@ export function CozyHouse({
   isSelected,
   onSelect,
   savingsRatio = 0.2,
-}: InteractiveModelProps & { savingsRatio?: number }) {
+  totalSavings = 0,
+}: InteractiveModelProps & { savingsRatio?: number; totalSavings?: number }) {
   const [hovered, setHovered] = useState(false);
+  const [piggyMsg, setPiggyMsg] = useState<string | null>(null);
+  const piggyRef = useRef<THREE.Group>(null);
+  const piggyHopUntil = useRef(0);
   const animRef = useHoverBounce(isSelected, hovered);
   const piggyScale = 0.85 + Math.min(savingsRatio, 1) * 0.5;
+  const basePiggyY = 0.25 * piggyScale;
+
+  useFrame(({ clock }) => {
+    const p = piggyRef.current;
+    if (!p) return;
+    const t = clock.getElapsedTime();
+    if (t < piggyHopUntil.current) {
+      p.position.y = basePiggyY + Math.abs(Math.sin(t * 15)) * 0.22;
+    } else if (Math.abs(p.position.y - basePiggyY) > 0.002) {
+      p.position.y = THREE.MathUtils.lerp(p.position.y, basePiggyY, 0.16);
+    }
+  });
 
   return (
     <group
@@ -74,8 +92,20 @@ export function CozyHouse({
           <GlbModel url="/models/city-suburban/house.glb" targetSize={2.75} />
         </Suspense>
 
-        {/* Cute 3D Piggy Bank on front lawn (grows with savings!) */}
-        <group position={[1.2, 0.25 * piggyScale, 1.05]} scale={piggyScale * 0.88} rotation={[0, -0.45, 0]}>
+        {/* Interactive 3D Piggy Bank on front lawn (tap to jingle coins & preview savings!) */}
+        <group
+          ref={piggyRef}
+          position={[1.2, basePiggyY, 1.05]}
+          scale={piggyScale * 0.88}
+          rotation={[0, -0.45, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            piggyHopUntil.current = performance.now() / 1000 + 0.65;
+            playCoinSound();
+            setPiggyMsg(`🐷 Bỏ heo: ${formatShortVND(totalSavings)}`);
+            setTimeout(() => setPiggyMsg(null), 2400);
+          }}
+        >
           <mesh castShadow scale={[1.25, 0.95, 0.95]}>
             <sphereGeometry args={[0.26, 20, 20]} />
             <meshStandardMaterial color="#f472b6" roughness={0.35} />
@@ -94,6 +124,13 @@ export function CozyHouse({
               <meshStandardMaterial color="#facc15" metalness={0.75} roughness={0.2} />
             </mesh>
           </Float>
+          {piggyMsg && (
+            <Html position={[0, 0.9, 0]} center zIndexRange={[18, 0]}>
+              <div className="pointer-events-none px-2.5 py-1 rounded-full bg-pink-600 text-white text-[11px] font-extrabold shadow-lg whitespace-nowrap will-change-transform">
+                {piggyMsg}
+              </div>
+            </Html>
+          )}
         </group>
       </group>
     </group>
