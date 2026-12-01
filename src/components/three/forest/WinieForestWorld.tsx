@@ -1,9 +1,9 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Float, OrbitControls, RoundedBox } from '@react-three/drei';
+import { ContactShadows, Float, OrbitControls, RoundedBox, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { ArrowLeft, Headphones, RotateCcw, Volume2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Headphones, Moon, RotateCcw, Sun, Volume2 } from 'lucide-react';
 import { FAMILY_MEMBERS } from '../../../types/finance';
 import { useFinanceStore } from '../../../store/useFinanceStore';
 import { ChibiCharacter } from '../ChibiCharacter';
@@ -12,10 +12,19 @@ import { SceneLighting } from '../SceneLighting';
 import { ResponsiveFov } from '../ResponsiveFov';
 import { CanvasPerf } from '../CanvasPerf';
 import { Fireworks3D } from '../Fireworks3D';
-import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG, usePageVisible } from '../../../lib/devicePerf';
+import {
+  ChimneySmoke,
+  ForestStreamAndBridge,
+  HoppingWhiteRabbit,
+  ProminentFriendlyWolf,
+  WoodsmanHunter,
+} from './ForestCharacters';
+import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG, PARTICLE_SCALE, usePageVisible } from '../../../lib/devicePerf';
 import { playCoinSound, playSparkleSound } from '../../../lib/soundEffects';
 import {
   playBirdChirp,
+  playWaterBloop,
+  playWolfPlayful,
   speakForestVocab,
   speakSingle,
   stopForestSpeech,
@@ -73,6 +82,20 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     en: 'Little Bird',
     colorClass: 'bg-cyan-50 border-cyan-200 text-cyan-900',
   },
+  rabbit: {
+    key: 'rabbit',
+    emoji: '🐇',
+    vi: 'Con Thỏ Trắng',
+    en: 'White Rabbit',
+    colorClass: 'bg-pink-50 border-pink-200 text-pink-900',
+  },
+  fish: {
+    key: 'fish',
+    emoji: '🐟',
+    vi: 'Con Cá Vàng',
+    en: 'Golden Fish',
+    colorClass: 'bg-sky-50 border-sky-200 text-sky-900',
+  },
   pine_tree: {
     key: 'pine_tree',
     emoji: '🌲',
@@ -86,6 +109,13 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
     vi: 'Chú Sói Xám',
     en: 'Friendly Wolf',
     colorClass: 'bg-slate-100 border-slate-300 text-slate-900',
+  },
+  woodsman: {
+    key: 'woodsman',
+    emoji: '🪓',
+    vi: 'Bác Thợ Săn',
+    en: 'Kind Woodsman',
+    colorClass: 'bg-emerald-50 border-emerald-300 text-emerald-900',
   },
   sun: {
     key: 'sun',
@@ -103,16 +133,56 @@ const VOCAB_CATALOG: Record<string, VocabItem> = {
   },
 };
 
-const QUIZ_KEYS = ['butterfly', 'yellow_flower', 'red_flower', 'mushroom', 'bird', 'wolf', 'grandma'];
+const QUIZ_KEYS = [
+  'butterfly',
+  'rabbit',
+  'fish',
+  'mushroom',
+  'bird',
+  'wolf',
+  'woodsman',
+  'grandma',
+];
 const COUNT_VI = ['Một', 'Hai', 'Ba', 'Bốn', 'Năm'];
 const COUNT_EN = ['One', 'Two', 'Three', 'Four', 'Five'];
 
 const APPLE_SPOTS: [number, number, number][] = [
-  [-2.2, 0.24, 3.6],
-  [2.5, 0.24, 2.2],
-  [-3.2, 0.24, 0.4],
-  [2.8, 0.24, -1.6],
-  [-1.6, 0.24, -3.1],
+  [-2.0, 0.24, 3.8],
+  [2.3, 0.24, 2.5],
+  [-3.2, 0.24, -0.2],
+  [2.6, 0.24, -2.6],
+  [-1.6, 0.24, -3.5],
+];
+
+const STORY_SCENES: {
+  pos: [number, number];
+  caption: string;
+  viSpeech: string;
+  shooWolf?: boolean;
+  celebrate?: boolean;
+}[] = [
+  {
+    pos: [0, 4.6],
+    caption: '📖 Cảnh 1/4: Winie quàng khăn đỏ mang táo đi thăm Bà Ngoại...',
+    viSpeech: 'Ngày xửa ngày xưa, cô bé Winie quàng khăn đỏ mang giỏ táo thơm đi thăm Bà Ngoại.',
+  },
+  {
+    pos: [-1.4, 2.2],
+    caption: '📖 Cảnh 2/4: Qua vườn hoa vàng gặp Thỏ Trắng và Đàn Cá bơi...',
+    viSpeech: 'Đi qua vườn hoa vàng và cây cầu gỗ, Winie gặp bạn Thỏ Trắng và đàn cá vàng đang bơi.',
+  },
+  {
+    pos: [0.0, -1.2],
+    caption: '📖 Cảnh 3/4: Chú Sói Xám ra trêu, Bác Thợ Săn liền đuổi Sói đi!',
+    viSpeech: 'Chợt chú Sói Xám ló ra trêu! May quá có Bác Thợ Săn hiền lành ra đuổi Sói chạy tọt vào bụi cây!',
+    shooWolf: true,
+  },
+  {
+    pos: [0, -4.3],
+    caption: '📖 Cảnh 4/4: Winie tới Nhà Bà Ngoại an toàn! Hoan hô! 🎉',
+    viSpeech: 'Cuối cùng Winie đã tới nhà Bà Ngoại an toàn! Bà Ngoại ôm Winie khen con thật dũng cảm! Hoan hô!',
+    celebrate: true,
+  },
 ];
 
 const WINIE_MEMBER = FAMILY_MEMBERS.find((m) => m.id === 'winie')!;
@@ -229,12 +299,10 @@ function ForestBird({
         <sphereGeometry args={[0.13, 12, 12]} />
         <meshStandardMaterial color="#0ea5e9" roughness={0.45} />
       </mesh>
-      {/* Cute Yellow Beak */}
       <mesh position={[0, 0.17, 0.26]} rotation={[Math.PI / 2, 0, 0]}>
         <coneGeometry args={[0.045, 0.1, 6]} />
         <meshStandardMaterial color="#facc15" />
       </mesh>
-      {/* Eyes */}
       <mesh position={[-0.055, 0.21, 0.22]}>
         <sphereGeometry args={[0.022, 6, 6]} />
         <meshStandardMaterial color="#0f172a" />
@@ -242,87 +310,6 @@ function ForestBird({
       <mesh position={[0.055, 0.21, 0.22]}>
         <sphereGeometry args={[0.022, 6, 6]} />
         <meshStandardMaterial color="#0f172a" />
-      </mesh>
-    </group>
-  );
-}
-
-/** Playful, non-scary Friendly Gray Wolf peeking behind a bush! */
-function FriendlyWolf({
-  position,
-  onTap,
-}: {
-  position: [number, number, number];
-  onTap: () => void;
-}) {
-  const ref = useRef<THREE.Group>(null);
-  const giggleUntil = useRef(0);
-
-  useFrame(({ clock }) => {
-    if (!ref.current) return;
-    const t = clock.getElapsedTime();
-    const isGiggling = t < giggleUntil.current;
-    ref.current.position.y =
-      position[1] + (isGiggling ? Math.abs(Math.sin(t * 16)) * 0.35 : Math.sin(t * 2) * 0.03);
-    ref.current.rotation.y = isGiggling ? Math.sin(t * 12) * 0.45 : Math.sin(t * 0.8) * 0.2 - 0.5;
-  });
-
-  return (
-    <group
-      ref={ref}
-      position={position}
-      onClick={(e) => {
-        e.stopPropagation();
-        giggleUntil.current = performance.now() / 1000 + 1.2;
-        onTap();
-      }}
-      onPointerOver={(e) => {
-        e.stopPropagation();
-        document.body.style.cursor = 'pointer';
-      }}
-      onPointerOut={() => {
-        document.body.style.cursor = 'auto';
-      }}
-    >
-      {/* Cute Wolf Body */}
-      <RoundedBox args={[0.42, 0.34, 0.62]} radius={0.1} position={[0, 0.28, 0]} castShadow>
-        <meshStandardMaterial color="#64748b" roughness={0.75} />
-      </RoundedBox>
-      {/* Wolf Head */}
-      <RoundedBox args={[0.38, 0.34, 0.34]} radius={0.1} position={[0, 0.54, 0.28]} castShadow>
-        <meshStandardMaterial color="#64748b" roughness={0.75} />
-      </RoundedBox>
-      {/* Light Snout */}
-      <RoundedBox args={[0.18, 0.13, 0.18]} radius={0.05} position={[0, 0.48, 0.48]}>
-        <meshStandardMaterial color="#e2e8f0" roughness={0.7} />
-      </RoundedBox>
-      {/* Big Cute Nose */}
-      <mesh position={[0, 0.52, 0.58]}>
-        <sphereGeometry args={[0.045, 8, 8]} />
-        <meshStandardMaterial color="#0f172a" />
-      </mesh>
-      {/* Friendly Eyes */}
-      <mesh position={[-0.1, 0.6, 0.44]}>
-        <sphereGeometry args={[0.035, 8, 8]} />
-        <meshStandardMaterial color="#0f172a" />
-      </mesh>
-      <mesh position={[0.1, 0.6, 0.44]}>
-        <sphereGeometry args={[0.035, 8, 8]} />
-        <meshStandardMaterial color="#0f172a" />
-      </mesh>
-      {/* Pointy Ears */}
-      <mesh position={[-0.12, 0.78, 0.25]} rotation={[0, 0, 0.15]}>
-        <coneGeometry args={[0.08, 0.2, 4]} />
-        <meshStandardMaterial color="#475569" />
-      </mesh>
-      <mesh position={[0.12, 0.78, 0.25]} rotation={[0, 0, -0.15]}>
-        <coneGeometry args={[0.08, 0.2, 4]} />
-        <meshStandardMaterial color="#475569" />
-      </mesh>
-      {/* Fluffy Tail */}
-      <mesh position={[0, 0.38, -0.38]} rotation={[-0.6, 0, 0]}>
-        <capsuleGeometry args={[0.07, 0.22, 4, 8]} />
-        <meshStandardMaterial color="#94a3b8" />
       </mesh>
     </group>
   );
@@ -372,7 +359,7 @@ function CollectibleApple({
   );
 }
 
-/** Interactive Bouncy Kenney Nature Prop (Flower, Mushroom, Pine Tree) */
+/** Interactive Bouncy Kenney Nature Prop */
 function InteractiveNatureProp({
   url,
   position,
@@ -448,7 +435,6 @@ function WalkingWinieRig({
   const keysRef = useRef<Record<string, boolean>>({});
   const { camera } = useThree();
 
-  // Desktop keyboard WASD / Arrow support
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       keysRef.current[e.key.toLowerCase()] = true;
@@ -464,7 +450,6 @@ function WalkingWinieRig({
     };
   }, []);
 
-  // Mark moving whenever a new target is tapped
   useEffect(() => {
     arrivedRef.current = false;
   }, [targetPos]);
@@ -536,7 +521,9 @@ function WalkingWinieRig({
     }
 
     if (winieGroupRef.current) {
-      winieGroupRef.current.position.set(cur.x, 0, cur.z);
+      // Gently step up slightly when walking across the wooden bridge (z near 0.75, |x| < 1.1)
+      const onBridge = Math.abs(cur.z - 0.75) < 0.9 && Math.abs(cur.x) < 1.15;
+      winieGroupRef.current.position.set(cur.x, onBridge ? 0.14 : 0, cur.z);
     }
 
     const nextAction: 'idle' | 'walk' | 'cheer' = isMoving
@@ -548,7 +535,6 @@ function WalkingWinieRig({
       setActionState(nextAction);
     }
 
-    // Ground target ripple indicator
     if (rippleRef.current) {
       rippleRef.current.visible = !arrivedRef.current;
       if (!arrivedRef.current) {
@@ -558,7 +544,6 @@ function WalkingWinieRig({
       }
     }
 
-    // Smooth Follow Camera keeps Winie centered comfortably on screen!
     if (controlsRef.current) {
       const prevTarget = controlsRef.current.target.clone();
       controlsRef.current.target.lerp(new THREE.Vector3(cur.x, 0.75, cur.z), 0.08);
@@ -579,7 +564,6 @@ function WalkingWinieRig({
         />
       </group>
 
-      {/* Golden ground tap target ring */}
       <mesh ref={rippleRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
         <ringGeometry args={[0.28, 0.42, 20]} />
         <meshBasicMaterial color="#facc15" transparent opacity={0.85} />
@@ -606,26 +590,36 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
   const pageVisible = usePageVisible();
 
   const [lang, setLang] = useState<ForestLang>('both');
+  const [fireflyMode, setFireflyMode] = useState(false);
   const [targetPos, setTargetPos] = useState<[number, number]>([0, 5.2]);
   const [activeCard, setActiveCard] = useState<VocabItem | null>(null);
   const [speechText, setSpeechText] = useState<string | null>(
-    'Chạm vào hoa, bướm hay táo đỏ nha! 🧺'
+    'Chạm vào Thỏ, Sói, Bác Thợ Săn hay Táo Đỏ nha! 🧺'
   );
   const [collectedApples, setCollectedApples] = useState<number[]>([]);
   const [quizKey, setQuizKey] = useState<string | null>(null);
+  const [storyStep, setStoryStep] = useState<number | null>(null);
+  const [wolfShooed, setWolfShooed] = useState(false);
+  const [woodsmanCheering, setWoodsmanCheering] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
 
   const winiePosRef = useRef(new THREE.Vector3(0, 0, 5.2));
-  const pendingActionRef = useRef<(() => void) | null>(null);
   const cardTimerRef = useRef<number | null>(null);
+  const storyTimersRef = useRef<number[]>([]);
+
+  const clearStoryTimers = useCallback(() => {
+    storyTimersRef.current.forEach((id) => window.clearTimeout(id));
+    storyTimersRef.current = [];
+  }, []);
 
   useEffect(() => {
-    const t = window.setTimeout(() => setSpeechText(null), 3200);
+    const t = window.setTimeout(() => setSpeechText(null), 3400);
     return () => {
       window.clearTimeout(t);
+      clearStoryTimers();
       stopForestSpeech();
     };
-  }, []);
+  }, [clearStoryTimers]);
 
   const showCard = useCallback((item: VocabItem, customSpeech?: string) => {
     setActiveCard(item);
@@ -633,90 +627,102 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
     if (cardTimerRef.current) window.clearTimeout(cardTimerRef.current);
     cardTimerRef.current = window.setTimeout(() => {
       setSpeechText(null);
-    }, 3200);
+    }, 3400);
+  }, []);
+
+  const shooWolfPlayfully = useCallback(() => {
+    setWoodsmanCheering(true);
+    setWolfShooed(true);
+    setTimeout(() => setWoodsmanCheering(false), 1800);
+    setTimeout(() => setWolfShooed(false), 5200);
   }, []);
 
   const triggerVocabInteraction = useCallback(
     (vocabKey: string, pos: [number, number], extraFn?: () => void) => {
+      // Stop story mode if toddler taps freely
+      if (storyStep !== null) {
+        clearStoryTimers();
+        setStoryStep(null);
+      }
+
       const item = VOCAB_CATALOG[vocabKey];
       if (!item) return;
 
-      // Walk Winie slightly in front of the tapped object so she doesn't clip into it
       const cur = winiePosRef.current;
       const dx = pos[0] - cur.x;
       const dz = pos[1] - cur.z;
       const dist = Math.hypot(dx, dz) || 1;
-      const stopDist = Math.min(dist, Math.max(0, dist - 1.15));
+      const stopDist = Math.min(dist, Math.max(0, dist - 1.25));
       const destX = THREE.MathUtils.clamp(cur.x + (dx / dist) * stopDist, -7.8, 7.8);
       const destZ = THREE.MathUtils.clamp(cur.z + (dz / dist) * stopDist, -6.5, 7.5);
       setTargetPos([destX, destZ]);
 
-      const runFeedback = () => {
-        playSparkleSound();
-        extraFn?.();
+      playSparkleSound();
+      extraFn?.();
 
-        // Check Quiz mode first!
-        if (quizKey) {
-          if (vocabKey === quizKey) {
-            setCelebrating(true);
-            setTimeout(() => setCelebrating(false), 2600);
-            showCard(item, `🎉 Đúng rồi! ${item.vi}!`);
+      if (quizKey) {
+        if (vocabKey === quizKey) {
+          setCelebrating(true);
+          setTimeout(() => setCelebrating(false), 2600);
+          showCard(item, `🎉 Đúng rồi! ${item.vi}!`);
+          speakSingle(
+            lang === 'en'
+              ? `Awesome Winie! That is ${item.en}!`
+              : `Đúng rồi! Hoan hô Winie! Đây là ${item.vi}!`,
+            lang === 'en' ? 'en-US' : 'vi-VN'
+          );
+          setTimeout(() => {
+            const others = QUIZ_KEYS.filter((k) => k !== quizKey);
+            const next = others[Math.floor(Math.random() * others.length)];
+            setQuizKey(next);
+            const nextItem = VOCAB_CATALOG[next];
             speakSingle(
               lang === 'en'
-                ? `Awesome Winie! That is ${item.en}!`
-                : `Đúng rồi! Hoan hô Winie! Đây là ${item.vi}!`,
+                ? `Winie, where is ${nextItem.en}?`
+                : `Winie ơi, ${nextItem.vi} đâu rồi nhỉ?`,
               lang === 'en' ? 'en-US' : 'vi-VN'
             );
-            // Pick next quiz question after 2.4s
-            setTimeout(() => {
-              const others = QUIZ_KEYS.filter((k) => k !== quizKey);
-              const next = others[Math.floor(Math.random() * others.length)];
-              setQuizKey(next);
-              const nextItem = VOCAB_CATALOG[next];
-              speakSingle(
-                lang === 'en'
-                  ? `Winie, where is ${nextItem.en}?`
-                  : `Winie ơi, ${nextItem.vi} đâu rồi nhỉ?`,
-                lang === 'en' ? 'en-US' : 'vi-VN'
-              );
-            }, 2400);
-          } else {
-            const targetItem = VOCAB_CATALOG[quizKey];
-            showCard(item, `Đây là ${item.vi} nè! Tìm ${targetItem.vi} nha!`);
-            speakSingle(
-              lang === 'en'
-                ? `That is ${item.en}. Let's find ${targetItem.en}!`
-                : `Ồ đây là ${item.vi} nè, mình cùng tìm ${targetItem.vi} nhé!`,
-              lang === 'en' ? 'en-US' : 'vi-VN'
-            );
-          }
-          return;
-        }
-
-        // Standard learning mode: speak vocabulary in selected language!
-        if (vocabKey === 'wolf') {
-          showCard(item, '🐺 Sói ngoan lắm, không ăn thịt đâu! Hì hì!');
-          speakForestVocab('Chú Sói Xám! Sói ngoan lắm!', 'Friendly Wolf!', lang);
-        } else if (vocabKey === 'grandma') {
-          if (collectedApples.length >= 5) {
-            setCelebrating(true);
-            showCard(item, '👵 Bà Ngoại khen Winie giỏi quá! 🎉');
-            speakSingle('Winie giỏi quá! Bà Ngoại cảm ơn con đã mang 5 quả táo đỏ nhé!', 'vi-VN');
-          } else {
-            showCard(item, `🏡 Nhà Bà Ngoại! Hái đủ 5 quả táo nhé (${collectedApples.length}/5)`);
-            speakForestVocab(item.vi, item.en, lang);
-          }
+          }, 2400);
         } else {
-          showCard(item);
+          const targetItem = VOCAB_CATALOG[quizKey];
+          showCard(item, `Đây là ${item.vi} nè! Tìm ${targetItem.vi} nha!`);
+          speakSingle(
+            lang === 'en'
+              ? `That is ${item.en}. Let's find ${targetItem.en}!`
+              : `Ồ đây là ${item.vi} nè, mình cùng tìm ${targetItem.vi} nhé!`,
+            lang === 'en' ? 'en-US' : 'vi-VN'
+          );
+        }
+        return;
+      }
+
+      if (vocabKey === 'wolf') {
+        playWolfPlayful();
+        showCard(item, '🐺 Gâu ư! Sói Xám nè! Gọi Bác Thợ Săn đi!');
+        speakForestVocab('Chú Sói Xám! Sói ngoan lắm!', 'Friendly Wolf!', lang);
+      } else if (vocabKey === 'woodsman') {
+        shooWolfPlayfully();
+        showCard(item, '🪓 Bác Thợ Săn đuổi Sói đi rồi! Winie yên tâm nhé!');
+        speakForestVocab('Bác Thợ Săn! Bác bảo vệ Winie nhé!', 'Kind Woodsman!', lang);
+      } else if (vocabKey === 'fish') {
+        playWaterBloop();
+        showCard(item);
+        speakForestVocab(item.vi, item.en, lang);
+      } else if (vocabKey === 'grandma') {
+        if (collectedApples.length >= 5) {
+          setCelebrating(true);
+          showCard(item, '👵 Bà Ngoại khen Winie giỏi quá! 🎉');
+          speakSingle('Winie giỏi quá! Bà Ngoại cảm ơn con đã mang 5 quả táo đỏ nhé!', 'vi-VN');
+        } else {
+          showCard(item, `🏡 Nhà Bà Ngoại! Hái đủ 5 quả táo nhé (${collectedApples.length}/5)`);
           speakForestVocab(item.vi, item.en, lang);
         }
-      };
-
-      // Speak immediately so toddler gets instant tactile audio feedback while Winie runs over!
-      runFeedback();
-      pendingActionRef.current = null;
+      } else {
+        showCard(item);
+        speakForestVocab(item.vi, item.en, lang);
+      }
     },
-    [quizKey, lang, collectedApples.length, showCard]
+    [quizKey, lang, collectedApples.length, showCard, shooWolfPlayfully, storyStep, clearStoryTimers]
   );
 
   const handleCollectApple = useCallback(
@@ -753,6 +759,8 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
   );
 
   const toggleQuizMode = () => {
+    clearStoryTimers();
+    setStoryStep(null);
     if (quizKey) {
       setQuizKey(null);
       stopForestSpeech();
@@ -762,11 +770,39 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
     setQuizKey(first);
     const item = VOCAB_CATALOG[first];
     speakSingle(
-      lang === 'en'
-        ? `Winie, where is ${item.en}?`
-        : `Winie ơi, ${item.vi} đâu rồi nhỉ?`,
+      lang === 'en' ? `Winie, where is ${item.en}?` : `Winie ơi, ${item.vi} đâu rồi nhỉ?`,
       lang === 'en' ? 'en-US' : 'vi-VN'
     );
+  };
+
+  const toggleStoryMode = () => {
+    setQuizKey(null);
+    if (storyStep !== null) {
+      clearStoryTimers();
+      setStoryStep(null);
+      stopForestSpeech();
+      return;
+    }
+    clearStoryTimers();
+    STORY_SCENES.forEach((scene, idx) => {
+      const id = window.setTimeout(() => {
+        setStoryStep(idx);
+        setTargetPos(scene.pos);
+        setSpeechText(scene.caption);
+        if (scene.shooWolf) shooWolfPlayfully();
+        if (scene.celebrate) {
+          setCelebrating(true);
+          setTimeout(() => setCelebrating(false), 3200);
+        }
+        speakSingle(scene.viSpeech, 'vi-VN');
+      }, idx * 5800);
+      storyTimersRef.current.push(id);
+    });
+    const endId = window.setTimeout(() => {
+      setStoryStep(null);
+      setSpeechText(null);
+    }, STORY_SCENES.length * 5800 + 2500);
+    storyTimersRef.current.push(endId);
   };
 
   const cycleLang = () => {
@@ -780,6 +816,7 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
   };
 
   const quizItem = quizKey ? VOCAB_CATALOG[quizKey] : null;
+  const currentStory = storyStep !== null ? STORY_SCENES[storyStep] : null;
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-emerald-100 select-none">
@@ -792,11 +829,30 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
         className="w-full h-full touch-none"
       >
         <CanvasPerf ecoMode={ecoMode} paused={!pageVisible} />
-        <color attach="background" args={['#bae6fd']} />
-        <fog attach="fog" args={['#dcfce7', 16, 36]} />
+        <color attach="background" args={[fireflyMode ? '#1e1b4b' : '#bae6fd']} />
+        <fog attach="fog" args={[fireflyMode ? '#1e293b' : '#dcfce7', 16, 36]} />
 
-        <SceneLighting mood="sunny" sparkles={!ecoMode} ecoMode={ecoMode} sceneKey="winie-forest" />
+        <SceneLighting
+          mood="sunny"
+          timeOfDay={fireflyMode ? 'night' : 'day'}
+          sparkles={false}
+          ecoMode={ecoMode}
+          sceneKey={`winie-forest-${fireflyMode ? 'night' : 'day'}`}
+        />
         <ResponsiveFov desktopFov={44} mobileFov={58} />
+
+        {/* Magical Fireflies (Twilight) or Sunlit Pollen (Day) */}
+        {!ecoMode && (
+          <Sparkles
+            count={Math.max(16, Math.round((fireflyMode ? 65 : 28) * PARTICLE_SCALE))}
+            scale={[16, 4.5, 16]}
+            position={[0, 2.0, 0]}
+            size={fireflyMode ? 4.2 : 2.4}
+            speed={fireflyMode ? 0.5 : 0.3}
+            opacity={fireflyMode ? 0.9 : 0.55}
+            color={fireflyMode ? '#fde047' : '#fef08a'}
+          />
+        )}
 
         {/* Lush Fairytale Meadow Floor — Tap anywhere to walk Winie there! */}
         <mesh
@@ -805,28 +861,37 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
           receiveShadow
           onClick={(e) => {
             e.stopPropagation();
+            if (storyStep !== null) {
+              clearStoryTimers();
+              setStoryStep(null);
+            }
             const px = THREE.MathUtils.clamp(e.point.x, -7.8, 7.8);
             const pz = THREE.MathUtils.clamp(e.point.z, -6.5, 7.5);
             setTargetPos([px, pz]);
           }}
         >
           <circleGeometry args={[12.5, 36]} />
-          <meshStandardMaterial color="#86efac" roughness={0.9} />
+          <meshStandardMaterial color={fireflyMode ? '#3f6212' : '#86efac'} roughness={0.9} />
         </mesh>
 
-        {/* Winding Golden Trail from Entrance to Grandma's Cottage */}
+        {/* Winding Golden Trail */}
         {[
-          [0, 0.02, 5.2, 2.2, 3.0],
-          [-0.6, 0.02, 2.4, 1.9, 3.2],
-          [0.5, 0.02, -0.5, 1.9, 3.2],
-          [0, 0.02, -3.5, 2.2, 3.2],
+          [0, 0.02, 4.6, 2.1, 3.6],
+          [0, 0.02, -1.6, 2.0, 3.4],
+          [0, 0.02, -4.1, 2.2, 2.6],
         ].map(([x, y, z, w, l], i) => (
           <RoundedBox key={i} args={[w, 0.04, l]} radius={0.02} position={[x, y, z]} receiveShadow>
             <meshStandardMaterial color="#fde68a" roughness={0.92} />
           </RoundedBox>
         ))}
 
-        {/* Smiling Glowing Sun in the sky */}
+        {/* 🌊 SPARKLING FOREST STREAM + WOODEN FOOTBRIDGE + 3 SWIMMING FISH */}
+        <ForestStreamAndBridge
+          z={0.75}
+          onTapFish={() => triggerVocabInteraction('fish', [0, 1.8])}
+        />
+
+        {/* Smiling Sun (Day) or Glowing Moon (Firefly Twilight) */}
         <Float speed={1.2} floatIntensity={0.2} rotationIntensity={0}>
           <mesh
             position={[5.8, 6.4, -7.5]}
@@ -836,11 +901,15 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
             }}
           >
             <sphereGeometry args={[0.92, 18, 18]} />
-            <meshStandardMaterial color="#fef08a" emissive="#facc15" emissiveIntensity={0.85} />
+            <meshStandardMaterial
+              color={fireflyMode ? '#fef9c3' : '#fef08a'}
+              emissive="#facc15"
+              emissiveIntensity={fireflyMode ? 1.1 : 0.85}
+            />
           </mesh>
         </Float>
 
-        {/* 🏡 GRANDMA'S COTTAGE + WAVING GRANDMA AT END OF TRAIL */}
+        {/* 🏡 GRANDMA'S COTTAGE + CHIMNEY SMOKE + WAVING GRANDMA */}
         <group
           position={[0, 0, -6.2]}
           onClick={(e) => {
@@ -860,16 +929,48 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
             <GlbModel url="/models/city-suburban/fence.glb" position={[-2.6, 0, 1.2]} targetSize={1.5} />
             <GlbModel url="/models/city-suburban/fence.glb" position={[2.6, 0, 1.2]} targetSize={1.5} />
           </Suspense>
+
+          {/* Ghibli-style Rising White Chimney Smoke */}
+          <ChimneySmoke position={[0.75, 2.55, -0.35]} />
+
+          {/* Warm Cozy Window Glow in Firefly Twilight */}
+          {fireflyMode && (
+            <mesh position={[0, 1.05, 1.15]}>
+              <sphereGeometry args={[0.35, 10, 10]} />
+              <meshBasicMaterial color="#fde047" transparent opacity={0.35} depthWrite={false} />
+            </mesh>
+          )}
+
           <ChibiCharacter
             member={NGOAI_MEMBER}
-            actionState={collectedApples.length >= 5 ? 'cheer' : 'idle'}
+            actionState={collectedApples.length >= 5 || storyStep === 3 ? 'cheer' : 'idle'}
             position={[1.55, 0, 1.65]}
             rotation={[0, -0.35, 0]}
             scale={0.95}
           />
         </group>
 
-        {/* 🌲 KENNEY NATURE KIT PINE & OAK TREES framing the forest */}
+        {/* 🪓 KIND WOODSMAN HUNTER (Bác Thợ Săn — Dad protecting Winie!) */}
+        <WoodsmanHunter
+          position={[-2.4, 0, -1.65]}
+          isCheering={woodsmanCheering}
+          onTap={() => triggerVocabInteraction('woodsman', [-2.4, -1.65])}
+        />
+
+        {/* 🐺 PROMINENT FRIENDLY GRAY WOLF beside the trail (runs back when Woodsman shoos him!) */}
+        <ProminentFriendlyWolf
+          position={[2.35, 0, -1.35]}
+          isShooed={wolfShooed}
+          onTap={() => triggerVocabInteraction('wolf', [2.35, -1.35])}
+        />
+
+        {/* 🐇 HOPPING WHITE RABBIT near the yellow flowers */}
+        <HoppingWhiteRabbit
+          center={[-2.7, 0, 2.8]}
+          onTap={() => triggerVocabInteraction('rabbit', [-2.7, 2.8])}
+        />
+
+        {/* 🌲 KENNEY NATURE KIT PINE & OAK TREES */}
         {[
           { pos: [-5.8, 0, -4.5] as [number, number, number], url: '/models/nature/tree_pineDefaultA.glb', size: 3.4 },
           { pos: [5.6, 0, -4.2] as [number, number, number], url: '/models/nature/tree_pineDefaultA.glb', size: 3.2 },
@@ -887,83 +988,72 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
           />
         ))}
 
-        {/* 🌼 YELLOW FLOWERS & 🌺 RED FLOWERS (Kenney Nature Kit) */}
+        {/* 🌼 YELLOW & 🌺 RED FLOWERS */}
         <InteractiveNatureProp
           url="/models/nature/flower_yellowA.glb"
-          position={[-2.6, 0, 1.9]}
+          position={[-2.2, 0, 2.1]}
           targetSize={1.05}
-          onTap={() => triggerVocabInteraction('yellow_flower', [-2.6, 1.9])}
+          onTap={() => triggerVocabInteraction('yellow_flower', [-2.2, 2.1])}
         />
         <InteractiveNatureProp
           url="/models/nature/flower_yellowA.glb"
-          position={[2.9, 0, 3.9]}
+          position={[2.9, 0, 3.8]}
           targetSize={0.95}
-          onTap={() => triggerVocabInteraction('yellow_flower', [2.9, 3.9])}
+          onTap={() => triggerVocabInteraction('yellow_flower', [2.9, 3.8])}
         />
         <InteractiveNatureProp
           url="/models/nature/flower_redA.glb"
-          position={[2.4, 0, 0.2]}
+          position={[2.5, 0, 2.0]}
           targetSize={1.05}
-          onTap={() => triggerVocabInteraction('red_flower', [2.4, 0.2])}
+          onTap={() => triggerVocabInteraction('red_flower', [2.5, 2.0])}
         />
         <InteractiveNatureProp
           url="/models/nature/flower_redA.glb"
-          position={[-2.9, 0, -2.1]}
+          position={[-3.2, 0, -3.2]}
           targetSize={1.0}
-          onTap={() => triggerVocabInteraction('red_flower', [-2.9, -2.1])}
+          onTap={() => triggerVocabInteraction('red_flower', [-3.2, -3.2])}
         />
 
-        {/* 🍄 RED MUSHROOMS (Kenney Nature Kit) */}
+        {/* 🍄 RED MUSHROOMS */}
         <InteractiveNatureProp
           url="/models/nature/mushroom_redGroup.glb"
-          position={[-3.5, 0, 2.8]}
+          position={[-3.6, 0, 3.6]}
           targetSize={1.05}
-          onTap={() => triggerVocabInteraction('mushroom', [-3.5, 2.8])}
+          onTap={() => triggerVocabInteraction('mushroom', [-3.6, 3.6])}
         />
         <InteractiveNatureProp
           url="/models/nature/mushroom_redGroup.glb"
-          position={[3.5, 0, -2.8]}
+          position={[3.6, 0, -3.0]}
           targetSize={0.95}
-          onTap={() => triggerVocabInteraction('mushroom', [3.5, -2.8])}
+          onTap={() => triggerVocabInteraction('mushroom', [3.6, -3.0])}
         />
 
         {/* 🐦 LITTLE BLUE BIRD perched on a wooden log */}
-        <group position={[-3.8, 0, -0.8]} rotation={[0, 0.5, 0]}>
+        <group position={[3.8, 0, 2.6]} rotation={[0, -0.5, 0]}>
           <Suspense fallback={null}>
-            <GlbModel url="/models/nature/log.glb" targetSize={1.4} />
+            <GlbModel url="/models/nature/log.glb" targetSize={1.35} />
           </Suspense>
           <ForestBird
             position={[0, 0.42, 0]}
-            onTap={() => triggerVocabInteraction('bird', [-3.8, -0.8])}
-          />
-        </group>
-
-        {/* 🐺 FRIENDLY GRAY WOLF peeking playfully behind a bush */}
-        <group position={[4.1, 0, -0.8]}>
-          <Suspense fallback={null}>
-            <GlbModel url="/models/nature/plant_bush.glb" position={[-0.35, 0, 0.55]} targetSize={1.25} />
-          </Suspense>
-          <FriendlyWolf
-            position={[0.1, 0, 0]}
-            onTap={() => triggerVocabInteraction('wolf', [4.1, -0.8])}
+            onTap={() => triggerVocabInteraction('bird', [3.8, 2.6])}
           />
         </group>
 
         {/* 🦋 TWO FLUTTERING 3D BUTTERFLIES */}
         <FlutteringButterfly
-          center={[-1.6, 1.35, 1.2]}
+          center={[-1.4, 1.45, 2.4]}
           color="#f472b6"
           phase={0}
           onTap={(p) => triggerVocabInteraction('butterfly', [p[0], p[2]])}
         />
         <FlutteringButterfly
-          center={[1.8, 1.45, -1.2]}
+          center={[1.6, 1.5, -2.5]}
           color="#38bdf8"
           phase={2.5}
           onTap={(p) => triggerVocabInteraction('butterfly', [p[0], p[2]])}
         />
 
-        {/* 🍎 5 COLLECTIBLE RED APPLES FOR COUNTING MINI-GAME */}
+        {/* 🍎 5 COLLECTIBLE RED APPLES */}
         {APPLE_SPOTS.map((spot, idx) => (
           <CollectibleApple
             key={idx}
@@ -978,34 +1068,30 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
           targetPos={targetPos}
           winiePosRef={winiePosRef}
           speechText={speechText}
-          onArrive={() => {
-            pendingActionRef.current?.();
-            pendingActionRef.current = null;
-          }}
+          onArrive={() => {}}
         />
 
-        {/* Celebratory Fireworks when finishing Quiz or picking 5 Apples! */}
         <Fireworks3D active={celebrating} />
-
         <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.28} scale={22} blur={2.2} far={6} />
       </Canvas>
 
-      {/* KID-SAFE TOP BAR (ZERO finance/money/delete controls!) */}
+      {/* KID-SAFE TOP BAR (fits 360px-390px cleanly, ZERO finance controls!) */}
       <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-3 flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-1.5">
+        <div className="flex items-center justify-between gap-1">
           <button
             type="button"
             onClick={() => {
+              clearStoryTimers();
               stopForestSpeech();
               onExit();
             }}
-            className="pointer-events-auto flex items-center gap-1 px-3 h-10 rounded-2xl bg-white/95 shadow-md border border-emerald-200 text-emerald-900 font-extrabold text-xs hover:bg-white cursor-pointer shrink-0"
+            className="pointer-events-auto flex items-center gap-1 px-2.5 sm:px-3 h-9 sm:h-10 rounded-2xl bg-white/95 shadow-md border border-emerald-200 text-emerald-900 font-extrabold text-[11px] sm:text-xs hover:bg-white cursor-pointer shrink-0"
           >
-            <ArrowLeft className="w-4 h-4" /> Về nhà
+            <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Về nhà
           </button>
 
-          {/* Apple Basket Counter (Counting 1 -> 5!) */}
-          <div className="pointer-events-auto flex items-center gap-1.5 px-3 h-10 rounded-2xl bg-white/95 shadow-md border border-amber-200 text-xs font-black text-amber-900">
+          {/* Apple Basket Counter */}
+          <div className="pointer-events-auto flex items-center gap-1 px-2.5 h-9 sm:h-10 rounded-2xl bg-white/95 shadow-md border border-amber-200 text-[11px] sm:text-xs font-black text-amber-900 shrink-0">
             <span>🧺</span>
             <span>{collectedApples.length}/5 🍎</span>
             {collectedApples.length >= 5 && (
@@ -1013,26 +1099,55 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
                 type="button"
                 onClick={resetApples}
                 title="Hái lại 5 quả táo"
-                className="ml-1 p-1 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 cursor-pointer"
+                className="ml-0.5 p-1 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3 h-3" />
               </button>
             )}
           </div>
 
+          {/* Right Kid Controls: Lang | Firefly Night | Story | Quiz */}
           <div className="pointer-events-auto flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={cycleLang}
-              className="px-2.5 h-10 rounded-2xl bg-white/95 shadow-md border border-sky-200 text-sky-900 text-xs font-extrabold cursor-pointer"
+              className="px-2 h-9 sm:h-10 rounded-2xl bg-white/95 shadow-md border border-sky-200 text-sky-900 text-[11px] sm:text-xs font-extrabold cursor-pointer"
               title="Đổi ngôn ngữ đọc: Song ngữ / Việt / Anh"
             >
-              {lang === 'both' ? '🌈 Việt-Anh' : lang === 'vi' ? '🇻🇳 Việt' : '🇬🇧 Anh'}
+              {lang === 'both' ? '🌈' : lang === 'vi' ? '🇻🇳' : '🇬🇧'}
+              <span className="hidden sm:inline ml-1">
+                {lang === 'both' ? 'Việt-Anh' : lang === 'vi' ? 'Việt' : 'Anh'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFireflyMode((v) => !v)}
+              className={`w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-2xl shadow-md border cursor-pointer transition-colors ${
+                fireflyMode
+                  ? 'bg-indigo-700 text-amber-300 border-indigo-500'
+                  : 'bg-white/95 text-amber-500 border-amber-200'
+              }`}
+              title={fireflyMode ? 'Đổi sang Ban Ngày' : 'Đổi sang Chiều Đom Đóm'}
+            >
+              {fireflyMode ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={toggleStoryMode}
+              className={`px-2 sm:px-2.5 h-9 sm:h-10 rounded-2xl shadow-md border text-[11px] sm:text-xs font-extrabold flex items-center gap-1 cursor-pointer transition-colors ${
+                storyStep !== null
+                  ? 'bg-rose-500 text-white border-rose-600'
+                  : 'bg-white/95 text-rose-700 border-rose-200'
+              }`}
+              title="Nghe kể chuyện Cô Bé Quàng Khăn Đỏ"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span className="hidden sm:inline">{storyStep !== null ? 'Dừng' : 'Kể chuyện'}</span>
             </button>
             <button
               type="button"
               onClick={toggleQuizMode}
-              className={`px-2.5 h-10 rounded-2xl shadow-md border text-xs font-extrabold flex items-center gap-1 cursor-pointer transition-colors ${
+              className={`px-2 sm:px-2.5 h-9 sm:h-10 rounded-2xl shadow-md border text-[11px] sm:text-xs font-extrabold flex items-center gap-1 cursor-pointer transition-colors ${
                 quizKey
                   ? 'bg-amber-500 text-white border-amber-600'
                   : 'bg-white/95 text-amber-800 border-amber-200'
@@ -1045,7 +1160,7 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
           </div>
         </div>
 
-        {/* Active Quiz Prompt Banner */}
+        {/* Active Quiz or Story Banner */}
         {quizItem && (
           <div className="pointer-events-auto self-center flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500 text-white shadow-lg text-xs sm:text-sm font-black">
             <span>
@@ -1068,9 +1183,15 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
             </button>
           </div>
         )}
+
+        {currentStory && (
+          <div className="pointer-events-auto self-center px-4 py-2 rounded-2xl bg-rose-600/95 text-white shadow-lg text-xs sm:text-sm font-bold text-center max-w-md">
+            {currentStory.caption}
+          </div>
+        )}
       </div>
 
-      {/* BOTTOM VOCABULARY FLASHCARD (Big, colorful & easy for Winie to read!) */}
+      {/* BOTTOM VOCABULARY FLASHCARD */}
       <div className="pointer-events-none absolute bottom-5 inset-x-0 px-4 flex justify-center z-20">
         {activeCard ? (
           <button
@@ -1089,7 +1210,7 @@ export function WinieForestWorld({ onExit }: WinieForestWorldProps) {
           </button>
         ) : (
           <div className="px-4 py-2.5 rounded-2xl bg-white/92 shadow-md border border-emerald-200 text-xs font-bold text-emerald-900">
-            👆 Chạm vào hoa, bướm, nấm, táo đỏ hoặc mặt cỏ để Winie chạy tới học nhé!
+            👆 Chạm vào Thỏ, Sói Xám, Bác Thợ Săn, Cá Vàng hay Hoa để học nhé!
           </div>
         )}
       </div>
