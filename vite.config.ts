@@ -61,6 +61,7 @@ export default defineConfig({
           'models/car/cone.glb',
           'models/car/tire.glb',
           'models/holiday/present-b.glb',
+          'models/nature/*.glb',
         ],
         runtimeCaching: [
           {

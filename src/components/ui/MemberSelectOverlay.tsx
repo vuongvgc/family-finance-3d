@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ArrowRight, LogOut, Shield, Users } from 'lucide-react';
+import { ArrowRight, LogOut, Shield, Trees, Users } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { FAMILY_MEMBERS, formatVND } from '../../types/finance';
 import { filterTransactionsByPeriod, useFinanceStore } from '../../store/useFinanceStore';
@@ -129,13 +129,25 @@ export function MemberSelectOverlay() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setScreen('island')}
-              className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-sm shadow-lg shadow-sky-500/25 active:scale-95 transition-all cursor-pointer"
-            >
-              Vào bản đồ nhà <ArrowRight className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {activeMember === 'winie' && (
+                <button
+                  type="button"
+                  onClick={() => setScreen('winie_forest')}
+                  className="flex items-center gap-1.5 px-3.5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer"
+                  title="Vào Khu Rừng Cổ Tích của Winie"
+                >
+                  <Trees className="w-4 h-4" /> Rừng Winie
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setScreen('island')}
+                className="flex items-center gap-1.5 px-4 sm:px-5 py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-xs sm:text-sm shadow-lg shadow-sky-500/25 active:scale-95 transition-all cursor-pointer"
+              >
+                Vào bản đồ nhà <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </div>

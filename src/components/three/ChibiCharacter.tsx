@@ -1,12 +1,199 @@
-import { useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html, RoundedBox } from '@react-three/drei';
+import { Html, useAnimations, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
-import type { FamilyMember } from '../../types/finance';
+import { SkeletonUtils } from 'three-stdlib';
+import type { FamilyMember, MemberId } from '../../types/finance';
+
+const MEMBER_MODEL_URL: Record<MemberId, string> = {
+  chong: '/models/mini-characters/character-male-a.glb',
+  vo: '/models/mini-characters/character-female-a.glb',
+  winie: '/models/mini-characters/character-female-c.glb',
+  ngoai: '/models/mini-characters/character-female-e.glb',
+  noi: '/models/mini-characters/character-male-e.glb',
+};
+
+// Preload all 5 CC0 Kenney Mini Characters for instant stage & island display
+for (const url of Object.values(MEMBER_MODEL_URL)) {
+  useGLTF.preload(url);
+}
+
+/**
+ * Little Red Riding Hood 3D Fairytale Costume for Winie:
+ * - Crimson pointed hood with soft white lace rim framing her face
+ * - Flowing red cape with golden collar clasp
+ * - Woven picnic basket with red apple & bread loaf for Grandma!
+ */
+function RedRidingHoodCostume() {
+  return (
+    <group>
+      {/* Flowing Red Cape draped around shoulders & back */}
+      <mesh position={[0, 0.56, -0.04]} rotation={[0.08, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.24, 0.44, 0.56, 14, 1, true, Math.PI * 0.22, Math.PI * 1.56]} />
+        <meshStandardMaterial color="#dc2626" roughness={0.65} side={THREE.DoubleSide} />
+      </mesh>
+      {/* Cape Shoulder Collar Mantle */}
+      <mesh position={[0, 0.82, -0.02]} rotation={[0.08, 0, 0]}>
+        <cylinderGeometry args={[0.22, 0.34, 0.14, 14]} />
+        <meshStandardMaterial color="#ef4444" roughness={0.6} />
+      </mesh>
+      {/* Golden Clasp Tie at front neck */}
+      <mesh position={[0, 0.83, 0.21]}>
+        <sphereGeometry args={[0.055, 10, 10]} />
+        <meshStandardMaterial color="#facc15" metalness={0.65} roughness={0.25} />
+      </mesh>
+
+      {/* Crimson Pointed Riding Hood wrapping head (open in front so face is bright & clear!) */}
+      <group position={[0, 1.24, -0.03]}>
+        {/* Hood Dome covering back, top, and sides */}
+        <mesh rotation={[0, Math.PI, 0]} castShadow>
+          <sphereGeometry args={[0.45, 16, 14, -Math.PI * 0.65, Math.PI * 1.3, 0, Math.PI * 0.72]} />
+          <meshStandardMaterial color="#dc2626" roughness={0.6} side={THREE.DoubleSide} />
+        </mesh>
+        {/* Cute Pointed Fairytale Hood Tip at the back */}
+        <mesh position={[0, 0.08, -0.44]} rotation={[-1.25, 0, 0]}>
+          <coneGeometry args={[0.2, 0.36, 10]} />
+          <meshStandardMaterial color="#b91c1c" roughness={0.65} />
+        </mesh>
+        {/* Soft White Lace Rim framing the face */}
+        <mesh position={[0, 0.04, 0.14]} rotation={[0.18, 0, 0]}>
+          <torusGeometry args={[0.37, 0.038, 8, 20, Math.PI * 1.25]} />
+          <meshStandardMaterial color="#fff1f2" roughness={0.7} />
+        </mesh>
+      </group>
+
+      {/* Woven Picnic Basket with Red Apple & Baguette (beside Winie's hand!) */}
+      <group position={[-0.5, 0.44, 0.16]} rotation={[0, 0.3, 0]}>
+        {/* Basket Body */}
+        <mesh castShadow>
+          <cylinderGeometry args={[0.17, 0.13, 0.2, 12]} />
+          <meshStandardMaterial color="#d97706" roughness={0.85} />
+        </mesh>
+        {/* Basket Rim */}
+        <mesh position={[0, 0.1, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.165, 0.022, 6, 14]} />
+          <meshStandardMaterial color="#b45309" roughness={0.8} />
+        </mesh>
+        {/* Curved Wicker Handle */}
+        <mesh position={[0, 0.11, 0]}>
+          <torusGeometry args={[0.15, 0.02, 6, 14, Math.PI]} />
+          <meshStandardMaterial color="#92400e" roughness={0.8} />
+        </mesh>
+        {/* Red Napkin Cloth */}
+        <mesh position={[0, 0.11, 0]}>
+          <cylinderGeometry args={[0.15, 0.14, 0.03, 10]} />
+          <meshStandardMaterial color="#fecdd3" roughness={0.75} />
+        </mesh>
+        {/* Shiny Red Apple */}
+        <mesh position={[0.05, 0.16, 0.03]}>
+          <sphereGeometry args={[0.055, 10, 10]} />
+          <meshStandardMaterial color="#ef4444" roughness={0.25} />
+        </mesh>
+        {/* Warm Golden Bread Loaf */}
+        <mesh position={[-0.05, 0.15, -0.02]} rotation={[0.3, 0.4, 0.5]}>
+          <capsuleGeometry args={[0.038, 0.09, 4, 8]} />
+          <meshStandardMaterial color="#f59e0b" roughness={0.7} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/** Warm fairytale knitted shawl for Grandma (Bà Ngoại) */
+function GrandmaShawl() {
+  return (
+    <group>
+      <mesh position={[0, 0.78, -0.02]} rotation={[0.06, 0, 0]}>
+        <cylinderGeometry args={[0.24, 0.36, 0.18, 14]} />
+        <meshStandardMaterial color="#a855f7" roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 0.77, 0.22]}>
+        <sphereGeometry args={[0.045, 8, 8]} />
+        <meshStandardMaterial color="#fde047" metalness={0.5} roughness={0.3} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Cute pastel ribbon bow for Mom (Vợ) */
+function MomHairBow() {
+  return (
+    <group position={[0.24, 1.54, 0.06]} rotation={[0, 0.2, -0.35]}>
+      <mesh position={[-0.06, 0, 0]} scale={[1.2, 0.7, 0.5]}>
+        <sphereGeometry args={[0.07, 8, 8]} />
+        <meshStandardMaterial color="#f43f5e" roughness={0.45} />
+      </mesh>
+      <mesh position={[0.06, 0, 0]} scale={[1.2, 0.7, 0.5]}>
+        <sphereGeometry args={[0.07, 8, 8]} />
+        <meshStandardMaterial color="#f43f5e" roughness={0.45} />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[0.038, 8, 8]} />
+        <meshStandardMaterial color="#fda4af" roughness={0.4} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Properly rigged Kenney Mini Character using SkeletonUtils.clone + useAnimations
+ * (fixes SkinnedMesh T-pose and plays smooth 'idle' & 'emote-yes' animations!).
+ */
+function KenneyCharacterMesh({
+  memberId,
+  actionState,
+}: {
+  memberId: MemberId;
+  actionState: 'idle' | 'walk' | 'cheer';
+}) {
+  const modelRef = useRef<THREE.Group>(null);
+  const url = MEMBER_MODEL_URL[memberId];
+  const { scene, animations } = useGLTF(url);
+
+  const clonedScene = useMemo(() => {
+    const clone = SkeletonUtils.clone(scene);
+    clone.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+      }
+    });
+    return clone;
+  }, [scene]);
+
+  const { actions } = useAnimations(animations, modelRef);
+
+  useEffect(() => {
+    const idle = actions['idle'];
+    const walk = actions['walk'] || idle;
+    const cheer = actions['emote-yes'] || actions['jump'] || idle;
+    const target = actionState === 'walk' ? walk : actionState === 'cheer' ? cheer : idle;
+    if (!target) return;
+
+    Object.values(actions).forEach((a) => {
+      if (a && a !== target) a.fadeOut(0.18);
+    });
+    target.reset().fadeIn(0.18).play();
+
+    return () => {
+      target.fadeOut(0.15);
+    };
+  }, [actions, actionState]);
+
+  // Raw Kenney Mini Character height is ~0.776 -> scale 2.15 brings it to ~1.67 matching stage & island!
+  return (
+    <group ref={modelRef} scale={2.15}>
+      <primitive object={clonedScene} />
+    </group>
+  );
+}
 
 interface ChibiCharacterProps {
   member: FamilyMember;
   isSelected?: boolean;
+  actionState?: 'idle' | 'walk' | 'cheer';
   hasCrown?: boolean;
   speechText?: string | null;
   position?: [number, number, number];
@@ -18,6 +205,7 @@ interface ChibiCharacterProps {
 export function ChibiCharacter({
   member,
   isSelected = false,
+  actionState,
   hasCrown = false,
   speechText = null,
   position = [0, 0, 0],
@@ -26,41 +214,34 @@ export function ChibiCharacter({
   onClick,
 }: ChibiCharacterProps) {
   const groupRef = useRef<THREE.Group>(null);
-  const rightArmRef = useRef<THREE.Group>(null);
-  const headRef = useRef<THREE.Group>(null);
+  const resolvedAction: 'idle' | 'walk' | 'cheer' =
+    actionState ?? (isSelected ? 'cheer' : 'idle');
 
   useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
     const group = groupRef.current;
-    if (group) {
-      const targetScale = scale * member.heightScale * (isSelected ? 1.12 : 1);
-      const curScale = group.scale.x;
-      if (Math.abs(curScale - targetScale) > 0.001) {
-        group.scale.setScalar(THREE.MathUtils.lerp(curScale, targetScale, 0.12));
-      }
-
-      const bounce = isSelected
-        ? Math.abs(Math.sin(t * 4.5)) * 0.16
-        : Math.sin(t * 2 + position[0]) * 0.03;
-      group.position.y = position[1] + bounce;
+    if (!group) return;
+    const t = clock.getElapsedTime();
+    const targetScale = scale * member.heightScale * (isSelected ? 1.1 : 1);
+    const curScale = group.scale.x;
+    if (Math.abs(curScale - targetScale) > 0.001) {
+      group.scale.setScalar(THREE.MathUtils.lerp(curScale, targetScale, 0.12));
     }
 
-    if (rightArmRef.current) {
-      if (isSelected) {
-        rightArmRef.current.rotation.z = 2.3 + Math.sin(t * 8) * 0.35;
-      } else if (Math.abs(rightArmRef.current.rotation.z + 0.2) > 0.002) {
-        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, -0.2, 0.12);
-      }
-    }
-
-    if (headRef.current) {
-      headRef.current.rotation.y = isSelected ? Math.sin(t * 2.2) * 0.15 : 0;
+    const bounce =
+      resolvedAction === 'cheer'
+        ? Math.abs(Math.sin(t * 4.2)) * 0.09
+        : resolvedAction === 'walk'
+          ? Math.abs(Math.sin(t * 10)) * 0.04
+          : 0;
+    const targetY = position[1] + bounce;
+    if (Math.abs(group.position.y - targetY) > 0.001) {
+      group.position.y = THREE.MathUtils.lerp(group.position.y, targetY, 0.16);
     }
   });
 
-  const isKid = member.id === 'winie';
-  const hasGlasses = member.id === 'chong' || member.id === 'ngoai' || member.id === 'noi';
-  const hasBun = member.id === 'vo' || member.id === 'ngoai';
+  const isWinie = member.id === 'winie';
+  const isNgoai = member.id === 'ngoai';
+  const isVo = member.id === 'vo';
 
   return (
     <group
@@ -80,176 +261,49 @@ export function ChibiCharacter({
         document.body.style.cursor = 'auto';
       }}
     >
-      {/* Legs */}
-      <mesh position={[-0.14, 0.22, 0]} castShadow>
-        <capsuleGeometry args={[0.09, 0.22, 8, 12]} />
-        <meshStandardMaterial color="#334155" roughness={0.7} />
-      </mesh>
-      <mesh position={[0.14, 0.22, 0]} castShadow>
-        <capsuleGeometry args={[0.09, 0.22, 8, 12]} />
-        <meshStandardMaterial color="#334155" roughness={0.7} />
-      </mesh>
+      {/* Pre-built CC0 Kenney Mini Character with SkeletonUtils + Animations */}
+      <Suspense fallback={null}>
+        <KenneyCharacterMesh memberId={member.id} actionState={resolvedAction} />
+      </Suspense>
 
-      {/* Shoes */}
-      <RoundedBox args={[0.2, 0.1, 0.28]} radius={0.04} position={[-0.14, 0.06, 0.04]}>
-        <meshStandardMaterial color={member.accentColor} roughness={0.5} />
-      </RoundedBox>
-      <RoundedBox args={[0.2, 0.1, 0.28]} radius={0.04} position={[0.14, 0.06, 0.04]}>
-        <meshStandardMaterial color={member.accentColor} roughness={0.5} />
-      </RoundedBox>
+      {/* Fairytale Accessories */}
+      {isWinie && <RedRidingHoodCostume />}
+      {isNgoai && <GrandmaShawl />}
+      {isVo && <MomHairBow />}
 
-      {/* Torso */}
-      <RoundedBox args={[0.54, 0.58, 0.36]} radius={0.14} position={[0, 0.68, 0]} castShadow>
-        <meshStandardMaterial color={member.color} roughness={0.6} />
-      </RoundedBox>
-
-      {/* Collar / Overall detail */}
-      {isKid ? (
-        <RoundedBox args={[0.42, 0.28, 0.39]} radius={0.08} position={[0, 0.56, 0.01]}>
-          <meshStandardMaterial color="#38bdf8" roughness={0.6} />
-        </RoundedBox>
-      ) : (
-        <mesh position={[0, 0.88, 0.16]}>
-          <boxGeometry args={[0.18, 0.12, 0.06]} />
-          <meshStandardMaterial color="#ffffff" roughness={0.5} />
-        </mesh>
+      {/* Cute 3D Golden Crown for Monthly Top Saver ("Vua Giữ Tiền") */}
+      {hasCrown && (
+        <group position={[0, isWinie ? 1.78 : 1.72, 0]}>
+          <mesh>
+            <cylinderGeometry args={[0.17, 0.13, 0.14, 6]} />
+            <meshStandardMaterial
+              color="#facc15"
+              emissive="#f59e0b"
+              emissiveIntensity={0.3}
+              metalness={0.75}
+              roughness={0.2}
+            />
+          </mesh>
+          {[0, 1, 2, 3].map((i) => {
+            const a = (i / 4) * Math.PI * 2;
+            return (
+              <mesh key={i} position={[Math.cos(a) * 0.14, 0.09, Math.sin(a) * 0.14]}>
+                <sphereGeometry args={[0.032, 6, 6]} />
+                <meshStandardMaterial color="#fef08a" emissive="#facc15" emissiveIntensity={0.45} />
+              </mesh>
+            );
+          })}
+        </group>
       )}
 
-      {/* Left Arm */}
-      <group position={[-0.34, 0.82, 0]} rotation={[0, 0, 0.2]}>
-        <mesh position={[0, -0.15, 0]}>
-          <capsuleGeometry args={[0.08, 0.26, 6, 10]} />
-          <meshStandardMaterial color={member.color} roughness={0.6} />
-        </mesh>
-        <mesh position={[0, -0.32, 0]}>
-          <sphereGeometry args={[0.085, 10, 10]} />
-          <meshStandardMaterial color={member.skinColor} roughness={0.6} />
-        </mesh>
-      </group>
-
-      {/* Right Arm (waves when selected) */}
-      <group ref={rightArmRef} position={[0.34, 0.82, 0]} rotation={[0, 0, -0.2]}>
-        <mesh position={[0, -0.15, 0]}>
-          <capsuleGeometry args={[0.08, 0.26, 6, 10]} />
-          <meshStandardMaterial color={member.color} roughness={0.6} />
-        </mesh>
-        <mesh position={[0, -0.32, 0]}>
-          <sphereGeometry args={[0.085, 10, 10]} />
-          <meshStandardMaterial color={member.skinColor} roughness={0.6} />
-        </mesh>
-      </group>
-
-      {/* Head Group */}
-      <group ref={headRef} position={[0, 1.32, 0]}>
-        {/* Face */}
-        <mesh castShadow>
-          <sphereGeometry args={[0.38, 18, 18]} />
-          <meshStandardMaterial color={member.skinColor} roughness={0.55} />
-        </mesh>
-
-        {/* Hair cap */}
-        <mesh position={[0, 0.08, -0.04]}>
-          <sphereGeometry args={[0.395, 18, 18, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
-          <meshStandardMaterial color={member.hairColor} roughness={0.75} />
-        </mesh>
-
-        {/* Hair Bun for Vo & Ngoai */}
-        {hasBun && (
-          <mesh position={[0, 0.36, -0.2]}>
-            <sphereGeometry args={[0.16, 12, 12]} />
-            <meshStandardMaterial color={member.hairColor} roughness={0.75} />
-          </mesh>
-        )}
-
-        {/* Bear-ear beanie for Winie */}
-        {isKid && (
-          <group position={[0, 0.12, 0]}>
-            <mesh position={[-0.26, 0.26, 0]}>
-              <sphereGeometry args={[0.12, 12, 12]} />
-              <meshStandardMaterial color="#f59e0b" roughness={0.65} />
-            </mesh>
-            <mesh position={[0.26, 0.26, 0]}>
-              <sphereGeometry args={[0.12, 12, 12]} />
-              <meshStandardMaterial color="#f59e0b" roughness={0.65} />
-            </mesh>
-            <mesh position={[0, 0.04, 0]}>
-              <sphereGeometry args={[0.405, 18, 18, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
-              <meshStandardMaterial color="#fbbf24" roughness={0.65} />
-            </mesh>
-          </group>
-        )}
-
-        {/* Eyes */}
-        <mesh position={[-0.13, 0.02, 0.34]}>
-          <sphereGeometry args={[0.042, 12, 12]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.2} />
-        </mesh>
-        <mesh position={[0.13, 0.02, 0.34]}>
-          <sphereGeometry args={[0.042, 12, 12]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.2} />
-        </mesh>
-
-        {/* Cute rosy cheeks */}
-        <mesh position={[-0.22, -0.06, 0.31]}>
-          <sphereGeometry args={[0.055, 12, 12]} />
-          <meshStandardMaterial color="#fda4af" roughness={0.8} transparent opacity={0.65} />
-        </mesh>
-        <mesh position={[0.22, -0.06, 0.31]}>
-          <sphereGeometry args={[0.055, 12, 12]} />
-          <meshStandardMaterial color="#fda4af" roughness={0.8} transparent opacity={0.65} />
-        </mesh>
-
-        {/* Glasses */}
-        {hasGlasses && (
-          <group position={[0, 0.02, 0.36]}>
-            <mesh position={[-0.13, 0, 0]}>
-              <torusGeometry args={[0.085, 0.014, 8, 20]} />
-              <meshStandardMaterial color="#334155" metalness={0.4} roughness={0.3} />
-            </mesh>
-            <mesh position={[0.13, 0, 0]}>
-              <torusGeometry args={[0.085, 0.014, 8, 20]} />
-              <meshStandardMaterial color="#334155" metalness={0.4} roughness={0.3} />
-            </mesh>
-            <mesh position={[0, 0, 0]}>
-              <boxGeometry args={[0.09, 0.016, 0.016]} />
-              <meshStandardMaterial color="#334155" metalness={0.4} roughness={0.3} />
-            </mesh>
-          </group>
-        )}
-        {/* Cute 3D Golden Crown for Monthly Top Saver ("Vua Giữ Tiền") */}
-        {hasCrown && (
-          <group position={[0, isKid ? 0.48 : 0.44, 0]}>
-            <mesh>
-              <cylinderGeometry args={[0.17, 0.13, 0.14, 6]} />
-              <meshStandardMaterial
-                color="#facc15"
-                emissive="#f59e0b"
-                emissiveIntensity={0.3}
-                metalness={0.75}
-                roughness={0.2}
-              />
-            </mesh>
-            {[0, 1, 2, 3].map((i) => {
-              const a = (i / 4) * Math.PI * 2;
-              return (
-                <mesh key={i} position={[Math.cos(a) * 0.14, 0.09, Math.sin(a) * 0.14]}>
-                  <sphereGeometry args={[0.032, 6, 6]} />
-                  <meshStandardMaterial color="#fef08a" emissive="#facc15" emissiveIntensity={0.45} />
-                </mesh>
-              );
-            })}
-          </group>
-        )}
-
-        {/* Crisp solid-background Speech Bubble (no backdrop-blur for 60fps mobile!) */}
-        {speechText && (
-          <Html position={[0, 0.85, 0]} center zIndexRange={[18, 0]}>
-            <div className="pointer-events-none max-w-[190px] px-3 py-1.5 rounded-2xl bg-white/95 text-slate-800 text-[11px] font-bold leading-snug text-center shadow-lg border border-slate-200/90 will-change-transform">
-              {speechText}
-            </div>
-          </Html>
-        )}
-      </group>
+      {/* Crisp solid-background Speech Bubble (no backdrop-blur for 60fps mobile!) */}
+      {speechText && (
+        <Html position={[0, 2.22, 0]} center zIndexRange={[18, 0]}>
+          <div className="pointer-events-none w-max max-w-[205px] px-3 py-1.5 rounded-2xl bg-white/95 text-slate-800 text-[11px] font-bold leading-snug text-center shadow-lg border border-slate-200/90 will-change-transform">
+            {speechText}
+          </div>
+        </Html>
+      )}
     </group>
   );
 }

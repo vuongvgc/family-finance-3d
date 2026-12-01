@@ -157,8 +157,9 @@ export function pickChibiQuote({
 }): string {
   if (memberId === 'winie') {
     const kidLines = [
+      'Winie quàng khăn đỏ mang bánh thăm Bà Ngoại nè! 🧺🍎',
       'Winie yêu Ba Mẹ nhất quả đất! 🥰',
-      'Cuối tuần cho Winie đi chơi nha! 🎈',
+      'Cẩn thận sói xám rình ví tiền Ba Mẹ nha! 🐺😂',
       'Heo đất béo tròn rồi nè Ba Mẹ ơi! 🐷',
     ];
     return kidLines[seed % kidLines.length];

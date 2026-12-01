@@ -26,7 +26,7 @@ import {
 } from '../lib/neonApi';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
-type AppScreen = 'gate' | 'select_member' | 'island';
+type AppScreen = 'gate' | 'select_member' | 'island' | 'winie_forest';
 
 export const DEFAULT_MEMBER_NAMES: Record<MemberId, string> = {
   chong: 'Chồng',

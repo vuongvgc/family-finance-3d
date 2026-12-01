@@ -64,6 +64,7 @@ interface World3DCanvasProps {
   onSelectZone: (zone: ZoneId | null) => void;
   onSelectCategory: (cat: string | null) => void;
   onOpenGoal: () => void;
+  onEnterForest?: () => void;
   onRegisterCapture?: (fn: (() => string) | null) => void;
 }
 
@@ -88,6 +89,7 @@ export function World3DCanvas({
   onSelectZone,
   onSelectCategory,
   onOpenGoal,
+  onEnterForest,
   onRegisterCapture,
 }: World3DCanvasProps) {
   return (
@@ -123,6 +125,7 @@ export function World3DCanvas({
           ecoMode={ecoMode}
           onSelectZone={onSelectZone}
           onOpenGoal={onOpenGoal}
+          onEnterForest={onEnterForest}
         />
       )}
 

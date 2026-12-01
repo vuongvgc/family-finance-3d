@@ -50,6 +50,7 @@ interface FamilyIsland3DProps {
   ecoMode?: boolean;
   onSelectZone: (zone: ZoneId | null) => void;
   onOpenGoal: () => void;
+  onEnterForest?: () => void;
 }
 
 const CAMERA_PRESETS: Record<
@@ -181,6 +182,7 @@ export function FamilyIsland3D({
   ecoMode = false,
   onSelectZone,
   onOpenGoal,
+  onEnterForest,
 }: FamilyIsland3DProps) {
   const [speechText, setSpeechText] = useState<string | null>(null);
   const quoteSeedRef = useRef(0);
@@ -414,8 +416,46 @@ export function FamilyIsland3D({
           }}
         />
 
-        {/* Decorative Trees + 3D Dream Goal Tree (replaces center-back tree to keep island spacious!) */}
-        <StylizedTree position={[-3.9, 0, -2.9]} scale={1.15} />
+        {/* Decorative Trees + Interactive Fairytale Forest Portal (ONLY when Winie is selected!) */}
+        {activeMember === 'winie' && onEnterForest ? (
+          <group
+            position={[-3.9, 0, -2.9]}
+            onClick={(e) => {
+              e.stopPropagation();
+              playSparkleSound();
+              onEnterForest();
+            }}
+            onPointerOver={(e) => {
+              e.stopPropagation();
+              document.body.style.cursor = 'pointer';
+            }}
+            onPointerOut={() => {
+              document.body.style.cursor = 'auto';
+            }}
+          >
+            <StylizedTree position={[0, 0, 0]} scale={1.15} />
+            <StylizedTree position={[0.75, 0, -0.35]} scale={0.75} />
+            <mesh position={[0.35, 0.2, 0.45]}>
+              <sphereGeometry args={[0.18, 10, 10]} />
+              <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={0.25} />
+            </mesh>
+            <Html position={[0.25, 2.25, 0]} center zIndexRange={[15, 0]}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  playSparkleSound();
+                  onEnterForest();
+                }}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-extrabold shadow-lg border border-emerald-400 whitespace-nowrap cursor-pointer will-change-transform hover:scale-105 transition-transform"
+              >
+                🌲 Rừng Winie
+              </button>
+            </Html>
+          </group>
+        ) : (
+          <StylizedTree position={[-3.9, 0, -2.9]} scale={1.15} />
+        )}
         <DreamTree3D
           position={[1.0, 0, -3.0]}
           totalSavings={cumulativeSavings}

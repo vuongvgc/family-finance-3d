@@ -19,6 +19,7 @@ import {
   Sprout,
   Sun,
   Sunrise,
+  Trees,
   Users,
   X,
 } from 'lucide-react';
@@ -70,6 +71,11 @@ const MealSpinnerModal = lazy(() =>
 );
 const PostcardModal = lazy(() =>
   import('./components/ui/PostcardModal').then((m) => ({ default: m.PostcardModal }))
+);
+const WinieForestWorld = lazy(() =>
+  import('./components/three/forest/WinieForestWorld').then((m) => ({
+    default: m.WinieForestWorld,
+  }))
 );
 
 export default function App() {
@@ -263,6 +269,14 @@ export default function App() {
     );
   }
 
+  if (screen === 'winie_forest') {
+    return (
+      <Suspense fallback={<div className="w-full h-full bg-emerald-100" />}>
+        <WinieForestWorld onExit={() => setScreen('island')} />
+      </Suspense>
+    );
+  }
+
   const isInsideRoom = activeWorld !== 'island';
   const activeZoneMeta = isInsideRoom ? ZONES[activeWorld] : null;
   const isInGarage = activeWorld === 'car' || activeWorld === 'motorbike';
@@ -329,6 +343,7 @@ export default function App() {
             onSelectZone={handleEnterZoneWorld}
             onSelectCategory={setSelectedCategory}
             onOpenGoal={() => setGoalOpen(true)}
+            onEnterForest={() => setScreen('winie_forest')}
             onRegisterCapture={registerCapture}
           />
         </Suspense>
@@ -552,6 +567,18 @@ export default function App() {
                 <BarChart3 className="w-4 h-4" />
                 <span>{show3DBars ? 'Tắt cột 3D' : 'Cột 3D'}</span>
               </button>
+
+              {/* Winie's Fairytale Forest shortcut (ONLY visible when Winie is active!) */}
+              {activeMember === 'winie' && (
+                <button
+                  type="button"
+                  onClick={() => setScreen('winie_forest')}
+                  className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md border border-emerald-400 text-xs font-extrabold active:scale-95 transition-all cursor-pointer"
+                >
+                  <Trees className="w-4 h-4" />
+                  <span>Rừng Winie</span>
+                </button>
+              )}
 
               {/* Desktop-only convenience pills (hidden on <640px mobile to keep screen super clean!) */}
               <button
