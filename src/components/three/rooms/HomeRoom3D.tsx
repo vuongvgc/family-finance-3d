@@ -1,13 +1,16 @@
 import { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
-import { ContactShadows, Float, RoundedBox } from '@react-three/drei';
+import { ContactShadows, Float, Html, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
+import { useShallow } from 'zustand/react/shallow';
 import {
   FAMILY_MEMBERS,
+  formatShortVND,
   isCategoryForMember,
   resolveTransactionZone,
   type MemberFilter,
   type Transaction,
 } from '../../../types/finance';
+import { isIncomeTransaction, useFinanceStore } from '../../../store/useFinanceStore';
 import { ChibiCharacter } from '../ChibiCharacter';
 import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
@@ -61,6 +64,14 @@ export function HomeRoom3D({
   ecoMode = false,
   onSelectCategory,
 }: HomeRoom3DProps) {
+  const { allTransactions, assetItems, debtItems } = useFinanceStore(
+    useShallow((s) => ({
+      allTransactions: s.transactions,
+      assetItems: s.assetItems,
+      debtItems: s.debtItems,
+    }))
+  );
+
   const homeTx = useMemo(
     () =>
       transactions.filter(
@@ -83,7 +94,73 @@ export function HomeRoom3D({
     return map;
   }, [homeTx]);
 
-  const coinCount = Math.min(12, Math.max(2, Math.floor(totals.savings / 1_000_000) + 2));
+  // Live all-time wealth & debt metrics (NOT reset by month!) + current period credit card
+  const balance3D = useMemo(() => {
+    let allTimeNetSavings = 0;
+    for (const t of allTransactions) {
+      if (isIncomeTransaction(t)) continue;
+      if (t.category === 'savings') allTimeNetSavings += t.amount;
+      else if (t.category === 'savings_withdraw') allTimeNetSavings -= t.amount;
+    }
+    const landAssets = assetItems
+      .filter((a) => a.type === 'land')
+      .reduce((s, a) => s + a.amount, 0);
+    const goldAssets = assetItems
+      .filter((a) => a.type === 'gold')
+      .reduce((s, a) => s + a.amount, 0);
+    const cashAssets =
+      Math.max(0, allTimeNetSavings) +
+      assetItems.filter((a) => a.type === 'cash').reduce((s, a) => s + a.amount, 0);
+    const totalAssets = landAssets + goldAssets + cashAssets;
+
+    const monthlyCreditCard = transactions
+      .filter(
+        (t) =>
+          !isIncomeTransaction(t) &&
+          t.payment_method === 'credit_card' &&
+          (activeMember === 'all' || t.member_id === activeMember)
+      )
+      .reduce((s, t) => s + t.amount, 0);
+
+    const activeDebts = debtItems.filter((d) => d.original_amount > d.paid_amount);
+    const debtOriginal = debtItems.reduce((s, d) => s + d.original_amount, 0);
+    const debtPaid = debtItems.reduce((s, d) => s + d.paid_amount, 0);
+    const debtRemaining = debtItems.reduce(
+      (s, d) => s + Math.max(0, d.original_amount - d.paid_amount),
+      0
+    );
+    const debtPaidRatio = debtOriginal > 0 ? Math.min(1, debtPaid / debtOriginal) : 0;
+
+    return {
+      landAssets,
+      goldAssets,
+      cashAssets,
+      totalAssets,
+      monthlyCreditCard,
+      activeDebts,
+      debtOriginal,
+      debtRemaining,
+      debtPaidRatio,
+      allDebtsCleared: debtItems.length > 0 && debtRemaining === 0,
+    };
+  }, [allTransactions, assetItems, debtItems, transactions, activeMember]);
+
+  const coinCount = Math.min(16, Math.max(2, Math.floor(balance3D.cashAssets / 2_000_000) + 2));
+  const goldBarCount =
+    balance3D.goldAssets <= 0
+      ? 1
+      : Math.min(6, Math.max(2, Math.floor(balance3D.goldAssets / 10_000_000) + 2));
+  const landDeedCount =
+    balance3D.landAssets <= 0
+      ? 1
+      : Math.min(3, Math.max(1, Math.floor(balance3D.landAssets / 100_000_000) + 1));
+  const piggyScale = Math.min(1.22, 0.92 + (balance3D.cashAssets / 50_000_000) * 0.3);
+
+  const displayedDebtAmount =
+    balance3D.debtRemaining + balance3D.monthlyCreditCard > 0
+      ? balance3D.debtRemaining + balance3D.monthlyCreditCard
+      : totals.debt;
+
   const activeMemberObj =
     activeMember === 'all' || activeMember === 'family'
       ? FAMILY_MEMBERS[1]
@@ -175,106 +252,230 @@ export function HomeRoom3D({
           </RoomStation>
         )}
 
-        {/* STATION 2: 💎 KÉT SẮT & TÀI SẢN (Tiền mặt, Thỏi Vàng 3D, Mô hình Sổ Đỏ & Đất) */}
+        {/* STATION 2: 💎 KÉT SẮT & TÀI SẢN (Data-driven 3D: Thỏi Vàng + Đất/Sổ Đỏ + Heo Đất/Tiền Mặt) */}
         {isCategoryForMember('savings', activeMember) && (
           <RoomStation
             position={[1.7, 0, -1.4]}
-            labelPosition={[0, 2.15, 0]}
+            labelPosition={[0, 2.3, 0]}
             emoji="💎"
             label="Tài sản & Tiết kiệm"
-            amount={Math.max(0, totals.savings)}
+            amount={balance3D.totalAssets}
             accentColor="#10b981"
             isSelected={selectedCategory === 'savings'}
             onSelect={() => onSelectCategory('savings')}
           >
-            {/* Emerald Safe */}
-            <RoundedBox args={[0.92, 0.96, 0.82]} radius={0.1} position={[0.35, 0.48, -0.35]} castShadow>
-              <meshStandardMaterial color="#059669" roughness={0.35} metalness={0.3} />
+            {/* Emerald Vault Safe */}
+            <RoundedBox args={[0.96, 0.96, 0.84]} radius={0.1} position={[0.35, 0.48, -0.35]} castShadow>
+              <meshStandardMaterial color="#059669" roughness={0.32} metalness={0.35} />
             </RoundedBox>
-            <mesh position={[0.35, 0.52, 0.08]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.18, 0.18, 0.06, 20]} />
-              <meshStandardMaterial color="#fde047" metalness={0.75} roughness={0.2} />
+            <mesh position={[0.35, 0.52, 0.09]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.19, 0.19, 0.06, 20]} />
+              <meshStandardMaterial color="#fde047" metalness={0.8} roughness={0.18} />
             </mesh>
 
-            {/* Stacked 3D Gold Bars (Vàng tích lũy!) */}
-            <group position={[0.35, 1.0, -0.35]}>
-              <RoundedBox args={[0.34, 0.11, 0.16]} radius={0.025} position={[-0.18, 0.055, 0.08]} castShadow>
-                <meshStandardMaterial color="#facc15" metalness={0.85} roughness={0.18} />
-              </RoundedBox>
-              <RoundedBox args={[0.34, 0.11, 0.16]} radius={0.025} position={[0.18, 0.055, 0.08]} castShadow>
-                <meshStandardMaterial color="#facc15" metalness={0.85} roughness={0.18} />
-              </RoundedBox>
-              <RoundedBox args={[0.34, 0.11, 0.16]} radius={0.025} position={[0, 0.17, 0.08]} castShadow>
-                <meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={0.22} metalness={0.9} roughness={0.15} />
-              </RoundedBox>
+            {/* Dynamic 3D Gold Bar Pyramid (grows from 1 -> 6 bars with goldAssets!) */}
+            <group position={[0.35, 0.99, -0.35]}>
+              {(
+                [
+                  [-0.24, 0.055, 0.1],
+                  [0.0, 0.055, 0.1],
+                  [0.24, 0.055, 0.1],
+                  [-0.12, 0.17, 0.1],
+                  [0.12, 0.17, 0.1],
+                  [0.0, 0.285, 0.1],
+                ] as [number, number, number][]
+              )
+                .slice(0, goldBarCount)
+                .map((pos, idx) => (
+                  <RoundedBox
+                    key={idx}
+                    args={[0.22, 0.105, 0.15]}
+                    radius={0.022}
+                    position={pos}
+                    castShadow
+                  >
+                    <meshStandardMaterial
+                      color={idx === goldBarCount - 1 ? '#fde047' : '#facc15'}
+                      emissive="#f59e0b"
+                      emissiveIntensity={balance3D.goldAssets > 0 ? 0.28 : 0.06}
+                      metalness={0.88}
+                      roughness={0.15}
+                    />
+                  </RoundedBox>
+                ))}
             </group>
 
-            {/* Mini Land Plot + Red Sổ Đỏ Title Deed (Hùn mua đất!) */}
-            <group position={[-0.65, 0.06, -0.35]}>
-              <RoundedBox args={[0.68, 0.12, 0.58]} radius={0.04} castShadow>
-                <meshStandardMaterial color="#4ade80" roughness={0.7} />
+            {/* Dynamic Land Plot + Floating Red Sổ Đỏ Deeds (grows with landAssets!) */}
+            <group position={[-0.68, 0.06, -0.38]}>
+              <RoundedBox args={[0.76, 0.12, 0.64]} radius={0.04} castShadow>
+                <meshStandardMaterial
+                  color={balance3D.landAssets > 0 ? '#22c55e' : '#86efac'}
+                  roughness={0.65}
+                />
               </RoundedBox>
-              <RoundedBox args={[0.24, 0.2, 0.22]} radius={0.03} position={[-0.12, 0.16, -0.05]} castShadow>
-                <meshStandardMaterial color="#fef3c7" roughness={0.6} />
+              {/* Mini Villa on Land Plot */}
+              <RoundedBox args={[0.26, 0.22, 0.24]} radius={0.03} position={[-0.14, 0.17, -0.06]} castShadow>
+                <meshStandardMaterial color="#fef3c7" roughness={0.55} />
               </RoundedBox>
-              <mesh position={[-0.12, 0.31, -0.05]} rotation={[0, Math.PI / 4, 0]} castShadow>
-                <coneGeometry args={[0.2, 0.16, 4]} />
+              <mesh position={[-0.14, 0.34, -0.06]} rotation={[0, Math.PI / 4, 0]} castShadow>
+                <coneGeometry args={[0.22, 0.18, 4]} />
                 <meshStandardMaterial color="#ef4444" roughness={0.45} />
               </mesh>
-              {/* Floating Crimson Sổ Đỏ */}
-              <Float speed={2.4} floatIntensity={0.12} rotationIntensity={0.18}>
-                <RoundedBox args={[0.26, 0.34, 0.04]} radius={0.015} position={[0.16, 0.42, 0.08]} rotation={[0, -0.25, 0.08]} castShadow>
-                  <meshStandardMaterial color="#dc2626" emissive="#b91c1c" emissiveIntensity={0.25} roughness={0.35} />
-                </RoundedBox>
+              {/* Mini Tree when landAssets > 0 */}
+              {balance3D.landAssets > 0 && (
+                <group position={[-0.22, 0.12, 0.18]}>
+                  <mesh position={[0, 0.08, 0]}>
+                    <cylinderGeometry args={[0.025, 0.03, 0.16, 8]} />
+                    <meshStandardMaterial color="#92400e" />
+                  </mesh>
+                  <mesh position={[0, 0.2, 0]} castShadow>
+                    <sphereGeometry args={[0.1, 10, 10]} />
+                    <meshStandardMaterial color="#16a34a" />
+                  </mesh>
+                </group>
+              )}
+              {/* Stacked Floating Crimson Sổ Đỏ */}
+              <Float speed={2.4} floatIntensity={0.12} rotationIntensity={0.16}>
+                <group position={[0.18, 0.44, 0.08]} rotation={[0, -0.25, 0.08]}>
+                  {Array.from({ length: landDeedCount }).map((_, i) => (
+                    <RoundedBox
+                      key={i}
+                      args={[0.26, 0.34, 0.035]}
+                      radius={0.014}
+                      position={[i * 0.045, i * 0.02, -i * 0.045]}
+                      castShadow
+                    >
+                      <meshStandardMaterial
+                        color="#dc2626"
+                        emissive="#b91c1c"
+                        emissiveIntensity={balance3D.landAssets > 0 ? 0.35 : 0.1}
+                        roughness={0.35}
+                      />
+                    </RoundedBox>
+                  ))}
+                </group>
               </Float>
             </group>
 
-            {/* Pink Piggy Bank (Tiền mặt) */}
-            <group position={[-0.58, 0.34, 0.42]} rotation={[0, 0.45, 0]}>
+            {/* Pink Piggy Bank scaling smoothly with Cash/Savings */}
+            <group position={[-0.58, 0.32 * piggyScale, 0.44]} rotation={[0, 0.45, 0]} scale={piggyScale}>
               <mesh castShadow scale={[1.25, 0.95, 0.95]}>
-                <sphereGeometry args={[0.32, 24, 24]} />
-                <meshStandardMaterial color="#f472b6" roughness={0.35} />
+                <sphereGeometry args={[0.3, 24, 24]} />
+                <meshStandardMaterial color="#f472b6" roughness={0.3} />
               </mesh>
-              <mesh position={[0.38, -0.02, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-                <cylinderGeometry args={[0.1, 0.11, 0.1, 16]} />
-                <meshStandardMaterial color="#f9a8d4" roughness={0.4} />
+              <mesh position={[0.36, -0.02, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+                <cylinderGeometry args={[0.095, 0.105, 0.09, 16]} />
+                <meshStandardMaterial color="#f9a8d4" roughness={0.35} />
               </mesh>
             </group>
 
             <CoinStackInstanced key={coinCount} count={coinCount} />
 
-            <Float speed={3} floatIntensity={0.2} rotationIntensity={1}>
-              <mesh position={[0.35, 1.48, -0.35]} rotation={[Math.PI / 2, 0, 0]}>
-                <cylinderGeometry args={[0.14, 0.14, 0.04, 20]} />
-                <meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={0.35} metalness={0.7} />
-              </mesh>
-            </Float>
+            {/* Compact Live Breakdown Pill (Đất • Vàng • Tiền mặt) */}
+            {(balance3D.landAssets > 0 || balance3D.goldAssets > 0) && (
+              <Html position={[0, 1.88, 0]} center zIndexRange={[9, 0]}>
+                <div className="pointer-events-none flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-950/85 text-white text-[10px] font-bold shadow-md whitespace-nowrap">
+                  {balance3D.landAssets > 0 && <span>🏞️ {formatShortVND(balance3D.landAssets)}</span>}
+                  {balance3D.goldAssets > 0 && <span>🪙 {formatShortVND(balance3D.goldAssets)}</span>}
+                  {balance3D.cashAssets > 0 && <span>💵 {formatShortVND(balance3D.cashAssets)}</span>}
+                </div>
+              </Html>
+            )}
           </RoomStation>
         )}
 
-        {/* STATION 3: 📄 BÀN SỔ NỢ & THẺ TÍN DỤNG 3D */}
+        {/* STATION 3: 💳 BÀN SỔ NỢ & THẺ TÍN DỤNG 3D (Data-driven: Hồ sơ nợ + Thanh tiến độ + Thẻ tím) */}
         {isCategoryForMember('debt', activeMember) && (
           <RoomStation
             position={[-1.55, 0, 1.55]}
-            labelPosition={[0, 2.0, 0]}
-            emoji="💳"
-            label="Nợ & Thẻ tín dụng"
-            amount={totals.debt}
-            accentColor="#e11d48"
+            labelPosition={[0, 2.2, 0]}
+            emoji={balance3D.allDebtsCleared ? '🏆' : '💳'}
+            label={balance3D.allDebtsCleared ? 'Sạch Nợ Dài Hạn!' : 'Nợ & Thẻ tín dụng'}
+            amount={displayedDebtAmount}
+            accentColor={balance3D.allDebtsCleared ? '#10b981' : '#e11d48'}
             isSelected={selectedCategory === 'debt'}
             onSelect={() => onSelectCategory('debt')}
           >
             <Suspense fallback={null}>
               <GlbModel url="/models/furniture/desk.glb" position={[0, 0, 0]} targetSize={1.45} />
-              <GlbModel url="/models/furniture/lamp.glb" position={[-0.38, 0.72, -0.15]} targetSize={0.5} />
-              <GlbModel url="/models/furniture/books.glb" position={[0.22, 0.72, 0.05]} targetSize={0.42} />
+              <GlbModel url="/models/furniture/lamp.glb" position={[-0.4, 0.72, -0.15]} targetSize={0.5} />
             </Suspense>
 
-            {/* Floating Metallic Purple 3D Credit Card with Golden EMV Chip */}
-            <Float speed={2.6} floatIntensity={0.16} rotationIntensity={0.25}>
-              <group position={[0.05, 1.38, 0.12]} rotation={[0.15, 0.35, -0.06]}>
+            {/* Dynamic Stacked Loan Folders on Desk (color-coded by debt type!) OR Emerald Debt-Free Trophy */}
+            {balance3D.allDebtsCleared ? (
+              <Float speed={2.4} floatIntensity={0.14} rotationIntensity={0.4}>
+                <mesh position={[0.28, 0.98, 0.02]} castShadow>
+                  <cylinderGeometry args={[0.14, 0.07, 0.26, 16]} />
+                  <meshStandardMaterial
+                    color="#10b981"
+                    emissive="#059669"
+                    emissiveIntensity={0.45}
+                    metalness={0.75}
+                    roughness={0.2}
+                  />
+                </mesh>
+              </Float>
+            ) : (
+              <group position={[0.26, 0.74, 0.04]}>
+                {(balance3D.activeDebts.length > 0
+                  ? balance3D.activeDebts.slice(0, 4)
+                  : [{ id: 'default', type: 'bank_loan' as const }]
+                ).map((d, idx) => {
+                  const color =
+                    d.type === 'cash_debt'
+                      ? '#f97316'
+                      : d.type === 'installment'
+                        ? '#8b5cf6'
+                        : '#e11d48';
+                  return (
+                    <RoundedBox
+                      key={d.id}
+                      args={[0.38, 0.06, 0.28]}
+                      radius={0.012}
+                      position={[0, idx * 0.068, 0]}
+                      rotation={[0, (idx % 2 === 0 ? 1 : -1) * 0.08, 0]}
+                      castShadow
+                    >
+                      <meshStandardMaterial color={color} roughness={0.45} />
+                    </RoundedBox>
+                  );
+                })}
+              </group>
+            )}
+
+            {/* 3D Debt Payoff Progress Bar on Desk Front (when long-term debts exist) */}
+            {balance3D.debtOriginal > 0 && (
+              <group position={[0, 0.56, 0.42]}>
+                <RoundedBox args={[0.96, 0.09, 0.04]} radius={0.02}>
+                  <meshStandardMaterial color="#fda4af" roughness={0.5} />
+                </RoundedBox>
+                {balance3D.debtPaidRatio > 0.02 && (
+                  <RoundedBox
+                    args={[0.94 * balance3D.debtPaidRatio, 0.075, 0.05]}
+                    radius={0.015}
+                    position={[-(0.94 * (1 - balance3D.debtPaidRatio)) / 2, 0, 0.01]}
+                  >
+                    <meshStandardMaterial
+                      color="#10b981"
+                      emissive="#10b981"
+                      emissiveIntensity={0.4}
+                    />
+                  </RoundedBox>
+                )}
+              </group>
+            )}
+
+            {/* Floating Metallic 3D Credit Card (bright violet when active in period, calm teal when 0đ) */}
+            <Float speed={balance3D.monthlyCreditCard > 0 ? 2.8 : 1.6} floatIntensity={0.16} rotationIntensity={0.25}>
+              <group position={[-0.02, 1.38, 0.12]} rotation={[0.15, 0.35, -0.06]}>
                 <RoundedBox args={[0.56, 0.35, 0.03]} radius={0.03} castShadow>
-                  <meshStandardMaterial color="#7c3aed" emissive="#6d28d9" emissiveIntensity={0.25} metalness={0.55} roughness={0.22} />
+                  <meshStandardMaterial
+                    color={balance3D.monthlyCreditCard > 0 ? '#7c3aed' : '#475569'}
+                    emissive={balance3D.monthlyCreditCard > 0 ? '#6d28d9' : '#1e293b'}
+                    emissiveIntensity={balance3D.monthlyCreditCard > 0 ? 0.35 : 0.1}
+                    metalness={0.58}
+                    roughness={0.2}
+                  />
                 </RoundedBox>
                 <mesh position={[-0.14, 0.03, 0.018]}>
                   <boxGeometry args={[0.1, 0.08, 0.01]} />
@@ -286,6 +487,20 @@ export function HomeRoom3D({
                 </mesh>
               </group>
             </Float>
+
+            {/* Compact Live Breakdown Pill (Dư nợ gốc • Thẻ tháng này) */}
+            {(balance3D.debtRemaining > 0 || balance3D.monthlyCreditCard > 0) && (
+              <Html position={[0, 1.82, 0]} center zIndexRange={[9, 0]}>
+                <div className="pointer-events-none flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-950/85 text-white text-[10px] font-bold shadow-md whitespace-nowrap">
+                  {balance3D.debtRemaining > 0 && (
+                    <span>🏦 Nợ: {formatShortVND(balance3D.debtRemaining)}</span>
+                  )}
+                  {balance3D.monthlyCreditCard > 0 && (
+                    <span>💳 Thẻ: {formatShortVND(balance3D.monthlyCreditCard)}</span>
+                  )}
+                </div>
+              </Html>
+            )}
           </RoomStation>
         )}
 
