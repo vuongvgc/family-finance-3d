@@ -1,7 +1,12 @@
 import { useMemo } from 'react';
 import { ArrowRight, LogOut, Shield, Trees, Users } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
-import { FAMILY_MEMBERS, formatVND } from '../../types/finance';
+import {
+  COMMON_MEMBER,
+  FAMILY_MEMBERS,
+  formatVND,
+  getMemberMeta,
+} from '../../types/finance';
 import { filterTransactionsByPeriod, useFinanceStore } from '../../store/useFinanceStore';
 import { CharacterStage3D } from '../three/CharacterStage3D';
 import { PeriodPill } from './PeriodPill';
@@ -36,11 +41,16 @@ export function MemberSelectOverlay() {
     [transactions, periodMode, selectedYear, selectedMonth]
   );
 
-  const selectedObj =
-    activeMember === 'all' ? null : FAMILY_MEMBERS.find((m) => m.id === activeMember);
+  const selectedObj = activeMember === 'all' ? null : getMemberMeta(activeMember);
 
   const totalSpent = periodTx
-    .filter((t) => (activeMember === 'all' ? true : t.member_id === activeMember) && t.category !== 'savings')
+    .filter(
+      (t) =>
+        t.tx_type !== 'income' &&
+        t.zone !== 'income' &&
+        (activeMember === 'all' ? true : t.member_id === activeMember) &&
+        t.category !== 'savings'
+    )
     .reduce((sum, t) => sum + t.amount, 0);
 
   return (
@@ -100,7 +110,19 @@ export function MemberSelectOverlay() {
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              <Users className="w-3.5 h-3.5" /> Cả nhà
+              <Users className="w-3.5 h-3.5" /> Tất cả
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveMember('family')}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold shrink-0 transition-all cursor-pointer ${
+                activeMember === 'family'
+                  ? 'text-white shadow-md scale-105'
+                  : 'bg-teal-50 text-teal-800 hover:bg-teal-100'
+              }`}
+              style={activeMember === 'family' ? { backgroundColor: COMMON_MEMBER.color } : undefined}
+            >
+              <span>{COMMON_MEMBER.emoji}</span> Chi chung
             </button>
             {FAMILY_MEMBERS.map((m) => (
               <button

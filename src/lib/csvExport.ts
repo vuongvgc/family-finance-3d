@@ -1,8 +1,9 @@
 import {
   CATEGORIES,
-  FAMILY_MEMBERS,
   INCOME_CATEGORIES,
   ZONES,
+  getMemberDisplayName,
+  resolveTransactionZone,
   type MemberId,
   type Transaction,
 } from '../types/finance';
@@ -31,9 +32,11 @@ export function exportTransactionsToCSV(
         ? 'Thẻ tín dụng'
         : 'Tiền mặt / TK';
     const date = new Date(tx.spent_at).toLocaleDateString('vi-VN');
-    const memberObj = FAMILY_MEMBERS.find((m) => m.id === tx.member_id);
-    const memberLabel = memberNames?.[tx.member_id] || memberObj?.name || tx.member_id;
-    const zoneLabel = isIncome ? 'Thu nhập' : ZONES[tx.zone as keyof typeof ZONES]?.label ?? tx.zone;
+    const memberLabel = getMemberDisplayName(tx.member_id, memberNames);
+    const resolvedZone = resolveTransactionZone(tx);
+    const zoneLabel = isIncome
+      ? 'Thu nhập'
+      : ZONES[resolvedZone as keyof typeof ZONES]?.label ?? resolvedZone;
     const catLabel = isIncome
       ? INCOME_CATEGORIES.find((c) => c.id === tx.category)?.label ?? tx.category
       : CATEGORIES.find((c) => c.id === tx.category)?.label ?? tx.category;

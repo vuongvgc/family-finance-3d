@@ -70,6 +70,15 @@ export async function ensureSchema() {
       on transactions (family_id, spent_at desc)
   `;
 
+  // Auto-migrate legacy daily/entertainment transactions to the new 'daily' zone (idempotent)
+  await sql`
+    update transactions
+    set zone = 'daily'
+    where tx_type = 'expense'
+      and category in ('daily_meals', 'daily_entertainment', 'friends_hangout', 'travel_dining', 'health_care')
+      and zone <> 'daily'
+  `;
+
   await sql`
     create table if not exists registration_logs (
       id text primary key,

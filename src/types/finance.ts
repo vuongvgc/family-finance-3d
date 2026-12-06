@@ -1,6 +1,14 @@
-export type MemberId = 'chong' | 'vo' | 'winie' | 'ngoai' | 'noi';
+export type PersonMemberId = 'chong' | 'vo' | 'winie' | 'ngoai' | 'noi';
+export type MemberId = 'family' | PersonMemberId;
 export type MemberFilter = MemberId | 'all';
-export type ZoneId = 'home' | 'car' | 'motorbike' | 'shopping' | 'education' | 'travel';
+export type ZoneId =
+  | 'home'
+  | 'daily'
+  | 'car'
+  | 'motorbike'
+  | 'shopping'
+  | 'education'
+  | 'travel';
 export type TransactionType = 'expense' | 'income';
 export type PaymentMethod = 'cash' | 'credit_card';
 
@@ -14,6 +22,7 @@ export interface FamilyMember {
   hairColor: string;
   heightScale: number;
   emoji: string;
+  isShared?: boolean;
 }
 
 export interface CategoryMeta {
@@ -23,6 +32,7 @@ export interface CategoryMeta {
   color: string;
   bgClass: string;
   isPositive?: boolean; // e.g., savings
+  forMembers?: MemberId[]; // Personalized visibility per member; undefined = all
   suggestions: string[];
 }
 
@@ -107,6 +117,21 @@ export interface FamilySession {
   token?: string;
 }
 
+/** Shared household spending bucket ("Chi tiêu chung cả nhà") */
+export const COMMON_MEMBER: FamilyMember = {
+  id: 'family',
+  name: 'Cả nhà',
+  role: 'Chi tiêu chung',
+  color: '#0f766e',
+  accentColor: '#115e59',
+  skinColor: '#f5cfa0',
+  hairColor: '#1e293b',
+  heightScale: 1,
+  emoji: '👨‍👩‍👧‍👦',
+  isShared: true,
+};
+
+/** Individual 3D chibi family members */
 export const FAMILY_MEMBERS: FamilyMember[] = [
   {
     id: 'chong',
@@ -165,13 +190,36 @@ export const FAMILY_MEMBERS: FamilyMember[] = [
   },
 ];
 
+/** All selectable spenders (Shared Household + 5 individuals) */
+export const SPENDER_OPTIONS: FamilyMember[] = [COMMON_MEMBER, ...FAMILY_MEMBERS];
+
+export function getMemberMeta(id: MemberId): FamilyMember {
+  if (id === 'family') return COMMON_MEMBER;
+  return FAMILY_MEMBERS.find((m) => m.id === id) ?? COMMON_MEMBER;
+}
+
+export function getMemberDisplayName(
+  id: MemberId,
+  memberNames?: Partial<Record<MemberId, string>>
+): string {
+  if (id === 'family') return 'Cả nhà';
+  return memberNames?.[id] || getMemberMeta(id).name;
+}
+
 export const ZONES: Record<ZoneId, ZoneMeta> = {
   home: {
     id: 'home',
     label: 'Ngôi Nhà',
-    subtitle: 'Ăn uống, Điện/Nước/WiFi, Tiết kiệm & Nợ',
+    subtitle: 'Đi chợ & Cơm nhà, Điện/Nước/WiFi, Tiết kiệm & Nợ',
     color: '#f97316',
     emoji: '🏡',
+  },
+  daily: {
+    id: 'daily',
+    label: 'Hằng Ngày & Giải Trí',
+    subtitle: 'Ăn sáng, Cà phê, Ăn trưa/chiều, Giải trí & Sức khỏe',
+    color: '#8b5cf6',
+    emoji: '☕',
   },
   car: {
     id: 'car',
@@ -190,7 +238,7 @@ export const ZONES: Record<ZoneId, ZoneMeta> = {
   shopping: {
     id: 'shopping',
     label: 'Mua Sắm',
-    subtitle: 'Quần áo, đồ Winie, quà biếu',
+    subtitle: 'Đồ Winie, cá nhân, gia dụng & quà biếu',
     color: '#ec4899',
     emoji: '🛍️',
   },
@@ -203,30 +251,23 @@ export const ZONES: Record<ZoneId, ZoneMeta> = {
   },
   travel: {
     id: 'travel',
-    label: 'Du lịch & Đi chơi',
-    subtitle: 'Du lịch, nhà hàng & vui chơi cuối tuần',
+    label: 'Du Lịch',
+    subtitle: 'Vé máy bay, khách sạn & chi phí chuyến đi',
     color: '#06b6d4',
     emoji: '✈️',
   },
 };
 
 export const CATEGORIES: CategoryMeta[] = [
-  // Home
+  // 1. Home (Chi tiêu gia đình & cố định)
   {
     id: 'food',
     zone: 'home',
     label: 'Đi chợ & Cơm nhà',
     color: '#f97316',
     bgClass: 'bg-orange-100 text-orange-700',
-    suggestions: ['Đi chợ sáng', 'Nấu cơm gia đình', 'Sữa & trái cây cho Winie', 'Siêu thị thực phẩm'],
-  },
-  {
-    id: 'daily_meals',
-    zone: 'home',
-    label: 'Ăn sáng, Cà phê & Ăn ngày',
-    color: '#d97706',
-    bgClass: 'bg-amber-100 text-amber-800',
-    suggestions: ['Ăn sáng', 'Cà phê sáng', 'Ăn trưa / chiều đi làm', 'Ăn tối cá nhân'],
+    forMembers: ['family', 'vo', 'chong', 'ngoai', 'noi'],
+    suggestions: ['Đi chợ sáng', 'Nấu cơm gia đình', 'Siêu thị thực phẩm', 'Trái cây & đồ tươi'],
   },
   {
     id: 'utilities',
@@ -234,6 +275,7 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Điện, Nước & WiFi',
     color: '#eab308',
     bgClass: 'bg-yellow-100 text-yellow-800',
+    forMembers: ['family', 'vo', 'chong'],
     suggestions: ['Tiền điện tháng', 'Tiền nước sinh hoạt', 'Cước Internet WiFi', 'Phí quản lý / rác'],
   },
   {
@@ -243,6 +285,7 @@ export const CATEGORIES: CategoryMeta[] = [
     color: '#10b981',
     bgClass: 'bg-emerald-100 text-emerald-700',
     isPositive: true,
+    forMembers: ['family', 'chong', 'vo', 'winie'],
     suggestions: ['Bỏ heo đất', 'Gửi tiết kiệm tháng', 'Quỹ học tập Winie', 'Quỹ dự phòng'],
   },
   {
@@ -251,15 +294,65 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Nợ / Trả góp',
     color: '#e11d48',
     bgClass: 'bg-rose-100 text-rose-700',
+    forMembers: ['family', 'chong', 'vo'],
     suggestions: ['Trả góp ngân hàng', 'Thanh toán thẻ tín dụng', 'Trả góp điện máy'],
   },
-  // Car
+
+  // 2. Daily Life & Entertainment (Sinh hoạt hằng ngày & Giải trí)
+  {
+    id: 'daily_meals',
+    zone: 'daily',
+    label: 'Ăn uống hằng ngày',
+    color: '#d97706',
+    bgClass: 'bg-amber-100 text-amber-800',
+    forMembers: ['chong', 'vo', 'ngoai', 'noi'],
+    suggestions: ['Ăn sáng', 'Cà phê', 'Ăn trưa', 'Ăn chiều', 'Trà sữa / Ăn vặt'],
+  },
+  {
+    id: 'daily_entertainment',
+    zone: 'daily',
+    label: 'Giải trí hằng ngày',
+    color: '#8b5cf6',
+    bgClass: 'bg-violet-100 text-violet-700',
+    forMembers: ['chong', 'vo'],
+    suggestions: ['Xem phim', 'Thể thao / Gym', 'Game / Sở thích cá nhân', 'Spa / Thư giãn'],
+  },
+  {
+    id: 'friends_hangout',
+    zone: 'daily',
+    label: 'Nhậu & Bạn bè',
+    color: '#7c3aed',
+    bgClass: 'bg-purple-100 text-purple-700',
+    forMembers: ['chong', 'vo'],
+    suggestions: ['Nhậu với bạn bè', 'Cà phê tụ tập bạn bè', 'Gặp gỡ / giao lưu'],
+  },
+  {
+    id: 'travel_dining',
+    zone: 'daily',
+    label: 'Đi ăn ngoài & Vui chơi',
+    color: '#f97316',
+    bgClass: 'bg-orange-100 text-orange-700',
+    forMembers: ['family', 'winie', 'chong', 'vo'],
+    suggestions: ['Cả nhà đi ăn nhà hàng', 'Khu vui chơi cho Winie', 'Ăn vặt / kem cuối tuần', 'Tiệc gia đình'],
+  },
+  {
+    id: 'health_care',
+    zone: 'daily',
+    label: 'Sức khỏe & Y tế',
+    color: '#14b8a6',
+    bgClass: 'bg-teal-100 text-teal-700',
+    forMembers: ['family', 'chong', 'vo', 'winie', 'ngoai', 'noi'],
+    suggestions: ['Khám bệnh / Bác sĩ', 'Mua thuốc / Vitamin', 'Tiêm ngừa cho Winie', 'Thuốc bổ Nội / Ngoại'],
+  },
+
+  // 3. Car
   {
     id: 'car_fuel',
     zone: 'car',
     label: 'Đổ xăng ô tô',
     color: '#0284c7',
     bgClass: 'bg-sky-100 text-sky-700',
+    forMembers: ['family', 'chong', 'vo'],
     suggestions: ['Đổ đầy bình xăng A95', 'Đổ xăng đi chơi cuối tuần'],
   },
   {
@@ -268,6 +361,7 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Bảo dưỡng & Rửa xe',
     color: '#6366f1',
     bgClass: 'bg-indigo-100 text-indigo-700',
+    forMembers: ['family', 'chong', 'vo'],
     suggestions: ['Rửa xe + hút bụi', 'Bảo dưỡng định kỳ', 'Thay nhớt ô tô'],
   },
   {
@@ -276,15 +370,18 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Gửi xe & Phí cầu đường',
     color: '#0ea5e9',
     bgClass: 'bg-cyan-100 text-cyan-700',
+    forMembers: ['family', 'chong', 'vo'],
     suggestions: ['Phí gửi xe tháng', 'Nạp ePass / VETC', 'Bảo hiểm thân vỏ'],
   },
-  // Motorbike
+
+  // 4. Motorbike
   {
     id: 'bike_fuel',
     zone: 'motorbike',
     label: 'Xăng xe máy',
     color: '#ef4444',
     bgClass: 'bg-red-100 text-red-700',
+    forMembers: ['chong', 'vo', 'ngoai', 'noi'],
     suggestions: ['Đổ đầy bình xe máy', 'Đổ xăng đi chợ'],
   },
   {
@@ -293,6 +390,7 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Nhớt & Sửa xe',
     color: '#f59e0b',
     bgClass: 'bg-amber-100 text-amber-700',
+    forMembers: ['chong', 'vo', 'ngoai', 'noi'],
     suggestions: ['Thay nhớt máy', 'Vá vỏ / bơm bánh', 'Rửa xe máy'],
   },
   {
@@ -301,16 +399,19 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Gửi xe & Khác',
     color: '#f43f5e',
     bgClass: 'bg-rose-100 text-rose-700',
+    forMembers: ['chong', 'vo', 'ngoai', 'noi'],
     suggestions: ['Gửi xe siêu thị', 'Mua áo mưa / nón bảo hiểm'],
   },
-  // Shopping
+
+  // 5. Shopping (Cá nhân hóa: Đồ Winie chỉ hiện khi chọn Winie!)
   {
     id: 'shop_winie',
     zone: 'shopping',
-    label: 'Đồ cho Winie',
+    label: 'Sữa, Tã & Đồ Winie',
     color: '#f59e0b',
     bgClass: 'bg-amber-100 text-amber-700',
-    suggestions: ['Quần áo Winie', 'Đồ chơi Lego / sách tranh', 'Tã & đồ dùng bé'],
+    forMembers: ['winie'],
+    suggestions: ['Sữa & ăn dặm Winie', 'Tã & đồ dùng bé', 'Quần áo Winie', 'Đồ chơi Lego / sách tranh'],
   },
   {
     id: 'shop_clothes',
@@ -318,7 +419,8 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Quần áo & Cá nhân',
     color: '#ec4899',
     bgClass: 'bg-pink-100 text-pink-700',
-    suggestions: ['Mua sắm quần áo', 'Mỹ phẩm / chăm sóc da', 'Giày dép'],
+    forMembers: ['chong', 'vo', 'ngoai', 'noi'],
+    suggestions: ['Mua sắm quần áo', 'Mỹ phẩm / chăm sóc da', 'Giày dép / phụ kiện', 'Đồ công nghệ cá nhân'],
   },
   {
     id: 'shop_home',
@@ -326,6 +428,7 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Đồ gia dụng',
     color: '#8b5cf6',
     bgClass: 'bg-violet-100 text-violet-700',
+    forMembers: ['family', 'vo', 'chong'],
     suggestions: ['Đồ bếp / siêu thị', 'Nước giặt & đồ sinh hoạt', 'Đồ decor nhà'],
   },
   {
@@ -334,15 +437,18 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Quà Nội / Ngoại',
     color: '#14b8a6',
     bgClass: 'bg-teal-100 text-teal-700',
-    suggestions: ['Biếu Nội', 'Biếu Ngoại', 'Thuốc bổ & trái cây'],
+    forMembers: ['family', 'ngoai', 'noi', 'chong', 'vo'],
+    suggestions: ['Biếu Nội', 'Biếu Ngoại', 'Thuốc bổ & trái cây', 'Phụ dưỡng ông bà'],
   },
-  // Education
+
+  // 6. Education (Cá nhân hóa: Học Winie chỉ hiện cho Winie, Ba/Mẹ chỉ hiện cho Chồng/Vợ)
   {
     id: 'edu_winie',
     zone: 'education',
     label: 'Học của Winie',
     color: '#f59e0b',
     bgClass: 'bg-amber-100 text-amber-700',
+    forMembers: ['winie'],
     suggestions: ['Học phí trường Winie', 'Lớp năng khiếu / tiếng Anh', 'Sách truyện & dụng cụ học'],
   },
   {
@@ -351,34 +457,74 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Học của Ba / Mẹ',
     color: '#6366f1',
     bgClass: 'bg-indigo-100 text-indigo-700',
+    forMembers: ['chong', 'vo'],
     suggestions: ['Khóa học chuyên môn', 'Mua sách / eBook', 'Công cụ AI & học tập', 'Lệ phí thi chứng chỉ'],
   },
-  // Travel & Family Outing
+
+  // 7. Travel (Tách riêng 100% cho Du lịch)
   {
-    id: 'friends_hangout',
+    id: 'travel_transport',
     zone: 'travel',
-    label: 'Nhậu & Bạn bè',
-    color: '#8b5cf6',
-    bgClass: 'bg-violet-100 text-violet-700',
-    suggestions: ['Nhậu với bạn bè', 'Cà phê tụ tập bạn bè', 'Gặp gỡ / giao lưu'],
+    label: 'Vé máy bay & Di chuyển',
+    color: '#0284c7',
+    bgClass: 'bg-sky-100 text-sky-700',
+    forMembers: ['family', 'chong', 'vo', 'winie'],
+    suggestions: ['Vé máy bay', 'Vé tàu / xe du lịch', 'Thuê xe tự lái / taxi du lịch'],
   },
   {
-    id: 'travel_dining',
+    id: 'travel_hotel',
     zone: 'travel',
-    label: 'Cả nhà đi ăn & Vui chơi',
-    color: '#f97316',
-    bgClass: 'bg-orange-100 text-orange-700',
-    suggestions: ['Gia đình đi ăn nhà hàng', 'Khu vui chơi cho Winie', 'Xem phim / cà phê cuối tuần'],
+    label: 'Khách sạn & Resort',
+    color: '#0891b2',
+    bgClass: 'bg-cyan-100 text-cyan-700',
+    forMembers: ['family', 'chong', 'vo'],
+    suggestions: ['Đặt phòng resort', 'Khách sạn / Homestay', 'Villa gia đình'],
   },
   {
     id: 'travel_trip',
     zone: 'travel',
-    label: 'Du lịch & Nghỉ dưỡng',
+    label: 'Ăn chơi & Chi phí chuyến đi',
     color: '#06b6d4',
     bgClass: 'bg-cyan-100 text-cyan-700',
-    suggestions: ['Vé máy bay / tàu xe', 'Đặt phòng khách sạn / resort', 'Chi phí đi du lịch gia đình'],
+    forMembers: ['family', 'chong', 'vo', 'winie'],
+    suggestions: ['Vé tham quan du lịch', 'Ăn uống khi đi du lịch', 'Mua đặc sản / quà du lịch', 'Chi phí đi du lịch gia đình'],
   },
 ];
+
+/**
+ * Returns categories belonging to a zone, filtered for a specific member (personalized!).
+ * When member is 'all', returns all categories in the zone.
+ */
+export function getCategoriesForMember(zone: ZoneId, member: MemberFilter): CategoryMeta[] {
+  return CATEGORIES.filter(
+    (c) =>
+      c.zone === zone &&
+      (member === 'all' || !c.forMembers || c.forMembers.includes(member))
+  );
+}
+
+/**
+ * Returns zones that have at least one category relevant to the selected member.
+ */
+export function getZonesForMember(member: MemberFilter): ZoneId[] {
+  const allZones = Object.keys(ZONES) as ZoneId[];
+  if (member === 'all') return allZones;
+  return allZones.filter((z) => getCategoriesForMember(z, member).length > 0);
+}
+
+/**
+ * Backward-compatible zone resolver: maps legacy transactions (e.g., old daily_meals in 'home',
+ * or old friends_hangout / travel_dining in 'travel') to their restructured zone automatically!
+ */
+export function resolveTransactionZone(
+  tx: Pick<Transaction, 'tx_type' | 'zone' | 'category'>
+): ZoneId | 'income' {
+  if (tx.tx_type === 'income' || tx.zone === 'income') return 'income';
+  const cat = CATEGORIES.find((c) => c.id === tx.category);
+  if (cat) return cat.zone;
+  if (tx.zone in ZONES) return tx.zone as ZoneId;
+  return 'home';
+}
 
 export function formatVND(amount: number): string {
   return new Intl.NumberFormat('vi-VN', {

@@ -13,6 +13,7 @@ export interface BurstEvent {
 
 const ZONE_COORDS: Record<ZoneId, [number, number, number]> = {
   home: [-0.7, 0.8, -1.35],
+  daily: [3.55, 0.75, 0.85],
   car: [1.95, 0.5, 1.85],
   motorbike: [0.1, 0.45, 2.4],
   shopping: [2.6, 0.8, -1.25],

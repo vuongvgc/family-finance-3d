@@ -10,6 +10,7 @@ interface HologramBars3DProps {
 
 const BAR_POSITIONS: Record<ZoneId, [number, number, number]> = {
   home: [-0.7, 0.02, -2.65],
+  daily: [4.2, 0.02, 1.0],
   car: [3.15, 0.02, 2.35],
   motorbike: [0.1, 0.02, 3.25],
   shopping: [3.75, 0.02, -1.65],

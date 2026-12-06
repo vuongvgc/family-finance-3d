@@ -71,7 +71,9 @@ export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null 
   }
 
   // 3. Family member detection
-  if (/(winie|winnie|bé|con gái|con trai)/i.test(lower)) {
+  if (/(cả nhà|ca nha|gia đình|gia dinh|chi chung|tiền chung|chung)/i.test(lower)) {
+    result.member_id = 'family';
+  } else if (/(winie|winnie|bé|con gái|con trai)/i.test(lower)) {
     result.member_id = 'winie';
   } else if (/(ngoại|bà ngoại|ông ngoại)/i.test(lower)) {
     result.member_id = 'ngoai';
@@ -121,38 +123,61 @@ export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null 
     } else if (/(tiền điện|tiền nước|điện nước|wifi|internet|mạng|phí quản lý|tiền rác)/i.test(lower)) {
       result.zone = 'home';
       result.category = 'utilities';
+      if (!result.member_id) result.member_id = 'family';
     } else if (/(nhậu|bia|bạn bè|tụ tập|giao lưu)/i.test(lower)) {
-      result.zone = 'travel';
+      result.zone = 'daily';
       result.category = 'friends_hangout';
-    } else if (/(du lịch|vé máy bay|khách sạn|resort|homestay|đi biển)/i.test(lower)) {
+    } else if (/(xem phim|gym|thể thao|cầu lông|game|spa|massage|giải trí)/i.test(lower)) {
+      result.zone = 'daily';
+      result.category = 'daily_entertainment';
+    } else if (/(khám bệnh|bác sĩ|thuốc|vitamin|tiêm ngừa|y tế)/i.test(lower)) {
+      result.zone = 'daily';
+      result.category = 'health_care';
+    } else if (/(vé máy bay|vé tàu|thuê xe du lịch)/i.test(lower)) {
+      result.zone = 'travel';
+      result.category = 'travel_transport';
+      if (!result.member_id) result.member_id = 'family';
+    } else if (/(khách sạn|resort|homestay|villa|đặt phòng)/i.test(lower)) {
+      result.zone = 'travel';
+      result.category = 'travel_hotel';
+      if (!result.member_id) result.member_id = 'family';
+    } else if (/(du lịch|đi biển|tham quan|nghỉ dưỡng)/i.test(lower)) {
       result.zone = 'travel';
       result.category = 'travel_trip';
-    } else if (/(nhà hàng|xem phim|khu vui chơi|cả nhà đi ăn|tiệc)/i.test(lower)) {
-      result.zone = 'travel';
+      if (!result.member_id) result.member_id = 'family';
+    } else if (/(nhà hàng|khu vui chơi|cả nhà đi ăn|tiệc|ăn ngoài)/i.test(lower)) {
+      result.zone = 'daily';
       result.category = 'travel_dining';
+      if (!result.member_id) result.member_id = 'family';
     } else if (/(học phí|tiếng anh|khóa học|chứng chỉ|sách|học đàn|học bơi|học)/i.test(lower)) {
       result.zone = 'education';
       result.category =
         result.member_id === 'winie' || /(học phí|tiếng anh|học đàn|học bơi)/i.test(lower)
           ? 'edu_winie'
           : 'edu_parents';
-    } else if (/(quà|biếu|thuốc bổ)/i.test(lower)) {
+      if (result.category === 'edu_winie') result.member_id = 'winie';
+    } else if (/(quà|biếu|thuốc bổ|phụ dưỡng)/i.test(lower)) {
       result.zone = 'shopping';
       result.category = 'shop_gifts';
     } else if (/(cafe|cà phê|ăn sáng|ăn trưa|ăn chiều|ăn tối|trà sữa|phở|bún|hủ tiếu|bánh mì)/i.test(lower)) {
-      result.zone = 'home';
+      result.zone = 'daily';
       result.category = 'daily_meals';
     } else if (/(đi chợ|siêu thị|nấu cơm|thịt|cá|rau|trái cây)/i.test(lower)) {
       result.zone = 'home';
       result.category = 'food';
+      if (!result.member_id) result.member_id = 'family';
     } else if (/(quần áo|giày|mỹ phẩm|đồ chơi|tã|sữa|gia dụng|mua)/i.test(lower)) {
       result.zone = 'shopping';
-      result.category =
-        result.member_id === 'winie' || /(tã|đồ chơi|sữa)/i.test(lower)
-          ? 'shop_winie'
-          : /(gia dụng|nước giặt|bếp)/i.test(lower)
-            ? 'shop_home'
-            : 'shop_clothes';
+      const isWinieItem = result.member_id === 'winie' || /(tã|đồ chơi|sữa)/i.test(lower);
+      if (isWinieItem) {
+        result.category = 'shop_winie';
+        result.member_id = 'winie';
+      } else if (/(gia dụng|nước giặt|bếp)/i.test(lower)) {
+        result.category = 'shop_home';
+        if (!result.member_id) result.member_id = 'family';
+      } else {
+        result.category = 'shop_clothes';
+      }
     }
   }
 

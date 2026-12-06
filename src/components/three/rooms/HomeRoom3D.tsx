@@ -3,6 +3,7 @@ import { ContactShadows, Float, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   FAMILY_MEMBERS,
+  resolveTransactionZone,
   type MemberFilter,
   type Transaction,
 } from '../../../types/finance';
@@ -63,7 +64,7 @@ export function HomeRoom3D({
     () =>
       transactions.filter(
         (t) =>
-          t.zone === 'home' &&
+          resolveTransactionZone(t) === 'home' &&
           (activeMember === 'all' || t.member_id === activeMember)
       ),
     [transactions, activeMember]
@@ -72,7 +73,7 @@ export function HomeRoom3D({
   const totals = useMemo(() => {
     const map = { food: 0, utilities: 0, savings: 0, debt: 0 };
     for (const t of homeTx) {
-      if (t.category === 'food' || t.category === 'daily_meals') map.food += t.amount;
+      if (t.category === 'food') map.food += t.amount;
       if (t.category === 'utilities') map.utilities += t.amount;
       if (t.category === 'savings') map.savings += t.amount;
       if (t.category === 'debt') map.debt += t.amount;
@@ -82,7 +83,7 @@ export function HomeRoom3D({
 
   const coinCount = Math.min(12, Math.max(2, Math.floor(totals.savings / 1_000_000) + 2));
   const activeMemberObj =
-    activeMember === 'all'
+    activeMember === 'all' || activeMember === 'family'
       ? FAMILY_MEMBERS[1]
       : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? FAMILY_MEMBERS[0];
 
@@ -125,15 +126,15 @@ export function HomeRoom3D({
           <GlbModel url="/models/furniture/potted-plant.glb" position={[-2.6, 0, 2.5]} targetSize={0.95} />
         </Suspense>
 
-        {/* STATION 1: 🍽️ BÀN ĂN & TỦ LẠNH (Đi chợ + Ăn sáng, Cà phê) */}
+        {/* STATION 1: 🍽️ BÀN ĂN & TỦ LẠNH (Đi chợ & Cơm nhà) */}
         <RoomStation
           position={[-1.65, 0, -1.35]}
           labelPosition={[0, 2.05, 0]}
           emoji="🍽️"
-          label="Ăn uống & Cà phê"
+          label="Đi chợ & Cơm nhà"
           amount={totals.food}
           accentColor="#f97316"
-          isSelected={selectedCategory === 'food' || selectedCategory === 'daily_meals'}
+          isSelected={selectedCategory === 'food'}
           onSelect={() => onSelectCategory('food')}
         >
           <Suspense fallback={null}>

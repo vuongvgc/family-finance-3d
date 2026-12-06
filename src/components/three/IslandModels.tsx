@@ -363,6 +363,66 @@ export function TravelCorner({ position, rotation = [0, 0, 0], isSelected, onSel
 }
 
 /**
+ * 7. GÓC HẰNG NGÀY & GIẢI TRÍ (Cafe Table + Coffee Machine + Floating Cup)
+ */
+export function DailyCafeCorner({
+  position,
+  rotation = [0, 0, 0],
+  isSelected,
+  onSelect,
+}: InteractiveModelProps) {
+  const [hovered, setHovered] = useState(false);
+  const animRef = useHoverBounce(isSelected, hovered);
+
+  return (
+    <group
+      position={position}
+      rotation={rotation}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect();
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        setHovered(false);
+        document.body.style.cursor = 'auto';
+      }}
+    >
+      <group ref={animRef}>
+        {/* Cozy Lavender Cafe Patio Pad */}
+        <mesh position={[0, 0.05, 0]} receiveShadow>
+          <cylinderGeometry args={[0.92, 0.98, 0.1, 28]} />
+          <meshStandardMaterial color="#ddd6fe" roughness={0.8} />
+        </mesh>
+
+        <Suspense fallback={null}>
+          <GlbModel url="/models/furniture/dining-table.glb" position={[0, 0.1, 0]} targetSize={1.15} />
+          <GlbModel url="/models/furniture/coffee-machine.glb" position={[-0.18, 0.72, -0.06]} targetSize={0.45} />
+        </Suspense>
+
+        {/* Floating Coffee Cup */}
+        <Float speed={2.5} floatIntensity={0.2} rotationIntensity={0.2}>
+          <group position={[0.25, 1.55, 0.08]}>
+            <mesh castShadow>
+              <cylinderGeometry args={[0.12, 0.095, 0.24, 16]} />
+              <meshStandardMaterial color="#8b5cf6" roughness={0.3} />
+            </mesh>
+            <mesh position={[0, 0.13, 0]}>
+              <cylinderGeometry args={[0.115, 0.115, 0.03, 16]} />
+              <meshStandardMaterial color="#fef3c7" roughness={0.6} />
+            </mesh>
+          </group>
+        </Float>
+      </group>
+    </group>
+  );
+}
+
+/**
  * Real Kenney Stylized Tree
  */
 export function StylizedTree({

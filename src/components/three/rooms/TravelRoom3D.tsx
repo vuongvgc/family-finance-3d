@@ -2,6 +2,7 @@ import { Suspense, useMemo } from 'react';
 import { ContactShadows, Float, RoundedBox } from '@react-three/drei';
 import {
   FAMILY_MEMBERS,
+  resolveTransactionZone,
   type MemberFilter,
   type Transaction,
 } from '../../../types/finance';
@@ -31,18 +32,24 @@ export function TravelRoom3D({
   const totals = useMemo(() => {
     const filtered = transactions.filter(
       (t) =>
-        t.zone === 'travel' &&
+        resolveTransactionZone(t) === 'travel' &&
         (activeMember === 'all' || t.member_id === activeMember)
     );
     return {
-      trip: filtered.filter((t) => t.category === 'travel_trip').reduce((s, t) => s + t.amount, 0),
-      dining: filtered.filter((t) => t.category === 'travel_dining').reduce((s, t) => s + t.amount, 0),
-      friends: filtered.filter((t) => t.category === 'friends_hangout').reduce((s, t) => s + t.amount, 0),
+      transport: filtered
+        .filter((t) => t.category === 'travel_transport')
+        .reduce((s, t) => s + t.amount, 0),
+      hotel: filtered
+        .filter((t) => t.category === 'travel_hotel')
+        .reduce((s, t) => s + t.amount, 0),
+      trip: filtered
+        .filter((t) => t.category === 'travel_trip')
+        .reduce((s, t) => s + t.amount, 0),
     };
   }, [transactions, activeMember]);
 
   const activeMemberObj =
-    activeMember === 'all'
+    activeMember === 'all' || activeMember === 'family'
       ? FAMILY_MEMBERS[0]
       : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? FAMILY_MEMBERS[0];
 
@@ -70,16 +77,16 @@ export function TravelRoom3D({
           <GlbModel url="/models/city-suburban/tree-small.glb" position={[2.6, 0, -1.9]} targetSize={1.55} />
         </Suspense>
 
-        {/* STATION 1: ✈️ DU LỊCH & NGHỈ DƯỠNG */}
+        {/* STATION 1: ✈️ VÉ MÁY BAY & DI CHUYỂN */}
         <RoomStation
           position={[-1.9, 0, -0.45]}
           labelPosition={[0, 2.2, 0]}
           emoji="✈️"
-          label="Du lịch & Nghỉ dưỡng"
-          amount={totals.trip}
-          accentColor="#06b6d4"
-          isSelected={selectedCategory === 'travel_trip'}
-          onSelect={() => onSelectCategory('travel_trip')}
+          label="Vé máy bay & Di chuyển"
+          amount={totals.transport}
+          accentColor="#0284c7"
+          isSelected={selectedCategory === 'travel_transport'}
+          onSelect={() => onSelectCategory('travel_transport')}
         >
           <Suspense fallback={null}>
             <GlbModel url="/models/city-commercial/parasol.glb" position={[0, 0, -0.2]} targetSize={1.75} />
@@ -103,68 +110,49 @@ export function TravelRoom3D({
           </Float>
         </RoomStation>
 
-        {/* STATION 2: 🎉 CẢ NHÀ ĐI ĂN & VUI CHƠI */}
+        {/* STATION 2: 🏨 KHÁCH SẠN & RESORT */}
         <RoomStation
           position={[1.9, 0, -0.45]}
           labelPosition={[0, 2.05, 0]}
-          emoji="🎉"
-          label="Cả nhà đi ăn & Vui chơi"
-          amount={totals.dining}
-          accentColor="#f97316"
-          isSelected={selectedCategory === 'travel_dining'}
-          onSelect={() => onSelectCategory('travel_dining')}
+          emoji="🏨"
+          label="Khách sạn & Resort"
+          amount={totals.hotel}
+          accentColor="#0891b2"
+          isSelected={selectedCategory === 'travel_hotel'}
+          onSelect={() => onSelectCategory('travel_hotel')}
         >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/furniture/dining-table.glb" position={[0, 0, 0]} targetSize={1.4} />
-            <GlbModel url="/models/furniture/chair.glb" position={[-0.72, 0, 0]} rotation={[0, Math.PI / 2, 0]} targetSize={0.8} />
-            <GlbModel url="/models/furniture/chair.glb" position={[0.72, 0, 0]} rotation={[0, -Math.PI / 2, 0]} targetSize={0.8} />
-          </Suspense>
-
-          <Float speed={2.2} floatIntensity={0.2} rotationIntensity={0}>
-            <mesh position={[-0.45, 1.55, -0.3]} castShadow>
-              <sphereGeometry args={[0.18, 16, 16]} />
-              <meshStandardMaterial color="#f43f5e" roughness={0.25} />
-            </mesh>
-            <mesh position={[0.45, 1.68, -0.3]} castShadow>
-              <sphereGeometry args={[0.16, 16, 16]} />
-              <meshStandardMaterial color="#a855f7" roughness={0.25} />
-            </mesh>
-          </Float>
+          <RoundedBox args={[1.4, 1.5, 1.1]} radius={0.08} position={[0, 0.75, -0.15]} castShadow>
+            <meshStandardMaterial color="#f8fafc" roughness={0.45} />
+          </RoundedBox>
+          <RoundedBox args={[1.55, 0.18, 1.25]} radius={0.05} position={[0, 1.54, -0.15]} castShadow>
+            <meshStandardMaterial color="#0891b2" roughness={0.35} />
+          </RoundedBox>
+          <mesh position={[-0.35, 0.95, 0.42]}>
+            <boxGeometry args={[0.32, 0.34, 0.04]} />
+            <meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.45} />
+          </mesh>
+          <mesh position={[0.35, 0.95, 0.42]}>
+            <boxGeometry args={[0.32, 0.34, 0.04]} />
+            <meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.45} />
+          </mesh>
         </RoomStation>
 
-        {/* STATION 3: 🍻 NHẬU & GẶP BẠN BÈ */}
+        {/* STATION 3: 🏖️ ĂN CHƠI & CHI PHÍ CHUYẾN ĐI */}
         <RoomStation
           position={[-1.55, 0, 1.85]}
-          labelPosition={[0, 1.65, 0]}
-          emoji="🍻"
-          label="Nhậu & Bạn bè"
-          amount={totals.friends}
-          accentColor="#8b5cf6"
-          isSelected={selectedCategory === 'friends_hangout'}
-          onSelect={() => onSelectCategory('friends_hangout')}
+          labelPosition={[0, 1.75, 0]}
+          emoji="🏖️"
+          label="Chi phí chuyến đi"
+          amount={totals.trip}
+          accentColor="#06b6d4"
+          isSelected={selectedCategory === 'travel_trip'}
+          onSelect={() => onSelectCategory('travel_trip')}
         >
-          {/* Pub / Cafe Round Table */}
-          <mesh position={[0, 0.42, 0]} castShadow>
-            <cylinderGeometry args={[0.07, 0.14, 0.84, 14]} />
-            <meshStandardMaterial color="#475569" roughness={0.6} />
-          </mesh>
-          <mesh position={[0, 0.86, 0]} castShadow>
-            <cylinderGeometry args={[0.56, 0.56, 0.08, 24]} />
-            <meshStandardMaterial color="#a855f7" roughness={0.45} />
-          </mesh>
-          {/* Two Golden Beer Mugs with White Foam */}
-          {[-0.18, 0.18].map((x, idx) => (
-            <group key={idx} position={[x, 1.04, idx === 0 ? 0.06 : -0.06]}>
-              <mesh castShadow>
-                <cylinderGeometry args={[0.085, 0.075, 0.26, 16]} />
-                <meshStandardMaterial color="#f59e0b" roughness={0.25} />
-              </mesh>
-              <mesh position={[0, 0.15, 0]}>
-                <sphereGeometry args={[0.088, 14, 14]} />
-                <meshStandardMaterial color="#ffffff" roughness={0.9} />
-              </mesh>
-            </group>
-          ))}
+          <Suspense fallback={null}>
+            <GlbModel url="/models/furniture/dining-table.glb" position={[0, 0, 0]} targetSize={1.2} />
+            <GlbModel url="/models/furniture/chair.glb" position={[-0.65, 0, 0]} rotation={[0, Math.PI / 2, 0]} targetSize={0.72} />
+            <GlbModel url="/models/furniture/chair.glb" position={[0.65, 0, 0]} rotation={[0, -Math.PI / 2, 0]} targetSize={0.72} />
+          </Suspense>
         </RoomStation>
 
         {/* Active Family Member */}

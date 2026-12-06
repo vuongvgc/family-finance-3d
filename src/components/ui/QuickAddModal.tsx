@@ -4,7 +4,12 @@ import {
   CATEGORIES,
   FAMILY_MEMBERS,
   INCOME_CATEGORIES,
+  SPENDER_OPTIONS,
   ZONES,
+  getCategoriesForMember,
+  getMemberDisplayName,
+  getZonesForMember,
+  resolveTransactionZone,
   type MemberId,
   type PaymentMethod,
   type TransactionType,
@@ -31,7 +36,7 @@ export function QuickAddModal() {
 
   const [txType, setTxType] = useState<TransactionType>('expense');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
-  const [memberId, setMemberId] = useState<MemberId>('vo');
+  const [memberId, setMemberId] = useState<MemberId>('family');
   const [zone, setZone] = useState<ZoneId>('home');
   const [category, setCategory] = useState<string>('food');
   const [amountStr, setAmountStr] = useState<string>('');
@@ -50,10 +55,17 @@ export function QuickAddModal() {
         (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
     );
 
-  const zoneCategories = useMemo(
-    () => CATEGORIES.filter((c) => c.zone === zone),
-    [zone]
+  const visibleZones = useMemo(
+    () => getZonesForMember(memberId),
+    [memberId]
   );
+
+  const zoneCategories = useMemo(
+    () => getCategoriesForMember(zone, memberId),
+    [zone, memberId]
+  );
+
+  const memberOptions = txType === 'income' ? FAMILY_MEMBERS : SPENDER_OPTIONS;
 
   const activeSuggestions = useMemo(() => {
     if (txType === 'income') {
@@ -71,8 +83,9 @@ export function QuickAddModal() {
       setTxType(isInc ? 'income' : 'expense');
       setPaymentMethod(editingTransaction.payment_method ?? 'cash');
       setMemberId(editingTransaction.member_id);
-      if (!isInc && editingTransaction.zone !== 'income') {
-        setZone(editingTransaction.zone);
+      if (!isInc) {
+        const resolved = resolveTransactionZone(editingTransaction);
+        if (resolved !== 'income') setZone(resolved);
       }
       setCategory(editingTransaction.category);
       setAmountStr(editingTransaction.amount.toLocaleString('vi-VN'));
@@ -84,17 +97,33 @@ export function QuickAddModal() {
     const nextType: TransactionType = quickAddPreset?.tx_type ?? 'expense';
     setTxType(nextType);
     setPaymentMethod('cash');
-    setMemberId(activeMember === 'all' ? (nextType === 'income' ? 'chong' : 'vo') : activeMember);
+
+    const requestedZone = quickAddPreset?.zone ?? 'home';
+    const defaultMember: MemberId =
+      activeMember !== 'all'
+        ? nextType === 'income' && activeMember === 'family'
+          ? 'chong'
+          : activeMember
+        : nextType === 'income'
+          ? 'chong'
+          : requestedZone === 'home' || requestedZone === 'travel'
+            ? 'family'
+            : 'vo';
+    setMemberId(defaultMember);
 
     if (nextType === 'income') {
       setCategory(quickAddPreset?.category ?? 'salary');
     } else {
-      const nextZone = quickAddPreset?.zone ?? 'home';
+      const allowedZones = getZonesForMember(defaultMember);
+      const nextZone = allowedZones.includes(requestedZone)
+        ? requestedZone
+        : allowedZones[0] ?? 'home';
       setZone(nextZone);
+      const allowedCats = getCategoriesForMember(nextZone, defaultMember);
       const defaultCat =
-        quickAddPreset?.category ??
-        CATEGORIES.find((c) => c.zone === nextZone)?.id ??
-        'food';
+        quickAddPreset?.category && allowedCats.some((c) => c.id === quickAddPreset.category)
+          ? quickAddPreset.category
+          : allowedCats[0]?.id ?? CATEGORIES.find((c) => c.zone === nextZone)?.id ?? 'food';
       setCategory(defaultCat);
     }
 
@@ -168,19 +197,36 @@ export function QuickAddModal() {
 
   if (!quickAddOpen) return null;
 
+  const handleMemberChange = (nextMember: MemberId) => {
+    setMemberId(nextMember);
+    if (txType === 'expense') {
+      const allowedZones = getZonesForMember(nextMember);
+      const nextZone = allowedZones.includes(zone) ? zone : allowedZones[0] ?? 'home';
+      if (nextZone !== zone) setZone(nextZone);
+      const allowedCats = getCategoriesForMember(nextZone, nextMember);
+      if (!allowedCats.some((c) => c.id === category)) {
+        if (allowedCats[0]) setCategory(allowedCats[0].id);
+      }
+    }
+  };
+
   const handleTypeSwitch = (nextType: TransactionType) => {
     setTxType(nextType);
     if (nextType === 'income') {
+      if (memberId === 'family') setMemberId('chong');
       setCategory('salary');
     } else {
-      const firstCat = CATEGORIES.find((c) => c.zone === zone);
+      const allowedZones = getZonesForMember(memberId);
+      const nextZone = allowedZones.includes(zone) ? zone : allowedZones[0] ?? 'home';
+      setZone(nextZone);
+      const firstCat = getCategoriesForMember(nextZone, memberId)[0];
       setCategory(firstCat?.id ?? 'food');
     }
   };
 
   const handleZoneChange = (nextZone: ZoneId) => {
     setZone(nextZone);
-    const firstCat = CATEGORIES.find((c) => c.zone === nextZone);
+    const firstCat = getCategoriesForMember(nextZone, memberId)[0];
     if (firstCat) setCategory(firstCat.id);
   };
 
@@ -294,41 +340,43 @@ export function QuickAddModal() {
               </div>
             )}
 
-            {/* 1. Thành viên */}
+            {/* 1. Thành viên / Chi chung */}
           <div>
             <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1.5">
-              {txType === 'income' ? 'Thu nhập của ai?' : 'Ai chi / Chi cho ai?'}
+              {txType === 'income' ? 'Thu nhập của ai?' : 'Chi chung hay của ai?'}
             </label>
-            <div className="grid grid-cols-5 gap-1.5">
-              {FAMILY_MEMBERS.map((m) => (
+            <div className={`grid gap-1.5 ${txType === 'income' ? 'grid-cols-5' : 'grid-cols-3 sm:grid-cols-6'}`}>
+              {memberOptions.map((m) => (
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setMemberId(m.id)}
+                  onClick={() => handleMemberChange(m.id)}
                   className={`flex flex-col items-center py-2 px-1 rounded-2xl text-[11px] font-bold transition-all cursor-pointer ${
                     memberId === m.id
                       ? 'text-white shadow-md scale-105'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      : m.isShared
+                        ? 'bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                   style={memberId === m.id ? { backgroundColor: m.color } : undefined}
                 >
                   <span className="text-base">{m.emoji}</span>
                   <span className="mt-0.5 truncate max-w-full">
-                    {memberNames[m.id] || m.name}
+                    {getMemberDisplayName(m.id, memberNames)}
                   </span>
                 </button>
               ))}
             </div>
           </div>
 
-          {/* 2. Khu vực 3D (chỉ hiện cho Chi tiêu) */}
+          {/* 2. Khu vực 3D (chỉ hiện các khu vực phù hợp với thành viên đang chọn!) */}
           {txType === 'expense' && (
             <div>
               <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1.5">
                 Khu vực
               </label>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(Object.keys(ZONES) as ZoneId[]).map((zId) => {
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                {visibleZones.map((zId) => {
                   const z = ZONES[zId];
                   const active = zone === zId;
                   return (

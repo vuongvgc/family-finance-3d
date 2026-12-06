@@ -7,6 +7,7 @@ import {
   FAMILY_MEMBERS,
   ZONES,
   formatShortVND,
+  resolveTransactionZone,
   type DreamGoal,
   type MemberFilter,
   type Transaction,
@@ -17,6 +18,7 @@ import {
   CozyHouse,
   CuteCar,
   CuteMotorbike,
+  DailyCafeCorner,
   MiniLibrary,
   MiniShop,
   StylizedTree,
@@ -59,6 +61,7 @@ const CAMERA_PRESETS: Record<
 > = {
   overview: { pos: [11.5, 9.8, 12.6], target: [0, 0.2, 0] },
   home: { pos: [0.5, 4.1, 4.4], target: [-0.8, 1.0, -1.2] },
+  daily: { pos: [6.4, 3.6, 3.6], target: [3.55, 0.8, 0.85] },
   car: { pos: [4.8, 3.0, 4.6], target: [1.5, 0.4, 1.7] },
   motorbike: { pos: [2.2, 2.7, 5.2], target: [-0.2, 0.4, 2.3] },
   shopping: { pos: [5.4, 3.5, 2.2], target: [2.4, 0.9, -1.2] },
@@ -199,6 +202,7 @@ export function FamilyIsland3D({
   const zoneTotals = useMemo(() => {
     const totals: Record<ZoneId, number> = {
       home: 0,
+      daily: 0,
       car: 0,
       motorbike: 0,
       shopping: 0,
@@ -206,8 +210,9 @@ export function FamilyIsland3D({
       travel: 0,
     };
     for (const tx of filteredTx) {
-      if (tx.tx_type === 'income' || tx.zone === 'income') continue;
-      totals[tx.zone] += tx.amount;
+      const z = resolveTransactionZone(tx);
+      if (z === 'income') continue;
+      totals[z] += tx.amount;
     }
     return totals;
   }, [filteredTx]);
@@ -386,7 +391,7 @@ export function FamilyIsland3D({
           onSelect={() => onSelectZone('education')}
         />
 
-        {/* 6. KHU DU LỊCH & ĂN CHƠI */}
+        {/* 6. KHU DU LỊCH (Riêng) */}
         <TravelCorner
           position={[-2.7, 0, 2.15]}
           rotation={[0, 0.3, 0]}
@@ -399,6 +404,21 @@ export function FamilyIsland3D({
           position={[-2.7, 2.45, 2.15]}
           isSelected={selectedZone === 'travel'}
           onSelect={() => onSelectZone('travel')}
+        />
+
+        {/* 7. KHU HẰNG NGÀY & GIẢI TRÍ */}
+        <DailyCafeCorner
+          position={[3.55, 0, 0.85]}
+          rotation={[0, -0.45, 0]}
+          isSelected={selectedZone === 'daily'}
+          onSelect={() => onSelectZone('daily')}
+        />
+        <ZoneLabel
+          zoneId="daily"
+          amount={zoneTotals.daily}
+          position={[3.55, 2.2, 0.85]}
+          isSelected={selectedZone === 'daily'}
+          onSelect={() => onSelectZone('daily')}
         />
 
         {/* Active/Crowned Family Member standing on garden path (tap for funny speech bubble!) */}

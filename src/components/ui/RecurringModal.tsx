@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { Check, Eye, EyeOff, Plus, Repeat, Trash2, X } from 'lucide-react';
 import {
-  CATEGORIES,
   FAMILY_MEMBERS,
   INCOME_CATEGORIES,
+  SPENDER_OPTIONS,
   ZONES,
   formatVND,
+  getCategoriesForMember,
+  getMemberDisplayName,
+  getMemberMeta,
+  getZonesForMember,
   type MemberId,
   type TransactionType,
   type ZoneId,
@@ -38,7 +42,7 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
 
   // New template form state
   const [txType, setTxType] = useState<TransactionType>('expense');
-  const [memberId, setMemberId] = useState<MemberId>('vo');
+  const [memberId, setMemberId] = useState<MemberId>('family');
   const [zone, setZone] = useState<ZoneId>('home');
   const [category, setCategory] = useState<string>('utilities');
   const [amountStr, setAmountStr] = useState('');
@@ -135,7 +139,7 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
             <div className="space-y-1.5">
               {incomeTemplates.map((tpl) => {
                 const checked = selectedIds.includes(tpl.id);
-                const member = FAMILY_MEMBERS.find((m) => m.id === tpl.member_id);
+                const member = getMemberMeta(tpl.member_id);
                 return (
                   <div
                     key={tpl.id}
@@ -155,7 +159,7 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
                       <div className="min-w-0">
                         <div className="text-sm font-bold text-slate-800 truncate">{tpl.note}</div>
                         <div className="text-[11px] font-semibold text-slate-500">
-                          {member?.emoji} {memberNames[tpl.member_id] || member?.name}
+                          {member.emoji} {getMemberDisplayName(tpl.member_id, memberNames)}
                         </div>
                       </div>
                     </label>
@@ -185,7 +189,7 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
             <div className="space-y-1.5">
               {expenseTemplates.map((tpl) => {
                 const checked = selectedIds.includes(tpl.id);
-                const member = FAMILY_MEMBERS.find((m) => m.id === tpl.member_id);
+                const member = getMemberMeta(tpl.member_id);
                 const zMeta = tpl.zone !== 'income' ? ZONES[tpl.zone] : null;
                 return (
                   <div
@@ -207,7 +211,7 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
                         <div className="text-sm font-bold text-slate-800 truncate">{tpl.note}</div>
                         <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5 flex-wrap">
                           <span>
-                            {member?.emoji} {memberNames[tpl.member_id] || member?.name} •{' '}
+                            {member.emoji} {getMemberDisplayName(tpl.member_id, memberNames)} •{' '}
                             {zMeta?.emoji} {zMeta?.label}
                           </span>
                           {tpl.due_day && (
@@ -277,12 +281,22 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={memberId}
-                  onChange={(e) => setMemberId(e.target.value as MemberId)}
+                  onChange={(e) => {
+                    const nextM = e.target.value as MemberId;
+                    setMemberId(nextM);
+                    if (txType === 'expense') {
+                      const allowedZones = getZonesForMember(nextM);
+                      const nextZ = allowedZones.includes(zone) ? zone : allowedZones[0] ?? 'home';
+                      setZone(nextZ);
+                      const first = getCategoriesForMember(nextZ, nextM)[0];
+                      if (first) setCategory(first.id);
+                    }
+                  }}
                   className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold"
                 >
-                  {FAMILY_MEMBERS.map((m) => (
+                  {(txType === 'income' ? FAMILY_MEMBERS : SPENDER_OPTIONS).map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.emoji} {memberNames[m.id] || m.name}
+                      {m.emoji} {getMemberDisplayName(m.id, memberNames)}
                     </option>
                   ))}
                 </select>
@@ -293,12 +307,12 @@ export function RecurringModal({ open, onClose }: RecurringModalProps) {
                     onChange={(e) => {
                       const nextZ = e.target.value as ZoneId;
                       setZone(nextZ);
-                      const first = CATEGORIES.find((c) => c.zone === nextZ);
+                      const first = getCategoriesForMember(nextZ, memberId)[0];
                       if (first) setCategory(first.id);
                     }}
                     className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold"
                   >
-                    {(Object.keys(ZONES) as ZoneId[]).map((zId) => (
+                    {getZonesForMember(memberId).map((zId) => (
                       <option key={zId} value={zId}>
                         {ZONES[zId].emoji} {ZONES[zId].label}
                       </option>

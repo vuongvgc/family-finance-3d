@@ -9,6 +9,9 @@ import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../lib/devicePerf';
 const HomeRoom3D = lazy(() =>
   import('./rooms/HomeRoom3D').then((m) => ({ default: m.HomeRoom3D }))
 );
+const DailyRoom3D = lazy(() =>
+  import('./rooms/DailyRoom3D').then((m) => ({ default: m.DailyRoom3D }))
+);
 const GarageRoom3D = lazy(() =>
   import('./rooms/GarageRoom3D').then((m) => ({ default: m.GarageRoom3D }))
 );
@@ -132,6 +135,16 @@ export function World3DCanvas({
       <Suspense fallback={null}>
         {activeWorld === 'home' && (
           <HomeRoom3D
+            activeMember={activeMember}
+            selectedCategory={selectedCategory}
+            transactions={transactions}
+            ecoMode={ecoMode}
+            onSelectCategory={onSelectCategory}
+          />
+        )}
+
+        {activeWorld === 'daily' && (
+          <DailyRoom3D
             activeMember={activeMember}
             selectedCategory={selectedCategory}
             transactions={transactions}

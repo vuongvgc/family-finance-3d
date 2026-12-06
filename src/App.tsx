@@ -40,6 +40,7 @@ import { PeriodPill } from './components/ui/PeriodPill';
 import { UndoToast } from './components/ui/UndoToast';
 import { usePageVisible } from './lib/devicePerf';
 import {
+  COMMON_MEMBER,
   FAMILY_MEMBERS,
   ZONES,
   formatShortVND,
@@ -507,7 +508,19 @@ export default function App() {
                 : 'bg-white/85 backdrop-blur-md text-slate-700 border-white/80 hover:bg-white'
             }`}
           >
-            <Users className="w-3.5 h-3.5" /> Cả nhà
+            <Users className="w-3.5 h-3.5" /> Tất cả
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveMember('family')}
+            className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold shrink-0 shadow-sm border transition-all cursor-pointer ${
+              activeMember === 'family'
+                ? 'text-white border-transparent scale-105'
+                : 'bg-teal-50/90 backdrop-blur-md text-teal-800 border-teal-200/80 hover:bg-teal-50'
+            }`}
+            style={activeMember === 'family' ? { backgroundColor: COMMON_MEMBER.color } : undefined}
+          >
+            <span>{COMMON_MEMBER.emoji}</span> Chi chung
           </button>
           {FAMILY_MEMBERS.map((m) => (
             <button

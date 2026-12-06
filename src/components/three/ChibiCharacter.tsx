@@ -6,6 +6,7 @@ import { SkeletonUtils } from 'three-stdlib';
 import type { FamilyMember, MemberId } from '../../types/finance';
 
 const MEMBER_MODEL_URL: Record<MemberId, string> = {
+  family: '/models/mini-characters/character-female-a.glb',
   chong: '/models/mini-characters/character-male-a.glb',
   vo: '/models/mini-characters/character-female-a.glb',
   winie: '/models/mini-characters/character-female-c.glb',
@@ -14,7 +15,7 @@ const MEMBER_MODEL_URL: Record<MemberId, string> = {
 };
 
 // Preload all 5 CC0 Kenney Mini Characters for instant stage & island display
-for (const url of Object.values(MEMBER_MODEL_URL)) {
+for (const url of new Set(Object.values(MEMBER_MODEL_URL))) {
   useGLTF.preload(url);
 }
 

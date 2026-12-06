@@ -3,10 +3,13 @@ import { BarChart3, Camera, Download, Eye, EyeOff, Pencil, Plus, Search, Trash2,
 import { useShallow } from 'zustand/react/shallow';
 import {
   CATEGORIES,
-  FAMILY_MEMBERS,
   INCOME_CATEGORIES,
+  SPENDER_OPTIONS,
   ZONES,
   formatVND,
+  getMemberDisplayName,
+  getMemberMeta,
+  resolveTransactionZone,
   type ZoneId,
 } from '../../types/finance';
 import {
@@ -96,6 +99,7 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
     let future = 0; // 20% Tích lũy & Phát triển
     const byZone: Record<ZoneId, number> = {
       home: 0,
+      daily: 0,
       car: 0,
       motorbike: 0,
       shopping: 0,
@@ -117,13 +121,20 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
         } else {
           expense += tx.amount;
           byMember[tx.member_id] = (byMember[tx.member_id] || 0) + tx.amount;
-          if (tx.zone !== 'income') {
-            byZone[tx.zone] += tx.amount;
+          const resolvedZone = resolveTransactionZone(tx);
+          if (resolvedZone !== 'income') {
+            byZone[resolvedZone] += tx.amount;
           }
           // Classify into 50/30/20 buckets
           if (tx.category === 'debt' || tx.category === 'edu_parents') {
             future += tx.amount;
-          } else if (tx.zone === 'shopping' || tx.zone === 'travel') {
+          } else if (
+            resolvedZone === 'shopping' ||
+            resolvedZone === 'travel' ||
+            tx.category === 'daily_entertainment' ||
+            tx.category === 'friends_hangout' ||
+            tx.category === 'travel_dining'
+          ) {
             wants += tx.amount;
           } else {
             needs += tx.amount;
@@ -164,11 +175,12 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
 
     return base.filter((tx) => {
       const isInc = isIncomeTransaction(tx);
-      const member = memberNames[tx.member_id] || FAMILY_MEMBERS.find((m) => m.id === tx.member_id)?.name || '';
+      const member = getMemberDisplayName(tx.member_id, memberNames);
       const catLabel = isInc
         ? INCOME_CATEGORIES.find((c) => c.id === tx.category)?.label ?? ''
         : CATEGORIES.find((c) => c.id === tx.category)?.label ?? '';
-      const zoneLabel = isInc ? 'thu nhập' : ZONES[tx.zone as ZoneId]?.label ?? '';
+      const resolvedZone = resolveTransactionZone(tx);
+      const zoneLabel = isInc ? 'thu nhập' : ZONES[resolvedZone as ZoneId]?.label ?? '';
       const payLabel = tx.payment_method === 'credit_card' ? 'thẻ tín dụng' : 'tiền mặt';
       const haystack = `${tx.note} ${member} ${catLabel} ${zoneLabel} ${payLabel}`.toLowerCase();
       return haystack.includes(q);
@@ -381,7 +393,7 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
                 ) : (
                   incomeTxList.map((tx) => {
                     const cat = INCOME_CATEGORIES.find((c) => c.id === tx.category);
-                    const member = FAMILY_MEMBERS.find((m) => m.id === tx.member_id);
+                    const member = getMemberMeta(tx.member_id);
                     return (
                       <div
                         key={tx.id}
@@ -523,13 +535,13 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
                 Chi tiêu theo thành viên
               </h3>
               <div className="space-y-2">
-                {FAMILY_MEMBERS.map((m) => {
+                {SPENDER_OPTIONS.map((m) => {
                   const amt = summary.byMember[m.id] || 0;
                   const pct = Math.round((amt / totalMemberSum) * 100);
                   return (
                     <div key={m.id} className="flex items-center gap-3">
-                      <span className="w-20 text-xs font-bold text-slate-700 truncate">
-                        {m.emoji} {memberNames[m.id] || m.name}
+                      <span className="w-24 text-xs font-bold text-slate-700 truncate">
+                        {m.emoji} {getMemberDisplayName(m.id, memberNames)}
                       </span>
                       <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
                         <div
@@ -578,7 +590,7 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
                 <>
                   {searchedList.slice(0, searchLimit).map((tx) => {
                     const isInc = isIncomeTransaction(tx);
-                    const member = FAMILY_MEMBERS.find((m) => m.id === tx.member_id);
+                    const member = getMemberMeta(tx.member_id);
                     const cat = isInc
                       ? INCOME_CATEGORIES.find((c) => c.id === tx.category)
                       : CATEGORIES.find((c) => c.id === tx.category);
@@ -595,7 +607,7 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-xs font-bold text-slate-700">
-                              {member?.emoji} {memberNames[tx.member_id] || member?.name}
+                              {member.emoji} {getMemberDisplayName(tx.member_id, memberNames)}
                             </span>
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
                               {cat?.label ?? tx.category}

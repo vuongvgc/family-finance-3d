@@ -3,9 +3,12 @@ import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   CATEGORIES,
-  FAMILY_MEMBERS,
   ZONES,
   formatVND,
+  getCategoriesForMember,
+  getMemberDisplayName,
+  getMemberMeta,
+  resolveTransactionZone,
   type ZoneId,
 } from '../../types/finance';
 import { filterTransactionsByPeriod, useFinanceStore } from '../../store/useFinanceStore';
@@ -22,6 +25,7 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
   const {
     transactions,
     activeMember,
+    memberNames,
     periodMode,
     selectedYear,
     selectedMonth,
@@ -32,6 +36,7 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
     useShallow((s) => ({
       transactions: s.transactions,
       activeMember: s.activeMember,
+      memberNames: s.memberNames,
       periodMode: s.periodMode,
       selectedYear: s.selectedYear,
       selectedMonth: s.selectedMonth,
@@ -45,8 +50,8 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
 
   const zoneMeta = ZONES[zone];
   const zoneCategories = useMemo(
-    () => CATEGORIES.filter((c) => c.zone === zone),
-    [zone]
+    () => getCategoriesForMember(zone, activeMember),
+    [zone, activeMember]
   );
 
   const periodTx = useMemo(
@@ -58,7 +63,7 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
     () =>
       periodTx.filter(
         (t) =>
-          t.zone === zone &&
+          resolveTransactionZone(t) === zone &&
           (activeMember === 'all' || t.member_id === activeMember)
       ),
     [periodTx, zone, activeMember]
@@ -225,7 +230,7 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
           ) : (
             <>
               {slicedTransactions.map((tx) => {
-                const member = FAMILY_MEMBERS.find((m) => m.id === tx.member_id);
+                const member = getMemberMeta(tx.member_id);
                 const cat = CATEGORIES.find((c) => c.id === tx.category);
                 const dateStr = new Date(tx.spent_at).toLocaleDateString('vi-VN', {
                   day: '2-digit',
@@ -239,9 +244,9 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
                     <div className="flex items-center gap-3 min-w-0">
                       <div
                         className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
-                        style={{ backgroundColor: member ? `${member.color}22` : '#e2e8f0' }}
+                        style={{ backgroundColor: `${member.color}22` }}
                       >
-                        {member?.emoji ?? '👤'}
+                        {member.emoji}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -258,7 +263,7 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
                             </span>
                           )}
                           <span className="text-[11px] font-semibold text-slate-400">
-                            {member?.name} • {dateStr}
+                            {getMemberDisplayName(tx.member_id, memberNames)} • {dateStr}
                           </span>
                         </div>
                         <p className="text-sm font-bold text-slate-800 truncate mt-0.5">

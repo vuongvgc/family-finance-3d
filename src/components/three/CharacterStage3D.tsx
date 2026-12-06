@@ -58,7 +58,7 @@ export function CharacterStage3D({
             .reduce((sum, t) => sum + t.amount, 0);
           return acc;
         },
-        { chong: 0, vo: 0, winie: 0, ngoai: 0, noi: 0 }
+        { family: 0, chong: 0, vo: 0, winie: 0, ngoai: 0, noi: 0 }
       ),
     [transactions]
   );

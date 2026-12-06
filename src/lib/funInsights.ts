@@ -1,6 +1,8 @@
 import {
-  FAMILY_MEMBERS,
   formatShortVND,
+  getMemberDisplayName,
+  getMemberMeta,
+  resolveTransactionZone,
   type MemberId,
   type Transaction,
   type ZoneId,
@@ -35,11 +37,12 @@ export function computeMonthlyAwards(
     activeDaysByMember[m]!.add(tx.spent_at.slice(0, 10));
 
     if (tx.tx_type === 'income' || tx.zone === 'income') continue;
+    const resolvedZone = resolveTransactionZone(tx);
 
     if (tx.category === 'savings') {
       savingsByMember[m] = (savingsByMember[m] || 0) + tx.amount;
     }
-    if (tx.zone === 'shopping') {
+    if (resolvedZone === 'shopping') {
       shopCountByMember[m] = (shopCountByMember[m] || 0) + 1;
     }
     if (
@@ -51,16 +54,20 @@ export function computeMonthlyAwards(
   }
 
   const getMemberInfo = (id: MemberId) => {
-    const meta = FAMILY_MEMBERS.find((x) => x.id === id);
+    const meta = getMemberMeta(id);
     return {
-      name: memberNames[id] || meta?.name || id,
-      emoji: meta?.emoji || '👤',
+      name: getMemberDisplayName(id, memberNames),
+      emoji: meta.emoji,
     };
   };
 
-  const pickMax = (map: Partial<Record<MemberId, number>>): [MemberId, number] | null => {
+  const pickMax = (
+    map: Partial<Record<MemberId, number>>,
+    excludeShared = true
+  ): [MemberId, number] | null => {
     let best: [MemberId, number] | null = null;
     for (const [k, v] of Object.entries(map) as [MemberId, number][]) {
+      if (excludeShared && k === 'family') continue;
       if (v > 0 && (!best || v > best[1])) best = [k, v];
     }
     return best;
@@ -167,6 +174,9 @@ export function pickChibiQuote({
 
   if (lastZone === 'travel') {
     return 'Xách ba lô lên và đi xả hơi thôi! ✈️';
+  }
+  if (lastZone === 'daily') {
+    return 'Nạp năng lượng cafe & tận hưởng ngày mới thôi! ☕✨';
   }
   if (lastZone === 'shopping') {
     return 'Chốt đơn nhẹ nhàng, cả nhà đều vui! 🛍️';
