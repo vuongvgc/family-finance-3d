@@ -6,6 +6,7 @@ import {
   FAMILY_MEMBERS,
   formatVND,
   getMemberMeta,
+  isSavingsCategory,
   type PersonMemberId,
 } from '../../types/finance';
 import { filterTransactionsByPeriod, useFinanceStore } from '../../store/useFinanceStore';
@@ -56,7 +57,7 @@ export function MemberSelectOverlay() {
         t.tx_type !== 'income' &&
         t.zone !== 'income' &&
         (activeMember === 'all' ? true : t.member_id === activeMember) &&
-        t.category !== 'savings'
+        !isSavingsCategory(t.category)
     )
     .reduce((sum, t) => sum + t.amount, 0);
 

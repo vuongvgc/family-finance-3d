@@ -77,6 +77,7 @@ export function HomeRoom3D({
       if (t.category === 'food') map.food += t.amount;
       if (t.category === 'utilities') map.utilities += t.amount;
       if (t.category === 'savings') map.savings += t.amount;
+      if (t.category === 'savings_withdraw') map.savings -= t.amount;
       if (t.category === 'debt') map.debt += t.amount;
     }
     return map;
@@ -148,18 +149,19 @@ export function HomeRoom3D({
           </RoomStation>
         )}
 
-        {/* STATION 2: 🐷 KÉT SẮT & HEO ĐẤT (Tiết kiệm) */}
+        {/* STATION 2: 💎 KÉT SẮT & TÀI SẢN (Tiền mặt, Thỏi Vàng 3D, Mô hình Sổ Đỏ & Đất) */}
         {isCategoryForMember('savings', activeMember) && (
           <RoomStation
             position={[1.7, 0, -1.4]}
-            labelPosition={[0, 2.0, 0]}
-            emoji="🐷"
-            label="Tiết kiệm"
-            amount={totals.savings}
+            labelPosition={[0, 2.15, 0]}
+            emoji="💎"
+            label="Tài sản & Tiết kiệm"
+            amount={Math.max(0, totals.savings)}
             accentColor="#10b981"
             isSelected={selectedCategory === 'savings'}
             onSelect={() => onSelectCategory('savings')}
           >
+            {/* Emerald Safe */}
             <RoundedBox args={[0.92, 0.96, 0.82]} radius={0.1} position={[0.35, 0.48, -0.35]} castShadow>
               <meshStandardMaterial color="#059669" roughness={0.35} metalness={0.3} />
             </RoundedBox>
@@ -168,13 +170,47 @@ export function HomeRoom3D({
               <meshStandardMaterial color="#fde047" metalness={0.75} roughness={0.2} />
             </mesh>
 
-            <group position={[-0.58, 0.34, 0.35]} rotation={[0, 0.45, 0]}>
+            {/* Stacked 3D Gold Bars (Vàng tích lũy!) */}
+            <group position={[0.35, 1.0, -0.35]}>
+              <RoundedBox args={[0.34, 0.11, 0.16]} radius={0.025} position={[-0.18, 0.055, 0.08]} castShadow>
+                <meshStandardMaterial color="#facc15" metalness={0.85} roughness={0.18} />
+              </RoundedBox>
+              <RoundedBox args={[0.34, 0.11, 0.16]} radius={0.025} position={[0.18, 0.055, 0.08]} castShadow>
+                <meshStandardMaterial color="#facc15" metalness={0.85} roughness={0.18} />
+              </RoundedBox>
+              <RoundedBox args={[0.34, 0.11, 0.16]} radius={0.025} position={[0, 0.17, 0.08]} castShadow>
+                <meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={0.22} metalness={0.9} roughness={0.15} />
+              </RoundedBox>
+            </group>
+
+            {/* Mini Land Plot + Red Sổ Đỏ Title Deed (Hùn mua đất!) */}
+            <group position={[-0.65, 0.06, -0.35]}>
+              <RoundedBox args={[0.68, 0.12, 0.58]} radius={0.04} castShadow>
+                <meshStandardMaterial color="#4ade80" roughness={0.7} />
+              </RoundedBox>
+              <RoundedBox args={[0.24, 0.2, 0.22]} radius={0.03} position={[-0.12, 0.16, -0.05]} castShadow>
+                <meshStandardMaterial color="#fef3c7" roughness={0.6} />
+              </RoundedBox>
+              <mesh position={[-0.12, 0.31, -0.05]} rotation={[0, Math.PI / 4, 0]} castShadow>
+                <coneGeometry args={[0.2, 0.16, 4]} />
+                <meshStandardMaterial color="#ef4444" roughness={0.45} />
+              </mesh>
+              {/* Floating Crimson Sổ Đỏ */}
+              <Float speed={2.4} floatIntensity={0.12} rotationIntensity={0.18}>
+                <RoundedBox args={[0.26, 0.34, 0.04]} radius={0.015} position={[0.16, 0.42, 0.08]} rotation={[0, -0.25, 0.08]} castShadow>
+                  <meshStandardMaterial color="#dc2626" emissive="#b91c1c" emissiveIntensity={0.25} roughness={0.35} />
+                </RoundedBox>
+              </Float>
+            </group>
+
+            {/* Pink Piggy Bank (Tiền mặt) */}
+            <group position={[-0.58, 0.34, 0.42]} rotation={[0, 0.45, 0]}>
               <mesh castShadow scale={[1.25, 0.95, 0.95]}>
-                <sphereGeometry args={[0.34, 24, 24]} />
+                <sphereGeometry args={[0.32, 24, 24]} />
                 <meshStandardMaterial color="#f472b6" roughness={0.35} />
               </mesh>
-              <mesh position={[0.4, -0.02, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-                <cylinderGeometry args={[0.11, 0.12, 0.1, 16]} />
+              <mesh position={[0.38, -0.02, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+                <cylinderGeometry args={[0.1, 0.11, 0.1, 16]} />
                 <meshStandardMaterial color="#f9a8d4" roughness={0.4} />
               </mesh>
             </group>
@@ -182,7 +218,7 @@ export function HomeRoom3D({
             <CoinStackInstanced key={coinCount} count={coinCount} />
 
             <Float speed={3} floatIntensity={0.2} rotationIntensity={1}>
-              <mesh position={[0.35, 1.32, -0.35]} rotation={[Math.PI / 2, 0, 0]}>
+              <mesh position={[0.35, 1.48, -0.35]} rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[0.14, 0.14, 0.04, 20]} />
                 <meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={0.35} metalness={0.7} />
               </mesh>
@@ -190,13 +226,13 @@ export function HomeRoom3D({
           </RoomStation>
         )}
 
-        {/* STATION 3: 📄 BÀN HÓA ĐƠN & TRẢ GÓP */}
+        {/* STATION 3: 📄 BÀN SỔ NỢ & THẺ TÍN DỤNG 3D */}
         {isCategoryForMember('debt', activeMember) && (
           <RoomStation
             position={[-1.55, 0, 1.55]}
-            labelPosition={[0, 1.9, 0]}
-            emoji="📄"
-            label="Nợ / Trả góp"
+            labelPosition={[0, 2.0, 0]}
+            emoji="💳"
+            label="Nợ & Thẻ tín dụng"
             amount={totals.debt}
             accentColor="#e11d48"
             isSelected={selectedCategory === 'debt'}
@@ -207,6 +243,23 @@ export function HomeRoom3D({
               <GlbModel url="/models/furniture/lamp.glb" position={[-0.38, 0.72, -0.15]} targetSize={0.5} />
               <GlbModel url="/models/furniture/books.glb" position={[0.22, 0.72, 0.05]} targetSize={0.42} />
             </Suspense>
+
+            {/* Floating Metallic Purple 3D Credit Card with Golden EMV Chip */}
+            <Float speed={2.6} floatIntensity={0.16} rotationIntensity={0.25}>
+              <group position={[0.05, 1.38, 0.12]} rotation={[0.15, 0.35, -0.06]}>
+                <RoundedBox args={[0.56, 0.35, 0.03]} radius={0.03} castShadow>
+                  <meshStandardMaterial color="#7c3aed" emissive="#6d28d9" emissiveIntensity={0.25} metalness={0.55} roughness={0.22} />
+                </RoundedBox>
+                <mesh position={[-0.14, 0.03, 0.018]}>
+                  <boxGeometry args={[0.1, 0.08, 0.01]} />
+                  <meshStandardMaterial color="#facc15" metalness={0.85} roughness={0.2} />
+                </mesh>
+                <mesh position={[0, -0.09, 0.018]}>
+                  <boxGeometry args={[0.42, 0.035, 0.008]} />
+                  <meshStandardMaterial color="#e9d5ff" roughness={0.4} />
+                </mesh>
+              </group>
+            </Float>
           </RoomStation>
         )}
 

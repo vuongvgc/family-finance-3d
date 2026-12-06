@@ -46,7 +46,9 @@ export async function ensureSchema() {
     alter table families
       add column if not exists failed_attempts int not null default 0,
       add column if not exists locked_until timestamptz,
-      add column if not exists dream_goal jsonb not null default '{"title":"Chuyến đi chơi cả nhà","target":15000000}'::jsonb
+      add column if not exists dream_goal jsonb not null default '{"title":"Chuyến đi chơi cả nhà","target":15000000}'::jsonb,
+      add column if not exists debt_items jsonb not null default '[]'::jsonb,
+      add column if not exists asset_items jsonb not null default '[]'::jsonb
   `;
 
   await sql`

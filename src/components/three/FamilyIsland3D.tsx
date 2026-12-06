@@ -8,6 +8,7 @@ import {
   ZONES,
   formatShortVND,
   getZonesForMember,
+  isSavingsCategory,
   resolveTransactionZone,
   type DreamGoal,
   type MemberFilter,
@@ -226,13 +227,24 @@ export function FamilyIsland3D({
   const totalSpent = useMemo(
     () =>
       filteredTx
-        .filter((t) => t.tx_type !== 'income' && t.zone !== 'income' && t.category !== 'savings')
+        .filter(
+          (t) =>
+            t.tx_type !== 'income' &&
+            t.zone !== 'income' &&
+            !isSavingsCategory(t.category)
+        )
         .reduce((s, t) => s + t.amount, 0),
     [filteredTx]
   );
 
   const totalSavings = useMemo(
-    () => filteredTx.filter((t) => t.category === 'savings').reduce((s, t) => s + t.amount, 0),
+    () =>
+      Math.max(
+        0,
+        filteredTx
+          .filter((t) => isSavingsCategory(t.category))
+          .reduce((s, t) => s + (t.category === 'savings_withdraw' ? -t.amount : t.amount), 0)
+      ),
     [filteredTx]
   );
 

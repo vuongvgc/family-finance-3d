@@ -2,14 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Camera, Download, Eye, EyeOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import {
+  ASSET_TYPE_META,
   CATEGORIES,
+  DEBT_TYPE_META,
   INCOME_CATEGORIES,
   SPENDER_OPTIONS,
   ZONES,
   formatVND,
   getMemberDisplayName,
   getMemberMeta,
+  isSavingsCategory,
   resolveTransactionZone,
+  type AssetType,
+  type DebtType,
   type ZoneId,
 } from '../../types/finance';
 import {
@@ -32,6 +37,8 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
   const {
     session,
     transactions,
+    debtItems,
+    assetItems,
     periodMode,
     selectedYear,
     selectedMonth,
@@ -41,10 +48,18 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
     openQuickAdd,
     openEditTransaction,
     deleteTransaction,
+    addDebtItem,
+    deleteDebtItem,
+    payDebtItem,
+    addAssetItem,
+    updateAssetItemAmount,
+    deleteAssetItem,
   } = useFinanceStore(
     useShallow((s) => ({
       session: s.session,
       transactions: s.transactions,
+      debtItems: s.debtItems,
+      assetItems: s.assetItems,
       periodMode: s.periodMode,
       selectedYear: s.selectedYear,
       selectedMonth: s.selectedMonth,
@@ -54,12 +69,38 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
       openQuickAdd: s.openQuickAdd,
       openEditTransaction: s.openEditTransaction,
       deleteTransaction: s.deleteTransaction,
+      addDebtItem: s.addDebtItem,
+      deleteDebtItem: s.deleteDebtItem,
+      payDebtItem: s.payDebtItem,
+      addAssetItem: s.addAssetItem,
+      updateAssetItemAmount: s.updateAssetItemAmount,
+      deleteAssetItem: s.deleteAssetItem,
     }))
   );
 
-  const [tab, setTab] = useState<'overview' | 'search'>('overview');
+  const [tab, setTab] = useState<'overview' | 'balance' | 'search'>('overview');
   const [query, setQuery] = useState('');
   const [searchLimit, setSearchLimit] = useState(SEARCH_PAGE_SIZE);
+
+  // Add Asset Form State (Hùn đất, Vàng, Tiền mặt)
+  const [addingAsset, setAddingAsset] = useState(false);
+  const [assetType, setAssetType] = useState<AssetType>('land');
+  const [assetTitle, setAssetTitle] = useState('');
+  const [assetAmountStr, setAssetAmountStr] = useState('');
+  const [editingAssetId, setEditingAssetId] = useState<string | null>(null);
+  const [editAssetAmountStr, setEditAssetAmountStr] = useState('');
+
+  // Add Debt Form State (Nợ tiền mặt, Nợ ngân hàng, Mua trả góp)
+  const [addingDebt, setAddingDebt] = useState(false);
+  const [debtType, setDebtType] = useState<DebtType>('bank_loan');
+  const [debtTitle, setDebtTitle] = useState('');
+  const [debtOriginalStr, setDebtOriginalStr] = useState('');
+  const [debtPaidStr, setDebtPaidStr] = useState('');
+  const [debtMonthlyStr, setDebtMonthlyStr] = useState('');
+
+  // Quick Pay Debt Inline State
+  const [payingDebtId, setPayingDebtId] = useState<string | null>(null);
+  const [payAmountStr, setPayAmountStr] = useState('');
 
   useEffect(() => {
     setSearchLimit(SEARCH_PAGE_SIZE);
@@ -81,7 +122,7 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
       prevDate.getMonth()
     );
     const prevExpense = prevTx
-      .filter((t) => !isIncomeTransaction(t) && t.category !== 'savings')
+      .filter((t) => !isIncomeTransaction(t) && !isSavingsCategory(t.category))
       .reduce((s, t) => s + t.amount, 0);
     return {
       monthNum: prevDate.getMonth() + 1,
@@ -118,6 +159,8 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
         if (tx.category === 'savings') {
           savings += tx.amount;
           future += tx.amount;
+        } else if (tx.category === 'savings_withdraw') {
+          savings -= tx.amount;
         } else {
           expense += tx.amount;
           byMember[tx.member_id] = (byMember[tx.member_id] || 0) + tx.amount;
@@ -157,6 +200,50 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
       byMember,
     };
   }, [periodTx]);
+
+  // All-time cumulative Balance Sheet (NOT reset by month!)
+  const allTimeBalance = useMemo(() => {
+    let totalSaved = 0;
+    let totalWithdrawn = 0;
+    let totalDebtPaidTx = 0;
+    for (const tx of transactions) {
+      if (isIncomeTransaction(tx)) continue;
+      if (tx.category === 'savings') totalSaved += tx.amount;
+      else if (tx.category === 'savings_withdraw') totalWithdrawn += tx.amount;
+      else if (tx.category === 'debt') totalDebtPaidTx += tx.amount;
+    }
+    const netSavings = totalSaved - totalWithdrawn;
+    const landAssets = assetItems
+      .filter((a) => a.type === 'land')
+      .reduce((s, a) => s + a.amount, 0);
+    const goldAssets = assetItems
+      .filter((a) => a.type === 'gold')
+      .reduce((s, a) => s + a.amount, 0);
+    const cashAssets =
+      netSavings +
+      assetItems.filter((a) => a.type === 'cash').reduce((s, a) => s + a.amount, 0);
+    const totalAssets = landAssets + goldAssets + cashAssets;
+
+    const totalDebtOriginal = debtItems.reduce((s, d) => s + d.original_amount, 0);
+    const totalDebtPaid = debtItems.reduce((s, d) => s + d.paid_amount, 0);
+    const totalDebtRemaining = debtItems.reduce(
+      (s, d) => s + Math.max(0, d.original_amount - d.paid_amount),
+      0
+    );
+    return {
+      totalSaved,
+      totalWithdrawn,
+      netSavings,
+      landAssets,
+      goldAssets,
+      cashAssets,
+      totalAssets,
+      totalDebtPaidTx,
+      totalDebtOriginal,
+      totalDebtPaid,
+      totalDebtRemaining,
+    };
+  }, [transactions, debtItems, assetItems]);
 
   const incomeTxList = useMemo(
     () => periodTx.filter((t) => isIncomeTransaction(t)),
@@ -262,36 +349,68 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
           </div>
         </div>
 
-        {/* Sub-Tabs: Tổng quan | Tra cứu & Gần đây */}
+        {/* Sub-Tabs: Tổng quan | Tích lũy & Nợ | Tra cứu */}
         <div className="px-5 pt-3 pb-1 shrink-0">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100">
             <button
               type="button"
               onClick={() => setTab('overview')}
-              className={`py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              className={`py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer ${
                 tab === 'overview'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              📊 Tổng quan
+              📊 Theo kỳ
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('balance')}
+              className={`py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer ${
+                tab === 'balance'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              🏦 Tài sản & Nợ
             </button>
             <button
               type="button"
               onClick={() => setTab('search')}
-              className={`py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              className={`py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer ${
                 tab === 'search'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              🔍 Tra cứu & Gần đây ({periodTx.length})
+              🔍 Tra cứu ({periodTx.length})
             </button>
           </div>
         </div>
 
         {tab === 'overview' ? (
           <div className="p-5 space-y-5 overflow-y-auto flex-1">
+            {/* Compact All-time Savings & Remaining Debt Strip */}
+            <button
+              type="button"
+              onClick={() => setTab('balance')}
+              className="w-full p-3 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-rose-50 border border-teal-200/80 flex items-center justify-between gap-2 text-left hover:shadow-sm transition-all cursor-pointer"
+            >
+              <div className="min-w-0">
+                <div className="text-[10px] font-extrabold uppercase text-teal-700">
+                  🏦 Tích lũy toàn thời gian (không reset tháng)
+                </div>
+                <div className="flex items-center gap-3 mt-0.5 flex-wrap text-xs font-extrabold">
+                  <span className="text-emerald-700">
+                    💎 Tài sản: {formatVND(allTimeBalance.totalAssets)}
+                  </span>
+                  <span className="text-rose-700">
+                    📄 Dư nợ: {formatVND(allTimeBalance.totalDebtRemaining)}
+                  </span>
+                </div>
+              </div>
+              <span className="text-[11px] font-bold text-teal-700 shrink-0">Quản lý →</span>
+            </button>
             {/* Privacy-Protected Summary Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
@@ -558,8 +677,517 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
               </div>
             </div>
           </div>
+        ) : tab === 'balance' ? (
+          /* TAB 2: ALL-TIME ASSETS (LAND, GOLD, CASH) & DEBTS (CASH, BANK, INSTALLMENT, CREDIT CARD) */
+          <div className="p-5 space-y-5 overflow-y-auto flex-1">
+            {/* 1. Total Assets Card (Đất + Vàng + Tiền mặt) */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 via-amber-50/50 to-sky-50 border border-emerald-200 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-extrabold uppercase text-emerald-700">
+                    💎 Tổng Tài Sản Tích Lũy (Toàn thời gian)
+                  </div>
+                  <div className="text-2xl font-extrabold text-emerald-950 mt-0.5">
+                    {formatVND(allTimeBalance.totalAssets)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAddingAsset((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Thêm tài sản
+                </button>
+              </div>
+
+              {/* 3 Asset Buckets: Hùn mua đất | Vàng | Tiền mặt */}
+              <div className="grid grid-cols-3 gap-1.5 text-xs">
+                <div className="p-2 rounded-xl bg-white/85 border border-green-100">
+                  <div className="text-[10px] font-bold text-green-700">🏞️ Hùn mua đất</div>
+                  <div className="font-extrabold text-slate-900 mt-0.5 truncate">
+                    {formatVND(allTimeBalance.landAssets)}
+                  </div>
+                </div>
+                <div className="p-2 rounded-xl bg-white/85 border border-amber-100">
+                  <div className="text-[10px] font-bold text-amber-700">🪙 Vàng</div>
+                  <div className="font-extrabold text-slate-900 mt-0.5 truncate">
+                    {formatVND(allTimeBalance.goldAssets)}
+                  </div>
+                </div>
+                <div className="p-2 rounded-xl bg-white/85 border border-sky-100">
+                  <div className="text-[10px] font-bold text-sky-700">💵 Tiền mặt/TK</div>
+                  <div className="font-extrabold text-slate-900 mt-0.5 truncate">
+                    {formatVND(allTimeBalance.cashAssets)}
+                  </div>
+                </div>
+              </div>
+
+              {/* Add Asset Form */}
+              {addingAsset && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const amt = Number(assetAmountStr.replace(/\D/g, ''));
+                    if (!assetTitle.trim() || amt <= 0) return;
+                    addAssetItem({
+                      type: assetType,
+                      title: assetTitle.trim(),
+                      amount: amt,
+                    });
+                    setAssetTitle('');
+                    setAssetAmountStr('');
+                    setAddingAsset(false);
+                  }}
+                  className="p-3 rounded-xl bg-white border border-emerald-200 space-y-2"
+                >
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['land', 'gold', 'cash'] as AssetType[]).map((t) => {
+                      const meta = ASSET_TYPE_META[t];
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setAssetType(t)}
+                          className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer ${
+                            assetType === t
+                              ? 'text-white shadow-xs'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                          style={assetType === t ? { backgroundColor: meta.color } : undefined}
+                        >
+                          {meta.emoji} {meta.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={assetTitle}
+                      onChange={(e) => setAssetTitle(e.target.value)}
+                      placeholder={ASSET_TYPE_META[assetType].placeholder}
+                      required
+                      className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={assetAmountStr}
+                      onChange={(e) => {
+                        const d = e.target.value.replace(/\D/g, '');
+                        setAssetAmountStr(d ? Number(d).toLocaleString('vi-VN') : '');
+                      }}
+                      placeholder="Giá trị hiện tại (VNĐ)"
+                      required
+                      className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      className="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      Lưu tài sản
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAddingAsset(false)}
+                      className="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Asset Items List */}
+              {assetItems.length > 0 && (
+                <div className="space-y-1.5">
+                  {assetItems.map((asset) => {
+                    const meta = ASSET_TYPE_META[asset.type];
+                    const isEditing = editingAssetId === asset.id;
+                    return (
+                      <div
+                        key={asset.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/90 border border-slate-100"
+                      >
+                        <div className="min-w-0 flex items-center gap-2">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${meta.bgClass}`}>
+                            {meta.emoji} {meta.label}
+                          </span>
+                          <span className="text-xs font-bold text-slate-800 truncate">
+                            {asset.title}
+                          </span>
+                        </div>
+                        {isEditing ? (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={editAssetAmountStr}
+                              onChange={(e) => {
+                                const d = e.target.value.replace(/\D/g, '');
+                                setEditAssetAmountStr(d ? Number(d).toLocaleString('vi-VN') : '');
+                              }}
+                              className="w-24 px-2 py-1 rounded-lg bg-slate-50 border border-slate-300 text-xs font-bold"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const amt = Number(editAssetAmountStr.replace(/\D/g, ''));
+                                updateAssetItemAmount(asset.id, amt);
+                                setEditingAssetId(null);
+                              }}
+                              className="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              Lưu
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-xs font-extrabold text-slate-900">
+                              {formatVND(asset.amount)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingAssetId(asset.id);
+                                setEditAssetAmountStr(asset.amount.toLocaleString('vi-VN'));
+                              }}
+                              title="Cập nhật giá trị"
+                              className="p-1 text-slate-400 hover:text-sky-600 cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteAssetItem(asset.id)}
+                              title="Xóa tài sản"
+                              className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Quick Piggy Bank Deposit / Withdraw */}
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    openQuickAdd({ tx_type: 'expense', zone: 'home', category: 'savings' });
+                  }}
+                  className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Bỏ tiết kiệm ({formatVND(allTimeBalance.netSavings)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    openQuickAdd({
+                      tx_type: 'expense',
+                      zone: 'home',
+                      category: 'savings_withdraw',
+                    });
+                  }}
+                  className="py-2 px-3 rounded-xl bg-white hover:bg-teal-50 text-teal-800 border border-teal-200 text-xs font-extrabold cursor-pointer"
+                >
+                  − Rút tiết kiệm
+                </button>
+              </div>
+            </div>
+
+            {/* 2. Monthly Credit Card Debt Card (Nợ theo tháng!) */}
+            <div className="p-3.5 rounded-2xl bg-purple-50 border border-purple-200 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-extrabold text-purple-900">
+                  💳 Thẻ tín dụng ({periodLabel} — Nợ theo tháng)
+                </div>
+                <div className="text-[11px] font-medium text-purple-700 mt-0.5">
+                  Tự động cộng từ các giao dịch quẹt 💳 Thẻ trong kỳ
+                </div>
+              </div>
+              <div className="text-base font-extrabold text-purple-900 shrink-0">
+                {formatVND(summary.creditCard)}
+              </div>
+            </div>
+
+            {/* 3. Long-term Debt Ledger (Nợ tiền mặt | Nợ ngân hàng | Mua trả góp) */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
+                    📄 Nợ dài hạn còn lại (Toàn thời gian)
+                  </h3>
+                  <div className="text-lg font-extrabold text-rose-700">
+                    {formatVND(allTimeBalance.totalDebtRemaining)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAddingDebt((v) => !v)}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Thêm khoản nợ
+                </button>
+              </div>
+
+              {addingDebt && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const orig = Number(debtOriginalStr.replace(/\D/g, ''));
+                    const paid = Number(debtPaidStr.replace(/\D/g, '')) || 0;
+                    const monthly = Number(debtMonthlyStr.replace(/\D/g, '')) || 0;
+                    if (!debtTitle.trim() || orig <= 0) return;
+                    addDebtItem({
+                      type: debtType,
+                      title: debtTitle.trim(),
+                      original_amount: orig,
+                      paid_amount: Math.min(orig, paid),
+                      monthly_payment: monthly > 0 ? monthly : undefined,
+                    });
+                    setDebtTitle('');
+                    setDebtOriginalStr('');
+                    setDebtPaidStr('');
+                    setDebtMonthlyStr('');
+                    setAddingDebt(false);
+                  }}
+                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5"
+                >
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['cash_debt', 'bank_loan', 'installment'] as DebtType[]).map((dt) => {
+                      const meta = DEBT_TYPE_META[dt];
+                      return (
+                        <button
+                          key={dt}
+                          type="button"
+                          onClick={() => setDebtType(dt)}
+                          className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer ${
+                            debtType === dt
+                              ? 'text-white shadow-xs'
+                              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                          }`}
+                          style={debtType === dt ? { backgroundColor: meta.color } : undefined}
+                        >
+                          {meta.emoji} {meta.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    value={debtTitle}
+                    onChange={(e) => setDebtTitle(e.target.value)}
+                    placeholder="Tên khoản nợ (VD: Vay ngân hàng mua đất, Mượn anh Hai, Trả góp TV)"
+                    required
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={debtOriginalStr}
+                      onChange={(e) => {
+                        const d = e.target.value.replace(/\D/g, '');
+                        setDebtOriginalStr(d ? Number(d).toLocaleString('vi-VN') : '');
+                      }}
+                      placeholder="Tổng nợ gốc (VNĐ)"
+                      required
+                      className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold"
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={debtPaidStr}
+                      onChange={(e) => {
+                        const d = e.target.value.replace(/\D/g, '');
+                        setDebtPaidStr(d ? Number(d).toLocaleString('vi-VN') : '');
+                      }}
+                      placeholder="Đã trả trước đó (tùy chọn)"
+                      className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={debtMonthlyStr}
+                    onChange={(e) => {
+                      const d = e.target.value.replace(/\D/g, '');
+                      setDebtMonthlyStr(d ? Number(d).toLocaleString('vi-VN') : '');
+                    }}
+                    placeholder="Số tiền trả mỗi tháng (tùy chọn, VD: 4.500.000)"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      className="flex-1 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      Lưu khoản nợ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAddingDebt(false)}
+                      className="px-3 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {debtItems.length === 0 ? (
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 text-center space-y-1">
+                  <p className="text-xs font-bold text-slate-600">
+                    Chưa khai báo khoản nợ tiền mặt, ngân hàng hay trả góp nào
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Tổng các giao dịch trả nợ đã ghi từ trước tới nay:{' '}
+                    <span className="font-bold text-slate-600">
+                      {formatVND(allTimeBalance.totalDebtPaidTx)}
+                    </span>
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {debtItems.map((debt) => {
+                    const remaining = Math.max(0, debt.original_amount - debt.paid_amount);
+                    const pct = Math.min(
+                      100,
+                      Math.round((debt.paid_amount / Math.max(1, debt.original_amount)) * 100)
+                    );
+                    const isDone = remaining === 0;
+                    const isPaying = payingDebtId === debt.id;
+                    const dMeta = DEBT_TYPE_META[debt.type ?? 'bank_loan'];
+
+                    return (
+                      <div
+                        key={debt.id}
+                        className={`p-3.5 rounded-2xl border space-y-2 ${
+                          isDone
+                            ? 'bg-emerald-50/70 border-emerald-200'
+                            : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${dMeta.bgClass}`}>
+                                {dMeta.emoji} {dMeta.label}
+                              </span>
+                              <span className="text-sm font-extrabold text-slate-900 truncate">
+                                {isDone ? '🎉 ' : ''}
+                                {debt.title}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-semibold text-slate-500 mt-0.5">
+                              Đã trả {formatVND(debt.paid_amount)} / {formatVND(debt.original_amount)}{' '}
+                              ({pct}%)
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span
+                              className={`text-xs font-extrabold ${
+                                isDone ? 'text-emerald-700' : 'text-rose-700'
+                              }`}
+                            >
+                              {isDone ? 'Đã trả hết!' : `Còn ${formatVND(remaining)}`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => deleteDebtItem(debt.id)}
+                              title="Xóa khoản nợ"
+                              className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              isDone ? 'bg-emerald-500' : ''
+                            }`}
+                            style={{
+                              width: `${pct}%`,
+                              backgroundColor: isDone ? undefined : dMeta.color,
+                            }}
+                          />
+                        </div>
+
+                        {!isDone &&
+                          (isPaying ? (
+                            <div className="flex items-center gap-1.5 pt-1">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={payAmountStr}
+                                onChange={(e) => {
+                                  const d = e.target.value.replace(/\D/g, '');
+                                  setPayAmountStr(d ? Number(d).toLocaleString('vi-VN') : '');
+                                }}
+                                placeholder="Số tiền trả..."
+                                className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
+                              />
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const amt = Number(payAmountStr.replace(/\D/g, ''));
+                                  if (amt > 0) {
+                                    await payDebtItem(debt.id, amt);
+                                  }
+                                  setPayingDebtId(null);
+                                  setPayAmountStr('');
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-extrabold cursor-pointer"
+                              >
+                                Xác nhận
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPayingDebtId(null)}
+                                className="px-2 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold cursor-pointer"
+                              >
+                                Hủy
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPayingDebtId(debt.id);
+                                const suggested = Math.min(
+                                  remaining,
+                                  debt.monthly_payment ?? remaining
+                                );
+                                setPayAmountStr(suggested.toLocaleString('vi-VN'));
+                              }}
+                              className="w-full py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold cursor-pointer"
+                            >
+                              💸 Ghi trả nợ kỳ này
+                              {debt.monthly_payment
+                                ? ` (${formatVND(Math.min(remaining, debt.monthly_payment))})`
+                                : ''}
+                            </button>
+                          ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         ) : (
-          /* TAB 2: SEARCH & RECENT TRANSACTIONS */
+          /* TAB 3: SEARCH & RECENT TRANSACTIONS */
           <div className="p-5 pt-3 flex flex-col gap-3 overflow-hidden flex-1">
             <div className="relative shrink-0">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />

@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import {
   FAMILY_MEMBERS,
   ZONES,
+  type AssetItem,
+  type DebtItem,
   type DreamGoal,
   type FamilySession,
   type MemberFilter,
@@ -359,6 +361,8 @@ function loadFamilyPrefs(familyCode: string): {
   recurringTemplates: RecurringTemplate[];
   memberNames: Record<MemberId, string>;
   dreamGoal: DreamGoal;
+  debtItems: DebtItem[];
+  assetItems: AssetItem[];
 } {
   try {
     const raw = localStorage.getItem(`${FAMILY_PREFS_PREFIX}${familyCode}`);
@@ -371,6 +375,8 @@ function loadFamilyPrefs(familyCode: string): {
           parsed.dreamGoal && parsed.dreamGoal.target > 0
             ? parsed.dreamGoal
             : { ...DEFAULT_DREAM_GOAL },
+        debtItems: Array.isArray(parsed.debtItems) ? parsed.debtItems : [],
+        assetItems: Array.isArray(parsed.assetItems) ? parsed.assetItems : [],
       };
     }
   } catch {
@@ -380,6 +386,8 @@ function loadFamilyPrefs(familyCode: string): {
     recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
     memberNames: { ...DEFAULT_MEMBER_NAMES },
     dreamGoal: { ...DEFAULT_DREAM_GOAL },
+    debtItems: [],
+    assetItems: [],
   };
 }
 
@@ -389,6 +397,8 @@ function saveFamilyPrefs(
     recurringTemplates: RecurringTemplate[];
     memberNames: Record<MemberId, string>;
     dreamGoal?: DreamGoal;
+    debtItems?: DebtItem[];
+    assetItems?: AssetItem[];
   }
 ) {
   localStorage.setItem(`${FAMILY_PREFS_PREFIX}${familyCode}`, JSON.stringify(prefs));
@@ -465,6 +475,8 @@ interface FinanceStore {
   ecoMode: boolean;
   soundMuted: boolean;
   dreamGoal: DreamGoal;
+  debtItems: DebtItem[];
+  assetItems: AssetItem[];
   recurringTemplates: RecurringTemplate[];
   memberNames: Record<MemberId, string>;
   quickAddOpen: boolean;
@@ -504,6 +516,12 @@ interface FinanceStore {
   setEcoMode: (enabled: boolean) => void;
   setSoundMuted: (muted: boolean) => void;
   updateDreamGoal: (goal: DreamGoal) => void;
+  addDebtItem: (item: Omit<DebtItem, 'id'>) => void;
+  deleteDebtItem: (id: string) => void;
+  payDebtItem: (id: string, amount: number, note?: string) => Promise<void>;
+  addAssetItem: (item: Omit<AssetItem, 'id'>) => void;
+  updateAssetItemAmount: (id: string, amount: number) => void;
+  deleteAssetItem: (id: string) => void;
   openQuickAdd: (preset?: {
     tx_type?: TransactionType;
     zone?: ZoneId;
@@ -569,6 +587,8 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   ecoMode: loadEcoMode(),
   soundMuted: loadSoundMuted(),
   dreamGoal: { ...DEFAULT_DREAM_GOAL },
+  debtItems: [],
+  assetItems: [],
   recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
   memberNames: { ...DEFAULT_MEMBER_NAMES },
   quickAddOpen: false,
@@ -624,6 +644,8 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
             res.family.dream_goal && res.family.dream_goal.target > 0
               ? res.family.dream_goal
               : { ...DEFAULT_DREAM_GOAL },
+          debtItems: Array.isArray(res.family.debt_items) ? res.family.debt_items : [],
+          assetItems: Array.isArray(res.family.asset_items) ? res.family.asset_items : [],
           showIncome: false,
           activeMember: devMember ?? 'all',
           screen: devMember ? 'island' : 'select_member',
@@ -705,6 +727,8 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         recurringTemplates: prefs.recurringTemplates,
         memberNames: prefs.memberNames,
         dreamGoal: prefs.dreamGoal,
+        debtItems: prefs.debtItems,
+        assetItems: prefs.assetItems,
         showIncome: false,
         activeMember: devMember ?? 'all',
         screen: devMember ? 'island' : 'select_member',
@@ -731,6 +755,8 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           res.family.recurring_templates && res.family.recurring_templates.length > 0
             ? res.family.recurring_templates
             : get().recurringTemplates,
+        debtItems: Array.isArray(res.family.debt_items) ? res.family.debt_items : get().debtItems,
+        assetItems: Array.isArray(res.family.asset_items) ? res.family.asset_items : get().assetItems,
       });
     } catch {
       // silent background sync failure (e.g. offline)
@@ -771,6 +797,8 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
             res.family.dream_goal && res.family.dream_goal.target > 0
               ? res.family.dream_goal
               : { ...DEFAULT_DREAM_GOAL },
+          debtItems: Array.isArray(res.family.debt_items) ? res.family.debt_items : [],
+          assetItems: Array.isArray(res.family.asset_items) ? res.family.asset_items : [],
           showIncome: false,
           screen: 'select_member',
           activeMember: 'all',
@@ -1049,7 +1077,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     set({ soundMuted: muted });
   },
   updateDreamGoal: (goal) => {
-    const { session, recurringTemplates, memberNames } = get();
+    const { session, recurringTemplates, memberNames, debtItems } = get();
     const cleanGoal: DreamGoal = {
       title: goal.title.trim() || DEFAULT_DREAM_GOAL.title,
       target: goal.target > 0 ? Math.round(goal.target) : DEFAULT_DREAM_GOAL.target,
@@ -1059,12 +1087,163 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         recurringTemplates,
         memberNames,
         dreamGoal: cleanGoal,
+        debtItems,
       });
       if (session.mode === 'neon' && session.token) {
         void neonUpdateFamily(session.token, { dream_goal: cleanGoal }).catch(() => {});
       }
     }
     set({ dreamGoal: cleanGoal });
+  },
+  addDebtItem: (item) => {
+    const { session, recurringTemplates, memberNames, dreamGoal, debtItems, assetItems } = get();
+    const nextItem: DebtItem = {
+      id: `debt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: item.type ?? 'bank_loan',
+      title: item.title.trim() || 'Khoản nợ / Trả góp',
+      original_amount: Math.max(0, Math.round(item.original_amount)),
+      paid_amount: Math.max(0, Math.round(item.paid_amount)),
+      monthly_payment:
+        item.monthly_payment && item.monthly_payment > 0
+          ? Math.round(item.monthly_payment)
+          : undefined,
+      due_day: item.due_day,
+    };
+    const nextDebts = [nextItem, ...debtItems];
+    if (session) {
+      saveFamilyPrefs(session.family_code, {
+        recurringTemplates,
+        memberNames,
+        dreamGoal,
+        debtItems: nextDebts,
+        assetItems,
+      });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { debt_items: nextDebts }).catch(() => {});
+      }
+    }
+    set({ debtItems: nextDebts });
+  },
+  deleteDebtItem: (id) => {
+    const { session, recurringTemplates, memberNames, dreamGoal, debtItems, assetItems } = get();
+    const nextDebts = debtItems.filter((d) => d.id !== id);
+    if (session) {
+      saveFamilyPrefs(session.family_code, {
+        recurringTemplates,
+        memberNames,
+        dreamGoal,
+        debtItems: nextDebts,
+        assetItems,
+      });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { debt_items: nextDebts }).catch(() => {});
+      }
+    }
+    set({ debtItems: nextDebts });
+  },
+  payDebtItem: async (id, amount, customNote) => {
+    const cleanAmt = Math.round(amount);
+    if (cleanAmt <= 0) return;
+    const {
+      session,
+      recurringTemplates,
+      memberNames,
+      dreamGoal,
+      debtItems,
+      assetItems,
+      addTransaction,
+    } = get();
+    const target = debtItems.find((d) => d.id === id);
+    if (!target) return;
+
+    const nextDebts = debtItems.map((d) =>
+      d.id === id
+        ? { ...d, paid_amount: Math.min(d.original_amount, d.paid_amount + cleanAmt) }
+        : d
+    );
+    if (session) {
+      saveFamilyPrefs(session.family_code, {
+        recurringTemplates,
+        memberNames,
+        dreamGoal,
+        debtItems: nextDebts,
+        assetItems,
+      });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { debt_items: nextDebts }).catch(() => {});
+      }
+    }
+    set({ debtItems: nextDebts });
+
+    // Also record the monthly cashflow transaction in zone 'home' / category 'debt'
+    await addTransaction({
+      tx_type: 'expense',
+      payment_method: 'cash',
+      member_id: 'family',
+      zone: 'home',
+      category: 'debt',
+      amount: cleanAmt,
+      note: customNote?.trim() || `Trả nợ: ${target.title}`,
+    });
+  },
+  addAssetItem: (item) => {
+    const { session, recurringTemplates, memberNames, dreamGoal, debtItems, assetItems } = get();
+    const nextItem: AssetItem = {
+      id: `asset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: item.type,
+      title: item.title.trim() || 'Tài sản tích lũy',
+      amount: Math.max(0, Math.round(item.amount)),
+      note: item.note?.trim() || undefined,
+    };
+    const nextAssets = [nextItem, ...assetItems];
+    if (session) {
+      saveFamilyPrefs(session.family_code, {
+        recurringTemplates,
+        memberNames,
+        dreamGoal,
+        debtItems,
+        assetItems: nextAssets,
+      });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { asset_items: nextAssets }).catch(() => {});
+      }
+    }
+    set({ assetItems: nextAssets });
+  },
+  updateAssetItemAmount: (id, amount) => {
+    const cleanAmt = Math.max(0, Math.round(amount));
+    const { session, recurringTemplates, memberNames, dreamGoal, debtItems, assetItems } = get();
+    const nextAssets = assetItems.map((a) => (a.id === id ? { ...a, amount: cleanAmt } : a));
+    if (session) {
+      saveFamilyPrefs(session.family_code, {
+        recurringTemplates,
+        memberNames,
+        dreamGoal,
+        debtItems,
+        assetItems: nextAssets,
+      });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { asset_items: nextAssets }).catch(() => {});
+      }
+    }
+    set({ assetItems: nextAssets });
+  },
+  deleteAssetItem: (id) => {
+    const { session, recurringTemplates, memberNames, dreamGoal, debtItems, assetItems } = get();
+    const nextAssets = assetItems.filter((a) => a.id !== id);
+    if (session) {
+      saveFamilyPrefs(session.family_code, {
+        recurringTemplates,
+        memberNames,
+        dreamGoal,
+        debtItems,
+        assetItems: nextAssets,
+      });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { asset_items: nextAssets }).catch(() => {});
+      }
+    }
+    set({ assetItems: nextAssets });
   },
   openQuickAdd: (preset) =>
     set({ quickAddOpen: true, quickAddPreset: preset ?? null, editingTransaction: null }),

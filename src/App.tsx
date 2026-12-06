@@ -49,6 +49,7 @@ import {
   ZONES,
   formatShortVND,
   formatVND,
+  isSavingsCategory,
   type ZoneId,
 } from './types/finance';
 
@@ -225,7 +226,7 @@ export default function App() {
   const totalSpent = useMemo(
     () =>
       filteredTx
-        .filter((t) => !isIncomeTransaction(t) && t.category !== 'savings')
+        .filter((t) => !isIncomeTransaction(t) && !isSavingsCategory(t.category))
         .reduce((s, t) => s + t.amount, 0),
     [filteredTx]
   );
@@ -233,17 +234,20 @@ export default function App() {
   const totalSavings = useMemo(
     () =>
       filteredTx
-        .filter((t) => !isIncomeTransaction(t) && t.category === 'savings')
-        .reduce((s, t) => s + t.amount, 0),
+        .filter((t) => !isIncomeTransaction(t) && isSavingsCategory(t.category))
+        .reduce((s, t) => s + (t.category === 'savings_withdraw' ? -t.amount : t.amount), 0),
     [filteredTx]
   );
 
-  // Cumulative family savings across all time for the 3D Dream Tree goal!
+  // Cumulative family savings across all time (deposits - withdrawals) for the 3D Dream Tree goal!
   const cumulativeSavings = useMemo(
     () =>
-      transactions
-        .filter((t) => !isIncomeTransaction(t) && t.category === 'savings')
-        .reduce((s, t) => s + t.amount, 0),
+      Math.max(
+        0,
+        transactions
+          .filter((t) => !isIncomeTransaction(t) && isSavingsCategory(t.category))
+          .reduce((s, t) => s + (t.category === 'savings_withdraw' ? -t.amount : t.amount), 0)
+      ),
     [transactions]
   );
 

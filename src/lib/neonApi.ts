@@ -1,4 +1,6 @@
 import type {
+  AssetItem,
+  DebtItem,
   DreamGoal,
   MemberId,
   PaymentMethod,
@@ -16,6 +18,8 @@ export interface NeonFamilyPayload {
   member_names?: Partial<Record<MemberId, string>>;
   recurring_templates?: RecurringTemplate[];
   dream_goal?: DreamGoal | null;
+  debt_items?: DebtItem[];
+  asset_items?: AssetItem[];
 }
 
 export async function checkNeonCloud(): Promise<{ cloud: boolean; inviteRequired: boolean }> {
@@ -82,6 +86,8 @@ export async function neonUpdateFamily(
     member_names?: Record<MemberId, string>;
     recurring_templates?: RecurringTemplate[];
     dream_goal?: DreamGoal;
+    debt_items?: DebtItem[];
+    asset_items?: AssetItem[];
   }
 ) {
   const res = await fetch('/api/family', {

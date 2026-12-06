@@ -108,6 +108,79 @@ export interface DreamGoal {
   target: number;
 }
 
+export type AssetType = 'land' | 'gold' | 'cash';
+
+export interface AssetItem {
+  id: string;
+  type: AssetType;
+  title: string;
+  amount: number;
+  note?: string;
+}
+
+export const ASSET_TYPE_META: Record<
+  AssetType,
+  { label: string; emoji: string; color: string; bgClass: string; placeholder: string }
+> = {
+  land: {
+    label: 'Hùn mua đất',
+    emoji: '🏞️',
+    color: '#16a34a',
+    bgClass: 'bg-green-100 text-green-800',
+    placeholder: 'VD: Hùn đất Long Thành (30%)',
+  },
+  gold: {
+    label: 'Vàng',
+    emoji: '🪙',
+    color: '#eab308',
+    bgClass: 'bg-amber-100 text-amber-800',
+    placeholder: 'VD: 5 chỉ vàng nhẫn 9999',
+  },
+  cash: {
+    label: 'Tiền mặt / TK',
+    emoji: '💵',
+    color: '#0ea5e9',
+    bgClass: 'bg-sky-100 text-sky-800',
+    placeholder: 'VD: Sổ tiết kiệm VCB / Tiền mặt',
+  },
+};
+
+export type DebtType = 'cash_debt' | 'bank_loan' | 'installment';
+
+export interface DebtItem {
+  id: string;
+  type?: DebtType;
+  title: string;
+  original_amount: number;
+  paid_amount: number;
+  monthly_payment?: number;
+  due_day?: number;
+}
+
+export const DEBT_TYPE_META: Record<
+  DebtType,
+  { label: string; emoji: string; color: string; bgClass: string }
+> = {
+  cash_debt: {
+    label: 'Nợ tiền mặt',
+    emoji: '💸',
+    color: '#f97316',
+    bgClass: 'bg-orange-100 text-orange-800',
+  },
+  bank_loan: {
+    label: 'Nợ ngân hàng',
+    emoji: '🏦',
+    color: '#e11d48',
+    bgClass: 'bg-rose-100 text-rose-800',
+  },
+  installment: {
+    label: 'Mua trả góp',
+    emoji: '🧾',
+    color: '#8b5cf6',
+    bgClass: 'bg-violet-100 text-violet-800',
+  },
+};
+
 export interface FamilySession {
   id: string;
   family_code: string;
@@ -287,6 +360,15 @@ export const CATEGORIES: CategoryMeta[] = [
     isPositive: true,
     forMembers: ['family', 'chong', 'vo', 'winie'],
     suggestions: ['Bỏ heo đất', 'Gửi tiết kiệm tháng', 'Quỹ học tập Winie', 'Quỹ dự phòng'],
+  },
+  {
+    id: 'savings_withdraw',
+    zone: 'home',
+    label: 'Rút tiết kiệm',
+    color: '#0d9488',
+    bgClass: 'bg-teal-100 text-teal-800',
+    forMembers: ['family', 'chong', 'vo'],
+    suggestions: ['Rút đi du lịch', 'Rút mua sắm lớn', 'Rút việc đột xuất'],
   },
   {
     id: 'debt',
@@ -534,6 +616,14 @@ export function resolveTransactionZone(
   if (cat) return cat.zone;
   if (tx.zone in ZONES) return tx.zone as ZoneId;
   return 'home';
+}
+
+/**
+ * Returns whether a transaction category is a savings deposit or withdrawal
+ * (excluded from monthly regular spending so savings transfers aren't double-counted).
+ */
+export function isSavingsCategory(category: string): boolean {
+  return category === 'savings' || category === 'savings_withdraw';
 }
 
 export function formatVND(amount: number): string {
