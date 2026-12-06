@@ -10,6 +10,7 @@ import {
   Dices,
   Eye,
   EyeOff,
+  Mic,
   Moon,
   PiggyBank,
   Plus,
@@ -144,6 +145,13 @@ export default function App() {
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
   const [show3DBars, setShow3DBars] = useState(false);
   const captureFnRef = useRef<(() => string) | null>(null);
+  const supportsVoice =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
+        .SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
+    );
 
   const registerCapture = useCallback((fn: (() => string) | null) => {
     captureFnRef.current = fn;
@@ -628,15 +636,33 @@ export default function App() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() =>
-              openQuickAdd(isInsideRoom ? { zone: activeWorld } : undefined)
-            }
-            className="pointer-events-auto flex items-center gap-2 px-5 py-3.5 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-sm shadow-xl shadow-sky-500/35 active:scale-95 transition-all shrink-0 cursor-pointer"
-          >
-            <Plus className="w-5 h-5" /> Ghi mới
-          </button>
+          <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+            {supportsVoice && (
+              <button
+                type="button"
+                onClick={() =>
+                  openQuickAdd({
+                    ...(isInsideRoom ? { zone: activeWorld } : {}),
+                    autoVoice: true,
+                  })
+                }
+                aria-label="Nói tiếng Việt để ghi nhanh"
+                title="Nói tiếng Việt để ghi nhanh"
+                className="w-12 h-12 flex items-center justify-center rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-xl shadow-orange-500/35 active:scale-95 transition-all cursor-pointer"
+              >
+                <Mic className="w-5 h-5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                openQuickAdd(isInsideRoom ? { zone: activeWorld } : undefined)
+              }
+              className="flex items-center gap-2 px-5 py-3.5 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-sm shadow-xl shadow-sky-500/35 active:scale-95 transition-all cursor-pointer"
+            >
+              <Plus className="w-5 h-5" /> Ghi mới
+            </button>
+          </div>
         </div>
       )}
 

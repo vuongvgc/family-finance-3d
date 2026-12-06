@@ -75,7 +75,11 @@ export function QuickAddModal() {
   }, [txType, category]);
 
   useEffect(() => {
-    if (!quickAddOpen) return;
+    if (!quickAddOpen) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
 
     if (editingTransaction) {
       const isInc =
@@ -131,6 +135,15 @@ export function QuickAddModal() {
     setNote('');
     setQuickLine('');
     setDateStr(new Date().toISOString().slice(0, 10));
+
+    if (quickAddPreset?.autoVoice && supportsVoice) {
+      // Start voice recognition right away when opened from the outer Mic FAB
+      const timer = window.setTimeout(() => {
+        startVoiceInput();
+      }, 60);
+      return () => window.clearTimeout(timer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickAddOpen, quickAddPreset, editingTransaction, activeMember]);
 
   const handleQuickLineChange = (val: string) => {
@@ -146,13 +159,7 @@ export function QuickAddModal() {
     if (parsed.note) setNote(parsed.note);
   };
 
-  const toggleVoiceInput = () => {
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      return;
-    }
-
+  const startVoiceInput = () => {
     type SpeechRecCtor = new () => {
       lang: string;
       interimResults: boolean;
@@ -172,6 +179,7 @@ export function QuickAddModal() {
     if (!SpeechRec) return;
 
     try {
+      recognitionRef.current?.stop();
       const rec = new SpeechRec();
       rec.lang = 'vi-VN';
       rec.interimResults = true;
@@ -193,6 +201,15 @@ export function QuickAddModal() {
     } catch {
       setIsListening(false);
     }
+  };
+
+  const toggleVoiceInput = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+    startVoiceInput();
   };
 
   if (!quickAddOpen) return null;

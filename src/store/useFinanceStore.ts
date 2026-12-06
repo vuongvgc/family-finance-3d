@@ -454,7 +454,12 @@ interface FinanceStore {
   recurringTemplates: RecurringTemplate[];
   memberNames: Record<MemberId, string>;
   quickAddOpen: boolean;
-  quickAddPreset: { tx_type?: TransactionType; zone?: ZoneId; category?: string } | null;
+  quickAddPreset: {
+    tx_type?: TransactionType;
+    zone?: ZoneId;
+    category?: string;
+    autoVoice?: boolean;
+  } | null;
   editingTransaction: Transaction | null;
   lastDeleted: Transaction | null;
   lastBurst: { id: number; zone: ZoneId; isSavings: boolean; color: string } | null;
@@ -484,7 +489,12 @@ interface FinanceStore {
   setEcoMode: (enabled: boolean) => void;
   setSoundMuted: (muted: boolean) => void;
   updateDreamGoal: (goal: DreamGoal) => void;
-  openQuickAdd: (preset?: { tx_type?: TransactionType; zone?: ZoneId; category?: string }) => void;
+  openQuickAdd: (preset?: {
+    tx_type?: TransactionType;
+    zone?: ZoneId;
+    category?: string;
+    autoVoice?: boolean;
+  }) => void;
   openEditTransaction: (tx: Transaction) => void;
   closeQuickAdd: () => void;
   clearError: () => void;
