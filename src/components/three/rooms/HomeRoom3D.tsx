@@ -16,6 +16,7 @@ import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
 import { ResponsiveFov } from '../ResponsiveFov';
 import { RoomCameraRig, RoomStation } from './RoomStation';
+import { GoldSparkles3D, SteamWisps3D } from './RoomMicroEffects3D';
 
 const HOME_CAMERA_POS: [number, number, number] = [8.8, 7.8, 9.0];
 const STACK_COIN_GEO = new THREE.CylinderGeometry(0.12, 0.12, 0.055, 14);
@@ -223,7 +224,7 @@ export function HomeRoom3D({
               <GlbModel url="/models/furniture/chair.glb" position={[0.25, 0, 0.85]} rotation={[0, Math.PI, 0]} targetSize={0.78} />
               <GlbModel url="/models/furniture/chair.glb" position={[0.92, 0, 0.12]} rotation={[0, -Math.PI / 2, 0]} targetSize={0.78} />
             </Suspense>
-            {/* Family Hotpot Bowl on Dining Table */}
+            {/* Family Hotpot Bowl on Dining Table + Rising Steam */}
             <group position={[0.12, 0.78, 0.08]}>
               <mesh castShadow>
                 <cylinderGeometry args={[0.22, 0.18, 0.14, 20]} />
@@ -233,6 +234,7 @@ export function HomeRoom3D({
                 <cylinderGeometry args={[0.19, 0.19, 0.025, 20]} />
                 <meshStandardMaterial color="#fb923c" roughness={0.35} />
               </mesh>
+              <SteamWisps3D position={[0, 0.12, 0]} ecoMode={ecoMode} scale={0.95} />
             </group>
             {/* Colorful Fruit Basket */}
             <group position={[0.46, 0.76, 0.24]}>
@@ -370,6 +372,7 @@ export function HomeRoom3D({
             </group>
 
             <CoinStackInstanced key={coinCount} count={coinCount} />
+            <GoldSparkles3D position={[0.35, 1.25, -0.35]} ecoMode={ecoMode} />
 
             {/* Compact Live Breakdown Pill (Đất • Vàng • Tiền mặt) */}
             {(balance3D.landAssets > 0 || balance3D.goldAssets > 0) && (

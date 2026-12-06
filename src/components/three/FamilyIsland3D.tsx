@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import { useShallow } from 'zustand/react/shallow';
 import {
   FAMILY_MEMBERS,
   ZONES,
@@ -12,10 +13,11 @@ import {
   resolveTransactionZone,
   type DreamGoal,
   type MemberFilter,
+  type MemberId,
   type Transaction,
   type ZoneId,
 } from '../../types/finance';
-import { useFinanceStore } from '../../store/useFinanceStore';
+import { isIncomeTransaction, useFinanceStore } from '../../store/useFinanceStore';
 import {
   CozyHouse,
   CuteCar,
@@ -36,6 +38,7 @@ import { CutePet3D } from './CutePet3D';
 import { HologramBars3D } from './HologramBars3D';
 import { Fireworks3D } from './Fireworks3D';
 import { IslandVillageProps } from './IslandVillageProps';
+import { IslandAtmosphere3D } from './IslandAtmosphere3D';
 import { DreamTree3D } from './DreamTree3D';
 import { computeMonthlyAwards, pickChibiQuote } from '../../lib/funInsights';
 import { IS_MOBILE_DEVICE } from '../../lib/devicePerf';
@@ -189,10 +192,33 @@ export function FamilyIsland3D({
   onOpenGoal,
   onEnterForest,
 }: FamilyIsland3DProps) {
-  const [speechText, setSpeechText] = useState<string | null>(null);
+  const [speechState, setSpeechState] = useState<{ memberId: MemberId; text: string } | null>(null);
   const quoteSeedRef = useRef(0);
   const speechTimerRef = useRef<number | null>(null);
-  const memberNames = useFinanceStore((s) => s.memberNames);
+  const { memberNames, allTransactions, assetItems, debtItems } = useFinanceStore(
+    useShallow((s) => ({
+      memberNames: s.memberNames,
+      allTransactions: s.transactions,
+      assetItems: s.assetItems,
+      debtItems: s.debtItems,
+    }))
+  );
+
+  const familyNetWorth = useMemo(() => {
+    let netSavings = 0;
+    for (const tx of allTransactions) {
+      if (isIncomeTransaction(tx)) continue;
+      if (tx.category === 'savings') netSavings += tx.amount;
+      else if (tx.category === 'savings_withdraw') netSavings -= tx.amount;
+    }
+    const assetsTotal =
+      Math.max(0, netSavings) + assetItems.reduce((s, a) => s + a.amount, 0);
+    const debtsRemaining = debtItems.reduce(
+      (s, d) => s + Math.max(0, d.original_amount - d.paid_amount),
+      0
+    );
+    return assetsTotal - debtsRemaining;
+  }, [allTransactions, assetItems, debtItems]);
   const allowedZones = useMemo(
     () => new Set(getZonesForMember(activeMember)),
     [activeMember]
@@ -263,18 +289,19 @@ export function FamilyIsland3D({
       ? FAMILY_MEMBERS.find((m) => m.id === topSaverId) ?? FAMILY_MEMBERS[2]
       : FAMILY_MEMBERS.find((m) => m.id === activeMember) ?? FAMILY_MEMBERS[0];
 
-  const showBubbleBriefly = (zoneOverride?: ZoneId | null) => {
+  const showBubbleBriefly = (zoneOverride?: ZoneId | null, targetMemberId?: MemberId) => {
     quoteSeedRef.current += 1;
+    const speakerId = targetMemberId ?? activeMemberObj.id;
     const text = pickChibiQuote({
-      memberId: activeMemberObj.id,
+      memberId: speakerId,
       budgetPct,
       totalSavings: cumulativeSavings,
       lastZone: zoneOverride,
       seed: quoteSeedRef.current,
     });
-    setSpeechText(text);
+    setSpeechState({ memberId: speakerId, text });
     if (speechTimerRef.current) window.clearTimeout(speechTimerRef.current);
-    speechTimerRef.current = window.setTimeout(() => setSpeechText(null), 3500);
+    speechTimerRef.current = window.setTimeout(() => setSpeechState(null), 3500);
   };
 
   // Trigger a cheerful speech bubble right after logging a transaction!
@@ -453,20 +480,47 @@ export function FamilyIsland3D({
           />
         )}
 
-        {/* Active/Crowned Family Member standing on garden path (tap for funny speech bubble!) */}
-        <ChibiCharacter
-          member={activeMemberObj}
-          isSelected={activeMember !== 'all'}
-          hasCrown={topSaverId === activeMemberObj.id}
-          speechText={speechText}
-          position={[-1.1, 0.04, 0.95]}
-          rotation={[0, 0.45, 0]}
-          scale={0.62}
-          onClick={() => {
-            playSparkleSound();
-            showBubbleBriefly(null);
-          }}
-        />
+        {/* 4. Living Family Chibis: Ba, Mẹ & Winie together when viewing All / Chi chung! */}
+        {activeMember === 'all' || activeMember === 'family' ? (
+          <>
+            {(
+              [
+                { member: FAMILY_MEMBERS[0], pos: [0.68, 0.04, 0.88] as [number, number, number], rot: [0, -0.3, 0] as [number, number, number] },
+                { member: FAMILY_MEMBERS[1], pos: [1.55, 0.04, -0.15] as [number, number, number], rot: [0, -0.55, 0] as [number, number, number] },
+                { member: FAMILY_MEMBERS[2], pos: [-1.1, 0.04, 0.95] as [number, number, number], rot: [0, 0.45, 0] as [number, number, number] },
+              ]
+            ).map(({ member, pos, rot }) => (
+              <ChibiCharacter
+                key={member.id}
+                member={member}
+                isSelected={speechState?.memberId === member.id}
+                hasCrown={topSaverId === member.id}
+                speechText={speechState?.memberId === member.id ? speechState.text : null}
+                position={pos}
+                rotation={rot}
+                scale={0.6}
+                onClick={() => {
+                  playSparkleSound();
+                  showBubbleBriefly(null, member.id);
+                }}
+              />
+            ))}
+          </>
+        ) : (
+          <ChibiCharacter
+            member={activeMemberObj}
+            isSelected={true}
+            hasCrown={topSaverId === activeMemberObj.id}
+            speechText={speechState?.memberId === activeMemberObj.id ? speechState.text : null}
+            position={[-1.1, 0.04, 0.95]}
+            rotation={[0, 0.45, 0]}
+            scale={0.62}
+            onClick={() => {
+              playSparkleSound();
+              showBubbleBriefly(null, activeMemberObj.id);
+            }}
+          />
+        )}
 
         {/* Decorative Trees + Interactive Fairytale Forest Portal (ONLY when Winie is selected!) */}
         {activeMember === 'winie' && onEnterForest ? (
@@ -515,6 +569,13 @@ export function FamilyIsland3D({
           onOpenGoal={onOpenGoal}
         />
         <StylizedTree position={[3.9, 0, 2.8]} scale={0.85} />
+
+        {/* Sea Ring, Waterfall, Rubber Duckie, Paper Boat, Butterflies/Fireflies & Net Worth Evolution */}
+        <IslandAtmosphere3D
+          timeOfDay={timeOfDay}
+          netWorth={familyNetWorth}
+          ecoMode={ecoMode}
+        />
 
         {/* Kenney Fences, Streetlamps, Windmill, Savings Balloon & Budget Rainbow/Rain */}
         <IslandVillageProps

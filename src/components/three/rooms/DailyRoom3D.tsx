@@ -12,6 +12,7 @@ import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
 import { ResponsiveFov } from '../ResponsiveFov';
 import { RoomCameraRig, RoomStation } from './RoomStation';
+import { CinemaScreenGlow3D, SteamWisps3D } from './RoomMicroEffects3D';
 
 const DAILY_CAMERA_POS: [number, number, number] = [8.2, 7.2, 8.4];
 
@@ -109,6 +110,7 @@ export function DailyRoom3D({
                 <cylinderGeometry args={[0.16, 0.16, 0.02, 18]} />
                 <meshStandardMaterial color="#f59e0b" roughness={0.4} />
               </mesh>
+              <SteamWisps3D position={[0, 0.1, 0]} ecoMode={ecoMode} scale={0.85} />
             </group>
             {/* Floating Iced Milk Tea Cup with Straw */}
             <Float speed={2.5} floatIntensity={0.16} rotationIntensity={0.2}>
@@ -145,10 +147,7 @@ export function DailyRoom3D({
             <RoundedBox args={[1.38, 0.88, 0.12]} radius={0.05} position={[0, 0.94, -0.32]} castShadow>
               <meshStandardMaterial color="#1e1b4b" roughness={0.3} />
             </RoundedBox>
-            <mesh position={[0, 0.94, -0.24]}>
-              <boxGeometry args={[1.22, 0.7, 0.03]} />
-              <meshStandardMaterial color="#a855f7" emissive="#8b5cf6" emissiveIntensity={0.55} />
-            </mesh>
+            <CinemaScreenGlow3D position={[0, 0.94, -0.24]} size={[1.22, 0.7, 0.03]} ecoMode={ecoMode} />
             <RoundedBox args={[0.96, 0.42, 0.48]} radius={0.08} position={[-0.08, 0.21, 0.34]} castShadow>
               <meshStandardMaterial color="#7c3aed" roughness={0.65} />
             </RoundedBox>

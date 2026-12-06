@@ -12,6 +12,7 @@ import { GlbModel } from '../GlbModel';
 import { SceneLighting } from '../SceneLighting';
 import { ResponsiveFov } from '../ResponsiveFov';
 import { RoomCameraRig, RoomStation } from './RoomStation';
+import { PoolShimmer3D } from './RoomMicroEffects3D';
 
 const TRAVEL_CAMERA_POS: [number, number, number] = [7.4, 6.6, 7.6];
 
@@ -151,10 +152,8 @@ export function TravelRoom3D({
               <boxGeometry args={[0.3, 0.34, 0.04]} />
               <meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.5} />
             </mesh>
-            {/* Mini Glowing Pool + Sun Lounger */}
-            <RoundedBox args={[1.25, 0.08, 0.62]} radius={0.04} position={[0, 0.04, 0.62]}>
-              <meshStandardMaterial color="#06b6d4" emissive="#22d3ee" emissiveIntensity={0.45} roughness={0.15} />
-            </RoundedBox>
+            {/* Mini Glowing Pool with animated shimmer + Sun Lounger */}
+            <PoolShimmer3D position={[0, 0.04, 0.62]} size={[1.25, 0.08, 0.62]} ecoMode={ecoMode} />
             <RoundedBox args={[0.26, 0.12, 0.52]} radius={0.03} position={[0.78, 0.08, 0.62]} castShadow>
               <meshStandardMaterial color="#f43f5e" roughness={0.55} />
             </RoundedBox>
