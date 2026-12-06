@@ -8,6 +8,7 @@ import {
   INCOME_CATEGORIES,
   SPENDER_OPTIONS,
   ZONES,
+  formatShortVND,
   formatVND,
   getMemberDisplayName,
   getMemberMeta,
@@ -245,6 +246,41 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
     };
   }, [transactions, debtItems, assetItems]);
 
+  // 6-Month Spending Trend ending at (selectedYear, selectedMonth)
+  const sixMonthTrend = useMemo(() => {
+    const budget = session?.monthly_budget || 0;
+    const months: {
+      key: string;
+      label: string;
+      expense: number;
+      isCurrent: boolean;
+      isOverBudget: boolean;
+    }[] = [];
+
+    for (let offset = 5; offset >= 0; offset--) {
+      const d = new Date(selectedYear, selectedMonth - offset, 1);
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      const mTx = filterTransactionsByPeriod(transactions, 'month', y, m);
+      const exp = mTx
+        .filter((t) => !isIncomeTransaction(t) && !isSavingsCategory(t.category))
+        .reduce((s, t) => s + t.amount, 0);
+      months.push({
+        key: `${y}-${m}`,
+        label: `T${m + 1}`,
+        expense: exp,
+        isCurrent: offset === 0,
+        isOverBudget: budget > 0 && exp > budget,
+      });
+    }
+
+    const maxVal = Math.max(budget, ...months.map((x) => x.expense), 1);
+    return { months, maxVal, budget };
+  }, [transactions, selectedYear, selectedMonth, session?.monthly_budget]);
+
+  const netWorth =
+    allTimeBalance.totalAssets - (allTimeBalance.totalDebtRemaining + summary.creditCard);
+
   const incomeTxList = useMemo(
     () => periodTx.filter((t) => isIncomeTransaction(t)),
     [periodTx]
@@ -401,11 +437,12 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
                   🏦 Tích lũy toàn thời gian (không reset tháng)
                 </div>
                 <div className="flex items-center gap-3 mt-0.5 flex-wrap text-xs font-extrabold">
-                  <span className="text-emerald-700">
-                    💎 Tài sản: {formatVND(allTimeBalance.totalAssets)}
+                  <span className={netWorth >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
+                    📈 Tài sản ròng: {formatVND(netWorth)}
                   </span>
-                  <span className="text-rose-700">
-                    📄 Dư nợ: {formatVND(allTimeBalance.totalDebtRemaining)}
+                  <span className="text-slate-500 font-bold text-[11px]">
+                    (💎 {formatShortVND(allTimeBalance.totalAssets)} − 📄{' '}
+                    {formatShortVND(allTimeBalance.totalDebtRemaining + summary.creditCard)})
                   </span>
                 </div>
               </div>
@@ -555,6 +592,77 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
               </div>
             )}
 
+            {/* 6-Month Spending Trend Bar Chart */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-slate-800">
+                  📈 Xu hướng chi tiêu 6 tháng gần nhất
+                </span>
+                {sixMonthTrend.budget > 0 && (
+                  <span className="text-[10px] font-bold text-slate-400">
+                    Ngân sách: {formatShortVND(sixMonthTrend.budget)}/tháng
+                  </span>
+                )}
+              </div>
+
+              <div className="relative pt-4">
+                {sixMonthTrend.budget > 0 && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 border-t border-dashed border-amber-400/80 z-10"
+                    style={{
+                      bottom: `${Math.min(
+                        100,
+                        Math.round((sixMonthTrend.budget / sixMonthTrend.maxVal) * 88)
+                      ) + 20}px`,
+                    }}
+                  />
+                )}
+                <div className="grid grid-cols-6 gap-2 items-end h-[112px]">
+                  {sixMonthTrend.months.map((item) => {
+                    const barHeight =
+                      item.expense > 0
+                        ? Math.max(8, Math.round((item.expense / sixMonthTrend.maxVal) * 88))
+                        : 4;
+                    return (
+                      <div key={item.key} className="flex flex-col items-center justify-end h-full">
+                        <span
+                          className={`text-[9px] font-extrabold mb-1 ${
+                            item.isOverBudget
+                              ? 'text-rose-600'
+                              : item.isCurrent
+                                ? 'text-indigo-700'
+                                : 'text-slate-500'
+                          }`}
+                        >
+                          {item.expense > 0 ? formatShortVND(item.expense) : '0'}
+                        </span>
+                        <div
+                          className={`w-full max-w-[34px] rounded-t-lg transition-all ${
+                            item.expense === 0
+                              ? 'bg-slate-200'
+                              : item.isOverBudget
+                                ? 'bg-rose-500'
+                                : item.isCurrent
+                                  ? 'bg-indigo-600 shadow-sm'
+                                  : 'bg-sky-400/85'
+                          }`}
+                          style={{ height: `${barHeight}px` }}
+                          title={`${item.label}: ${formatVND(item.expense)}`}
+                        />
+                        <span
+                          className={`text-[10px] font-extrabold mt-1 ${
+                            item.isCurrent ? 'text-indigo-700' : 'text-slate-500'
+                          }`}
+                        >
+                          {item.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
             {/* 50 / 30 / 20 Financial Health Meter */}
             <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
               <div className="flex items-center justify-between">
@@ -680,6 +788,34 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
         ) : tab === 'balance' ? (
           /* TAB 2: ALL-TIME ASSETS (LAND, GOLD, CASH) & DEBTS (CASH, BANK, INSTALLMENT, CREDIT CARD) */
           <div className="p-5 space-y-5 overflow-y-auto flex-1">
+            {/* 0. Family Net Worth Hero Card */}
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-emerald-950 text-white shadow-md space-y-2">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                📈 Tài sản ròng gia đình (Net Worth)
+              </div>
+              <div
+                className={`text-2xl font-extrabold ${
+                  netWorth >= 0 ? 'text-white' : 'text-rose-300'
+                }`}
+              >
+                {netWorth > 0 ? '+' : ''}
+                {formatVND(netWorth)}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap text-[11px] font-bold text-slate-300">
+                <span className="px-2 py-0.5 rounded-lg bg-white/10 text-emerald-200">
+                  💎 Tài sản: {formatShortVND(allTimeBalance.totalAssets)}
+                </span>
+                <span>−</span>
+                <span className="px-2 py-0.5 rounded-lg bg-white/10 text-rose-200">
+                  🏦 Nợ dài hạn: {formatShortVND(allTimeBalance.totalDebtRemaining)}
+                </span>
+                <span>−</span>
+                <span className="px-2 py-0.5 rounded-lg bg-white/10 text-purple-200">
+                  💳 Thẻ: {formatShortVND(summary.creditCard)}
+                </span>
+              </div>
+            </div>
+
             {/* 1. Total Assets Card (Đất + Vàng + Tiền mặt) */}
             <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 via-amber-50/50 to-sky-50 border border-emerald-200 space-y-3">
               <div className="flex items-start justify-between gap-2">
