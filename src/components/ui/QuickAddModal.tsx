@@ -6,8 +6,10 @@ import {
   INCOME_CATEGORIES,
   SPENDER_OPTIONS,
   ZONES,
+  formatVND,
   getCategoriesForMember,
   getMemberDisplayName,
+  getMemberMeta,
   getZonesForMember,
   resolveTransactionZone,
   type MemberId,
@@ -17,7 +19,10 @@ import {
 } from '../../types/finance';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { playCoinSound } from '../../lib/soundEffects';
-import { parseVietnameseQuickEntry } from '../../lib/quickParser';
+import {
+  parseVietnameseMultiEntry,
+  type ParsedQuickEntry,
+} from '../../lib/quickParser';
 
 const EXPENSE_QUICK_AMOUNTS = [50_000, 100_000, 200_000, 500_000, 1_000_000, 5_000_000];
 const INCOME_QUICK_AMOUNTS = [1_000_000, 5_000_000, 10_000_000, 15_000_000, 20_000_000, 30_000_000];
@@ -28,6 +33,7 @@ export function QuickAddModal() {
     quickAddPreset,
     editingTransaction,
     activeMember,
+    deviceMember,
     memberNames,
     closeQuickAdd,
     addTransaction,
@@ -42,6 +48,7 @@ export function QuickAddModal() {
   const [amountStr, setAmountStr] = useState<string>('');
   const [note, setNote] = useState<string>('');
   const [quickLine, setQuickLine] = useState<string>('');
+  const [batchEntries, setBatchEntries] = useState<ParsedQuickEntry[]>([]);
   const [isListening, setIsListening] = useState(false);
   const [dateStr, setDateStr] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
@@ -103,16 +110,17 @@ export function QuickAddModal() {
     setPaymentMethod('cash');
 
     const requestedZone = quickAddPreset?.zone ?? 'home';
+    const personalFallback: MemberId = deviceMember ?? (nextType === 'income' ? 'chong' : 'vo');
     const defaultMember: MemberId =
       activeMember !== 'all'
         ? nextType === 'income' && activeMember === 'family'
-          ? 'chong'
+          ? deviceMember ?? 'chong'
           : activeMember
         : nextType === 'income'
-          ? 'chong'
+          ? personalFallback
           : requestedZone === 'home' || requestedZone === 'travel'
             ? 'family'
-            : 'vo';
+            : personalFallback;
     setMemberId(defaultMember);
 
     if (nextType === 'income') {
@@ -134,6 +142,7 @@ export function QuickAddModal() {
     setAmountStr('');
     setNote('');
     setQuickLine('');
+    setBatchEntries([]);
     setDateStr(new Date().toISOString().slice(0, 10));
 
     if (quickAddPreset?.autoVoice && supportsVoice) {
@@ -148,7 +157,13 @@ export function QuickAddModal() {
 
   const handleQuickLineChange = (val: string) => {
     setQuickLine(val);
-    const parsed = parseVietnameseQuickEntry(val);
+    const entries = parseVietnameseMultiEntry(val);
+    if (entries.length >= 2) {
+      setBatchEntries(entries);
+      return;
+    }
+    setBatchEntries([]);
+    const parsed = entries[0];
     if (!parsed) return;
     if (parsed.tx_type) setTxType(parsed.tx_type);
     if (parsed.payment_method) setPaymentMethod(parsed.payment_method);
@@ -249,6 +264,45 @@ export function QuickAddModal() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Multi-item batch save from voice/text (e.g. "ăn sáng 45k, cafe 35k, sữa winie 650k")
+    if (!editingTransaction && batchEntries.length >= 2) {
+      setSaving(true);
+      const spentAt = dateStr ? `${dateStr}T12:00:00` : undefined;
+      for (const entry of batchEntries) {
+        if (!entry.amount || entry.amount <= 0) continue;
+        const entryType: TransactionType = entry.tx_type ?? 'expense';
+        const entryZone: ZoneId | 'income' =
+          entryType === 'income' ? 'income' : entry.zone ?? 'daily';
+        const entryMember: MemberId =
+          entry.member_id ??
+          (entryType === 'income'
+            ? deviceMember ?? 'chong'
+            : activeMember !== 'all'
+              ? activeMember
+              : deviceMember ?? 'vo');
+        const entryCat =
+          entry.category ??
+          (entryType === 'income'
+            ? 'salary'
+            : getCategoriesForMember(entryZone as ZoneId, entryMember)[0]?.id ?? 'daily_meals');
+        await addTransaction({
+          tx_type: entryType,
+          payment_method: entryType === 'income' ? 'cash' : entry.payment_method ?? 'cash',
+          member_id: entryMember,
+          zone: entryZone,
+          category: entryCat,
+          amount: entry.amount,
+          note: entry.note,
+          spent_at: spentAt,
+        });
+      }
+      playCoinSound();
+      setSaving(false);
+      closeQuickAdd();
+      return;
+    }
+
     const numericAmount = Number(amountStr.replace(/\D/g, ''));
     if (!numericAmount || numericAmount <= 0) return;
 
@@ -323,36 +377,98 @@ export function QuickAddModal() {
 
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
           <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
-            {/* 0. Nhập siêu nhanh 1 dòng kiểu Zalo + Nói tiếng Việt 🎤 */}
+            {/* 0. Nhập siêu nhanh 1 dòng kiểu Zalo + Nói tiếng Việt 🎤 (hỗ trợ nhiều khoản!) */}
             {!editingTransaction && (
-              <div className="flex items-center gap-1.5">
-                <div className="relative flex-1">
-                  <Sparkles className="w-4 h-4 text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={quickLine}
-                    onChange={(e) => handleQuickLineChange(e.target.value)}
-                    placeholder={
-                      isListening
-                        ? 'Đang nghe... hãy nói VD: "cafe sáng 45k"'
-                        : 'Gõ hoặc nói: "cafe sáng 45k", "xăng ô tô 900k thẻ"...'
-                    }
-                    className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-amber-50/75 border border-amber-200 focus:border-amber-400 focus:bg-white outline-none text-xs font-bold text-slate-800 placeholder:text-amber-700/60"
-                  />
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Sparkles className="w-4 h-4 text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={quickLine}
+                      onChange={(e) => handleQuickLineChange(e.target.value)}
+                      placeholder={
+                        isListening
+                          ? 'Đang nghe... VD: "ăn sáng 45k, cafe 35k"'
+                          : 'Gõ/nói 1 hoặc nhiều khoản: "ăn sáng 45k, cafe 35k"...'
+                      }
+                      className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-amber-50/75 border border-amber-200 focus:border-amber-400 focus:bg-white outline-none text-xs font-bold text-slate-800 placeholder:text-amber-700/60"
+                    />
+                  </div>
+                  {supportsVoice && (
+                    <button
+                      type="button"
+                      onClick={toggleVoiceInput}
+                      title={isListening ? 'Dừng nghe' : 'Nói tiếng Việt để ghi nhanh'}
+                      className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                        isListening
+                          ? 'bg-rose-500 text-white animate-pulse shadow-md shadow-rose-500/35'
+                          : 'bg-amber-100 hover:bg-amber-200 text-amber-800'
+                      }`}
+                    >
+                      {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                    </button>
+                  )}
                 </div>
-                {supportsVoice && (
-                  <button
-                    type="button"
-                    onClick={toggleVoiceInput}
-                    title={isListening ? 'Dừng nghe' : 'Nói tiếng Việt để ghi nhanh'}
-                    className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 transition-all cursor-pointer ${
-                      isListening
-                        ? 'bg-rose-500 text-white animate-pulse shadow-md shadow-rose-500/35'
-                        : 'bg-amber-100 hover:bg-amber-200 text-amber-800'
-                    }`}
-                  >
-                    {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                  </button>
+
+                {/* Multi-item Batch Preview Card */}
+                {batchEntries.length >= 2 && (
+                  <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-extrabold text-amber-900">
+                        ✨ Tách được {batchEntries.length} giao dịch
+                      </span>
+                      <span className="text-xs font-extrabold text-orange-700">
+                        {formatVND(batchEntries.reduce((s, e) => s + (e.amount || 0), 0))}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {batchEntries.map((entry, idx) => {
+                        const mId =
+                          entry.member_id ??
+                          (activeMember !== 'all' ? activeMember : deviceMember ?? 'vo');
+                        const mMeta = getMemberMeta(mId);
+                        const catMeta =
+                          entry.tx_type === 'income'
+                            ? INCOME_CATEGORIES.find((c) => c.id === entry.category)
+                            : CATEGORIES.find((c) => c.id === entry.category);
+                        return (
+                          <div
+                            key={`${idx}-${entry.note}`}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/90 border border-amber-100"
+                          >
+                            <div className="min-w-0 flex items-center gap-1.5">
+                              <span className="text-sm shrink-0">{mMeta.emoji}</span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-800 truncate">
+                                  {entry.note}
+                                </div>
+                                <div className="text-[10px] font-semibold text-slate-400">
+                                  {getMemberDisplayName(mId, memberNames)} •{' '}
+                                  {catMeta?.label ?? 'Ăn uống hằng ngày'}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-xs font-extrabold text-slate-900">
+                                {formatVND(entry.amount || 0)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setBatchEntries((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                title="Bỏ khoản này"
+                                className="p-0.5 text-slate-400 hover:text-rose-500 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
               </div>
             )}
@@ -482,7 +598,7 @@ export function QuickAddModal() {
                 setAmountStr(digits ? Number(digits).toLocaleString('vi-VN') : '');
               }}
               placeholder={txType === 'income' ? 'VD: 20.000.000' : 'VD: 250.000'}
-              required
+              required={batchEntries.length < 2}
               className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 focus:border-sky-500 focus:bg-white outline-none text-xl font-extrabold text-slate-900"
             />
             <div className="flex flex-wrap gap-1.5 mt-2">
@@ -564,9 +680,13 @@ export function QuickAddModal() {
                 ? 'Đang lưu...'
                 : editingTransaction
                   ? 'Lưu thay đổi'
-                  : txType === 'income'
-                    ? 'Lưu thu nhập'
-                    : 'Lưu chi tiêu'}
+                  : batchEntries.length >= 2
+                    ? `Lưu tất cả (${batchEntries.length}) • ${formatVND(
+                        batchEntries.reduce((s, e) => s + (e.amount || 0), 0)
+                      )}`
+                    : txType === 'income'
+                      ? 'Lưu thu nhập'
+                      : 'Lưu chi tiêu'}
             </button>
           </div>
         </form>

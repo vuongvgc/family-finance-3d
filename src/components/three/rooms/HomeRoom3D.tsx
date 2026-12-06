@@ -3,6 +3,7 @@ import { ContactShadows, Float, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   FAMILY_MEMBERS,
+  isCategoryForMember,
   resolveTransactionZone,
   type MemberFilter,
   type Transaction,
@@ -127,121 +128,129 @@ export function HomeRoom3D({
         </Suspense>
 
         {/* STATION 1: 🍽️ BÀN ĂN & TỦ LẠNH (Đi chợ & Cơm nhà) */}
-        <RoomStation
-          position={[-1.65, 0, -1.35]}
-          labelPosition={[0, 2.05, 0]}
-          emoji="🍽️"
-          label="Đi chợ & Cơm nhà"
-          amount={totals.food}
-          accentColor="#f97316"
-          isSelected={selectedCategory === 'food'}
-          onSelect={() => onSelectCategory('food')}
-        >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/furniture/fridge.glb" position={[-0.78, 0, -0.78]} targetSize={1.7} />
-            <GlbModel url="/models/furniture/dining-table.glb" position={[0.25, 0, 0.12]} targetSize={1.35} />
-            <GlbModel url="/models/furniture/chair.glb" position={[0.25, 0, 0.85]} rotation={[0, Math.PI, 0]} targetSize={0.78} />
-            <GlbModel url="/models/furniture/chair.glb" position={[0.92, 0, 0.12]} rotation={[0, -Math.PI / 2, 0]} targetSize={0.78} />
-          </Suspense>
-        </RoomStation>
+        {isCategoryForMember('food', activeMember) && (
+          <RoomStation
+            position={[-1.65, 0, -1.35]}
+            labelPosition={[0, 2.05, 0]}
+            emoji="🍽️"
+            label="Đi chợ & Cơm nhà"
+            amount={totals.food}
+            accentColor="#f97316"
+            isSelected={selectedCategory === 'food'}
+            onSelect={() => onSelectCategory('food')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/furniture/fridge.glb" position={[-0.78, 0, -0.78]} targetSize={1.7} />
+              <GlbModel url="/models/furniture/dining-table.glb" position={[0.25, 0, 0.12]} targetSize={1.35} />
+              <GlbModel url="/models/furniture/chair.glb" position={[0.25, 0, 0.85]} rotation={[0, Math.PI, 0]} targetSize={0.78} />
+              <GlbModel url="/models/furniture/chair.glb" position={[0.92, 0, 0.12]} rotation={[0, -Math.PI / 2, 0]} targetSize={0.78} />
+            </Suspense>
+          </RoomStation>
+        )}
 
         {/* STATION 2: 🐷 KÉT SẮT & HEO ĐẤT (Tiết kiệm) */}
-        <RoomStation
-          position={[1.7, 0, -1.4]}
-          labelPosition={[0, 2.0, 0]}
-          emoji="🐷"
-          label="Tiết kiệm"
-          amount={totals.savings}
-          accentColor="#10b981"
-          isSelected={selectedCategory === 'savings'}
-          onSelect={() => onSelectCategory('savings')}
-        >
-          <RoundedBox args={[0.92, 0.96, 0.82]} radius={0.1} position={[0.35, 0.48, -0.35]} castShadow>
-            <meshStandardMaterial color="#059669" roughness={0.35} metalness={0.3} />
-          </RoundedBox>
-          <mesh position={[0.35, 0.52, 0.08]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.18, 0.18, 0.06, 20]} />
-            <meshStandardMaterial color="#fde047" metalness={0.75} roughness={0.2} />
-          </mesh>
-
-          <group position={[-0.58, 0.34, 0.35]} rotation={[0, 0.45, 0]}>
-            <mesh castShadow scale={[1.25, 0.95, 0.95]}>
-              <sphereGeometry args={[0.34, 24, 24]} />
-              <meshStandardMaterial color="#f472b6" roughness={0.35} />
+        {isCategoryForMember('savings', activeMember) && (
+          <RoomStation
+            position={[1.7, 0, -1.4]}
+            labelPosition={[0, 2.0, 0]}
+            emoji="🐷"
+            label="Tiết kiệm"
+            amount={totals.savings}
+            accentColor="#10b981"
+            isSelected={selectedCategory === 'savings'}
+            onSelect={() => onSelectCategory('savings')}
+          >
+            <RoundedBox args={[0.92, 0.96, 0.82]} radius={0.1} position={[0.35, 0.48, -0.35]} castShadow>
+              <meshStandardMaterial color="#059669" roughness={0.35} metalness={0.3} />
+            </RoundedBox>
+            <mesh position={[0.35, 0.52, 0.08]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.18, 0.18, 0.06, 20]} />
+              <meshStandardMaterial color="#fde047" metalness={0.75} roughness={0.2} />
             </mesh>
-            <mesh position={[0.4, -0.02, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-              <cylinderGeometry args={[0.11, 0.12, 0.1, 16]} />
-              <meshStandardMaterial color="#f9a8d4" roughness={0.4} />
-            </mesh>
-          </group>
 
-          <CoinStackInstanced key={coinCount} count={coinCount} />
+            <group position={[-0.58, 0.34, 0.35]} rotation={[0, 0.45, 0]}>
+              <mesh castShadow scale={[1.25, 0.95, 0.95]}>
+                <sphereGeometry args={[0.34, 24, 24]} />
+                <meshStandardMaterial color="#f472b6" roughness={0.35} />
+              </mesh>
+              <mesh position={[0.4, -0.02, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+                <cylinderGeometry args={[0.11, 0.12, 0.1, 16]} />
+                <meshStandardMaterial color="#f9a8d4" roughness={0.4} />
+              </mesh>
+            </group>
 
-          <Float speed={3} floatIntensity={0.2} rotationIntensity={1}>
-            <mesh position={[0.35, 1.32, -0.35]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.14, 0.14, 0.04, 20]} />
-              <meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={0.35} metalness={0.7} />
-            </mesh>
-          </Float>
-        </RoomStation>
+            <CoinStackInstanced key={coinCount} count={coinCount} />
 
-        {/* STATION 3: 📄 BÀN HÓA ĐƠN & TRẢ GÓP (Kenney Desk + Lamp) */}
-        <RoomStation
-          position={[-1.55, 0, 1.55]}
-          labelPosition={[0, 1.9, 0]}
-          emoji="📄"
-          label="Nợ / Trả góp"
-          amount={totals.debt}
-          accentColor="#e11d48"
-          isSelected={selectedCategory === 'debt'}
-          onSelect={() => onSelectCategory('debt')}
-        >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/furniture/desk.glb" position={[0, 0, 0]} targetSize={1.45} />
-            <GlbModel url="/models/furniture/lamp.glb" position={[-0.38, 0.72, -0.15]} targetSize={0.5} />
-            <GlbModel url="/models/furniture/books.glb" position={[0.22, 0.72, 0.05]} targetSize={0.42} />
-          </Suspense>
-        </RoomStation>
+            <Float speed={3} floatIntensity={0.2} rotationIntensity={1}>
+              <mesh position={[0.35, 1.32, -0.35]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.14, 0.14, 0.04, 20]} />
+                <meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={0.35} metalness={0.7} />
+              </mesh>
+            </Float>
+          </RoomStation>
+        )}
+
+        {/* STATION 3: 📄 BÀN HÓA ĐƠN & TRẢ GÓP */}
+        {isCategoryForMember('debt', activeMember) && (
+          <RoomStation
+            position={[-1.55, 0, 1.55]}
+            labelPosition={[0, 1.9, 0]}
+            emoji="📄"
+            label="Nợ / Trả góp"
+            amount={totals.debt}
+            accentColor="#e11d48"
+            isSelected={selectedCategory === 'debt'}
+            onSelect={() => onSelectCategory('debt')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/furniture/desk.glb" position={[0, 0, 0]} targetSize={1.45} />
+              <GlbModel url="/models/furniture/lamp.glb" position={[-0.38, 0.72, -0.15]} targetSize={0.5} />
+              <GlbModel url="/models/furniture/books.glb" position={[0.22, 0.72, 0.05]} targetSize={0.42} />
+            </Suspense>
+          </RoomStation>
+        )}
 
         {/* STATION 4: ⚡ TỦ ĐIỆN, NƯỚC & WIFI */}
-        <RoomStation
-          position={[1.75, 0, 1.55]}
-          labelPosition={[0.45, 1.15, 0.35]}
-          emoji="⚡"
-          label="Điện, Nước & WiFi"
-          amount={totals.utilities}
-          accentColor="#eab308"
-          isSelected={selectedCategory === 'utilities'}
-          onSelect={() => onSelectCategory('utilities')}
-        >
-          <RoundedBox args={[1.05, 0.72, 0.56]} radius={0.08} position={[0, 0.36, 0]} castShadow>
-            <meshStandardMaterial color="#fef9c3" roughness={0.55} />
-          </RoundedBox>
-          <RoundedBox args={[0.38, 0.42, 0.12]} radius={0.04} position={[-0.25, 0.92, 0]} castShadow>
-            <meshStandardMaterial color="#facc15" roughness={0.35} />
-          </RoundedBox>
-          <mesh position={[-0.25, 0.95, 0.07]}>
-            <boxGeometry args={[0.24, 0.14, 0.02]} />
-            <meshStandardMaterial color="#0f172a" emissive="#22c55e" emissiveIntensity={0.65} />
-          </mesh>
-          <RoundedBox args={[0.42, 0.12, 0.28]} radius={0.04} position={[0.26, 0.78, 0]} castShadow>
-            <meshStandardMaterial color="#1e293b" roughness={0.3} metalness={0.2} />
-          </RoundedBox>
-          <mesh position={[0.14, 1.0, -0.08]} rotation={[0, 0, 0.15]}>
-            <cylinderGeometry args={[0.018, 0.018, 0.38, 8]} />
-            <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={0.45} />
-          </mesh>
-          <mesh position={[0.38, 1.0, -0.08]} rotation={[0, 0, -0.15]}>
-            <cylinderGeometry args={[0.018, 0.018, 0.38, 8]} />
-            <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={0.45} />
-          </mesh>
-          <Float speed={2.6} floatIntensity={0.14} rotationIntensity={0}>
-            <mesh position={[0, 1.38, 0]}>
-              <sphereGeometry args={[0.11, 14, 14]} />
-              <meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={0.4} />
+        {isCategoryForMember('utilities', activeMember) && (
+          <RoomStation
+            position={[1.75, 0, 1.55]}
+            labelPosition={[0.45, 1.15, 0.35]}
+            emoji="⚡"
+            label="Điện, Nước & WiFi"
+            amount={totals.utilities}
+            accentColor="#eab308"
+            isSelected={selectedCategory === 'utilities'}
+            onSelect={() => onSelectCategory('utilities')}
+          >
+            <RoundedBox args={[1.05, 0.72, 0.56]} radius={0.08} position={[0, 0.36, 0]} castShadow>
+              <meshStandardMaterial color="#fef9c3" roughness={0.55} />
+            </RoundedBox>
+            <RoundedBox args={[0.38, 0.42, 0.12]} radius={0.04} position={[-0.25, 0.92, 0]} castShadow>
+              <meshStandardMaterial color="#facc15" roughness={0.35} />
+            </RoundedBox>
+            <mesh position={[-0.25, 0.95, 0.07]}>
+              <boxGeometry args={[0.24, 0.14, 0.02]} />
+              <meshStandardMaterial color="#0f172a" emissive="#22c55e" emissiveIntensity={0.65} />
             </mesh>
-          </Float>
-        </RoomStation>
+            <RoundedBox args={[0.42, 0.12, 0.28]} radius={0.04} position={[0.26, 0.78, 0]} castShadow>
+              <meshStandardMaterial color="#1e293b" roughness={0.3} metalness={0.2} />
+            </RoundedBox>
+            <mesh position={[0.14, 1.0, -0.08]} rotation={[0, 0, 0.15]}>
+              <cylinderGeometry args={[0.018, 0.018, 0.38, 8]} />
+              <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={0.45} />
+            </mesh>
+            <mesh position={[0.38, 1.0, -0.08]} rotation={[0, 0, -0.15]}>
+              <cylinderGeometry args={[0.018, 0.018, 0.38, 8]} />
+              <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={0.45} />
+            </mesh>
+            <Float speed={2.6} floatIntensity={0.14} rotationIntensity={0}>
+              <mesh position={[0, 1.38, 0]}>
+                <sphereGeometry args={[0.11, 14, 14]} />
+                <meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={0.4} />
+              </mesh>
+            </Float>
+          </RoomStation>
+        )}
 
         {/* Active Family Member */}
         <ChibiCharacter

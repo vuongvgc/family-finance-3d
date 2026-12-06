@@ -191,3 +191,39 @@ export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null 
   result.note = cleanedNote || trimmed;
   return result;
 }
+
+/**
+ * Splits a multi-item Vietnamese text/voice transcript into individual entries.
+ * Examples:
+ * - "ăn sáng 45k, cafe 35k, mua sữa winie 650k" -> 3 entries
+ * - "ăn sáng 45k với cafe 35k" -> 2 entries
+ * - "ăn sáng và cafe 80k" -> 1 entry (only 1 amount -> kept together!)
+ */
+export function parseVietnameseMultiEntry(raw: string): ParsedQuickEntry[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  // Split on explicit delimiters OR Vietnamese conjunctions when followed by another phrase
+  const rawSegments = trimmed
+    .split(/(?:[,;\n]+|\s+(?:với|rồi|cộng thêm|thêm|và)\s+)/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (rawSegments.length <= 1) {
+    const single = parseVietnameseQuickEntry(trimmed);
+    return single ? [single] : [];
+  }
+
+  // Only treat as multi-entry if at least 2 segments independently contain valid amounts.
+  // Otherwise, e.g. "ăn sáng và cafe 80k", keep as 1 combined entry.
+  const parsedSegments = rawSegments
+    .map((seg) => parseVietnameseQuickEntry(seg))
+    .filter((p): p is ParsedQuickEntry => Boolean(p && p.amount && p.amount > 0));
+
+  if (parsedSegments.length >= 2) {
+    return parsedSegments;
+  }
+
+  const single = parseVietnameseQuickEntry(trimmed);
+  return single ? [single] : [];
+}

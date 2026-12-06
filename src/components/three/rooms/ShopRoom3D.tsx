@@ -2,6 +2,8 @@ import { Suspense, useMemo } from 'react';
 import { ContactShadows, RoundedBox } from '@react-three/drei';
 import {
   FAMILY_MEMBERS,
+  isCategoryForMember,
+  resolveTransactionZone,
   type MemberFilter,
   type Transaction,
 } from '../../../types/finance';
@@ -31,7 +33,7 @@ export function ShopRoom3D({
   const totals = useMemo(() => {
     const filtered = transactions.filter(
       (t) =>
-        t.zone === 'shopping' &&
+        resolveTransactionZone(t) === 'shopping' &&
         (activeMember === 'all' || t.member_id === activeMember)
     );
     return {
@@ -78,75 +80,83 @@ export function ShopRoom3D({
           <GlbModel url="/models/furniture/potted-plant.glb" position={[-2.7, 0, 2.7]} targetSize={0.9} />
         </Suspense>
 
-        {/* STATION 1: 🧸 GÓC ĐỒ CHO WINIE (Real Kenney Teddy Bear + Shelf) */}
-        <RoomStation
-          position={[-1.85, 0, -1.7]}
-          labelPosition={[0, 2.05, 0]}
-          emoji="🧸"
-          label="Đồ cho Winie"
-          amount={totals.winie}
-          accentColor="#f59e0b"
-          isSelected={selectedCategory === 'shop_winie'}
-          onSelect={() => onSelectCategory('shop_winie')}
-        >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/furniture/bookcase.glb" position={[0, 0, -0.2]} targetSize={1.45} />
-            <GlbModel url="/models/furniture/bear.glb" position={[0.1, 0, 0.55]} rotation={[0, 0.4, 0]} targetSize={0.92} />
-          </Suspense>
-        </RoomStation>
+        {/* STATION 1: 🧸 GÓC ĐỒ CHO WINIE (Chỉ hiện cho Winie / Tất cả) */}
+        {isCategoryForMember('shop_winie', activeMember) && (
+          <RoomStation
+            position={[-1.85, 0, -1.7]}
+            labelPosition={[0, 2.05, 0]}
+            emoji="🧸"
+            label="Sữa, Tã & Đồ Winie"
+            amount={totals.winie}
+            accentColor="#f59e0b"
+            isSelected={selectedCategory === 'shop_winie'}
+            onSelect={() => onSelectCategory('shop_winie')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/furniture/bookcase.glb" position={[0, 0, -0.2]} targetSize={1.45} />
+              <GlbModel url="/models/furniture/bear.glb" position={[0.1, 0, 0.55]} rotation={[0, 0.4, 0]} targetSize={0.92} />
+            </Suspense>
+          </RoomStation>
+        )}
 
-        {/* STATION 2: 👗 GIÁ TREO QUẦN ÁO & CÁ NHÂN (Kenney Coat Rack + Shelf Bags) */}
-        <RoomStation
-          position={[1.85, 0, -1.7]}
-          labelPosition={[0, 2.05, 0]}
-          emoji="👗"
-          label="Quần áo & Cá nhân"
-          amount={totals.clothes}
-          accentColor="#ec4899"
-          isSelected={selectedCategory === 'shop_clothes'}
-          onSelect={() => onSelectCategory('shop_clothes')}
-        >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/mini-market/shelf-bags.glb" position={[0.2, 0, -0.15]} targetSize={1.45} />
-            <GlbModel url="/models/furniture/coat-rack.glb" position={[-0.55, 0, 0.35]} targetSize={1.5} />
-          </Suspense>
-        </RoomStation>
+        {/* STATION 2: 👗 GIÁ TREO QUẦN ÁO & CÁ NHÂN */}
+        {isCategoryForMember('shop_clothes', activeMember) && (
+          <RoomStation
+            position={[1.85, 0, -1.7]}
+            labelPosition={[0, 2.05, 0]}
+            emoji="👗"
+            label="Quần áo & Cá nhân"
+            amount={totals.clothes}
+            accentColor="#ec4899"
+            isSelected={selectedCategory === 'shop_clothes'}
+            onSelect={() => onSelectCategory('shop_clothes')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/mini-market/shelf-bags.glb" position={[0.2, 0, -0.15]} targetSize={1.45} />
+              <GlbModel url="/models/furniture/coat-rack.glb" position={[-0.55, 0, 0.35]} targetSize={1.5} />
+            </Suspense>
+          </RoomStation>
+        )}
 
-        {/* STATION 3: 🛋️ KỆ ĐỒ GIA DỤNG (Kenney Coffee Machine + Shopping Cart) */}
-        <RoomStation
-          position={[-1.85, 0, 1.7]}
-          labelPosition={[0, 1.85, 0]}
-          emoji="🛋️"
-          label="Đồ gia dụng"
-          amount={totals.home}
-          accentColor="#8b5cf6"
-          isSelected={selectedCategory === 'shop_home'}
-          onSelect={() => onSelectCategory('shop_home')}
-        >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/furniture/dining-table.glb" position={[-0.1, 0, 0]} targetSize={1.2} />
-            <GlbModel url="/models/furniture/coffee-machine.glb" position={[-0.1, 0.68, 0]} targetSize={0.52} />
-            <GlbModel url="/models/mini-market/shopping-cart.glb" position={[0.72, 0, 0.35]} rotation={[0, -0.4, 0]} targetSize={0.85} />
-          </Suspense>
-        </RoomStation>
+        {/* STATION 3: 🛋️ KỆ ĐỒ GIA DỤNG */}
+        {isCategoryForMember('shop_home', activeMember) && (
+          <RoomStation
+            position={[-1.85, 0, 1.7]}
+            labelPosition={[0, 1.85, 0]}
+            emoji="🛋️"
+            label="Đồ gia dụng"
+            amount={totals.home}
+            accentColor="#8b5cf6"
+            isSelected={selectedCategory === 'shop_home'}
+            onSelect={() => onSelectCategory('shop_home')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/furniture/dining-table.glb" position={[-0.1, 0, 0]} targetSize={1.2} />
+              <GlbModel url="/models/furniture/coffee-machine.glb" position={[-0.1, 0.68, 0]} targetSize={0.52} />
+              <GlbModel url="/models/mini-market/shopping-cart.glb" position={[0.72, 0, 0.35]} rotation={[0, -0.4, 0]} targetSize={0.85} />
+            </Suspense>
+          </RoomStation>
+        )}
 
-        {/* STATION 4: 🎁 QUẦY QUÀ BIẾU NỘI / NGOẠI (Real Kenney Holiday Presents!) */}
-        <RoomStation
-          position={[1.85, 0, 1.7]}
-          labelPosition={[0, 1.9, 0]}
-          emoji="🎁"
-          label="Quà Nội / Ngoại"
-          amount={totals.gifts}
-          accentColor="#14b8a6"
-          isSelected={selectedCategory === 'shop_gifts'}
-          onSelect={() => onSelectCategory('shop_gifts')}
-        >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/holiday/present-a.glb" position={[-0.32, 0, 0.1]} targetSize={0.85} />
-            <GlbModel url="/models/holiday/present-b.glb" position={[0.38, 0, 0.2]} targetSize={0.75} />
-            <GlbModel url="/models/holiday/present-a.glb" position={[0.05, 0, -0.35]} rotation={[0, 0.5, 0]} targetSize={0.68} />
-          </Suspense>
-        </RoomStation>
+        {/* STATION 4: 🎁 QUẦY QUÀ BIẾU NỘI / NGOẠI */}
+        {isCategoryForMember('shop_gifts', activeMember) && (
+          <RoomStation
+            position={[1.85, 0, 1.7]}
+            labelPosition={[0, 1.9, 0]}
+            emoji="🎁"
+            label="Quà Nội / Ngoại"
+            amount={totals.gifts}
+            accentColor="#14b8a6"
+            isSelected={selectedCategory === 'shop_gifts'}
+            onSelect={() => onSelectCategory('shop_gifts')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/holiday/present-a.glb" position={[-0.32, 0, 0.1]} targetSize={0.85} />
+              <GlbModel url="/models/holiday/present-b.glb" position={[0.38, 0, 0.2]} targetSize={0.75} />
+              <GlbModel url="/models/holiday/present-a.glb" position={[0.05, 0, -0.35]} rotation={[0, 0.5, 0]} targetSize={0.68} />
+            </Suspense>
+          </RoomStation>
+        )}
 
         {/* Active Family Member browsing */}
         <ChibiCharacter

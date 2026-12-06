@@ -7,6 +7,7 @@ import {
   type MemberFilter,
   type MemberId,
   type PaymentMethod,
+  type PersonMemberId,
   type RecurringTemplate,
   type Transaction,
   type TransactionType,
@@ -117,12 +118,24 @@ const LOCAL_FAMILIES_KEY = 'family_finance_3d_families_v3';
 const ACTIVE_SESSION_KEY = 'family_finance_3d_session_v3';
 const FAMILY_PREFS_PREFIX = 'family_finance_3d_prefs_';
 const ECO_MODE_KEY = 'family_finance_3d_eco_mode_v1';
+const DEVICE_MEMBER_KEY = 'family_finance_3d_device_member_v1';
 
 function loadEcoMode(): boolean {
   try {
     return localStorage.getItem(ECO_MODE_KEY) === '1';
   } catch {
     return false;
+  }
+}
+
+const VALID_PERSON_IDS: PersonMemberId[] = ['chong', 'vo', 'winie', 'ngoai', 'noi'];
+
+function loadDeviceMember(): PersonMemberId | null {
+  try {
+    const val = localStorage.getItem(DEVICE_MEMBER_KEY) as PersonMemberId | null;
+    return val && VALID_PERSON_IDS.includes(val) ? val : null;
+  } catch {
+    return null;
   }
 }
 
@@ -442,6 +455,7 @@ interface FinanceStore {
   inviteRequired: boolean;
   screen: AppScreen;
   activeMember: MemberFilter;
+  deviceMember: PersonMemberId | null;
   activeWorld: 'island' | ZoneId;
   selectedCategory: string | null;
   periodMode: PeriodMode;
@@ -481,6 +495,7 @@ interface FinanceStore {
 
   setScreen: (screen: AppScreen) => void;
   setActiveMember: (member: MemberFilter) => void;
+  setDeviceMember: (member: PersonMemberId | null) => void;
   enterWorld: (world: 'island' | ZoneId) => void;
   setSelectedCategory: (category: string | null) => void;
   togglePeriodMode: () => void;
@@ -544,6 +559,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   inviteRequired: false,
   screen: 'gate',
   activeMember: 'all',
+  deviceMember: loadDeviceMember(),
   activeWorld: 'island',
   selectedCategory: null,
   periodMode: 'month',
@@ -595,6 +611,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           token: saved.token,
         };
         localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(syncedSession));
+        const devMember = get().deviceMember;
         set({
           session: syncedSession,
           transactions: res.transactions,
@@ -608,7 +625,8 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
               ? res.family.dream_goal
               : { ...DEFAULT_DREAM_GOAL },
           showIncome: false,
-          screen: 'select_member',
+          activeMember: devMember ?? 'all',
+          screen: devMember ? 'island' : 'select_member',
           loading: false,
         });
       } catch {
@@ -631,10 +649,12 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           .order('spent_at', { ascending: false });
         if (error) throw error;
 
+        const devMember = get().deviceMember;
         set({
           session: saved,
           transactions: (data ?? []) as Transaction[],
-          screen: 'select_member',
+          activeMember: devMember ?? 'all',
+          screen: devMember ? 'island' : 'select_member',
           loading: false,
         });
 
@@ -674,6 +694,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     const record = families[saved.family_code];
     if (record) {
       const prefs = loadFamilyPrefs(saved.family_code);
+      const devMember = get().deviceMember;
       set({
         session: {
           ...saved,
@@ -685,7 +706,8 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         memberNames: prefs.memberNames,
         dreamGoal: prefs.dreamGoal,
         showIncome: false,
-        screen: 'select_member',
+        activeMember: devMember ?? 'all',
+        screen: devMember ? 'island' : 'select_member',
       });
     } else {
       localStorage.removeItem(ACTIVE_SESSION_KEY);
@@ -989,6 +1011,18 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
 
   setScreen: (screen) => set({ screen, activeWorld: 'island', selectedCategory: null }),
   setActiveMember: (activeMember) => set({ activeMember }),
+  setDeviceMember: (member) => {
+    try {
+      if (member) localStorage.setItem(DEVICE_MEMBER_KEY, member);
+      else localStorage.removeItem(DEVICE_MEMBER_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    set((state) => ({
+      deviceMember: member,
+      activeMember: member ?? state.activeMember,
+    }));
+  },
   enterWorld: (activeWorld) => set({ activeWorld, selectedCategory: null }),
   setSelectedCategory: (selectedCategory) => set({ selectedCategory }),
   togglePeriodMode: () =>

@@ -23,6 +23,7 @@ import {
   Trees,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   filterTransactionsByPeriod,
@@ -40,6 +41,8 @@ import { QuickAddModal } from './components/ui/QuickAddModal';
 import { PeriodPill } from './components/ui/PeriodPill';
 import { UndoToast } from './components/ui/UndoToast';
 import { usePageVisible } from './lib/devicePerf';
+import { computeQuickHabits, type QuickHabitPreset } from './lib/quickHabits';
+import { playCoinSound } from './lib/soundEffects';
 import {
   COMMON_MEMBER,
   FAMILY_MEMBERS,
@@ -85,6 +88,7 @@ export default function App() {
     session,
     screen,
     activeMember,
+    deviceMember,
     activeWorld,
     selectedCategory,
     periodMode,
@@ -105,11 +109,14 @@ export default function App() {
     setSelectedCategory,
     toggleShowIncome,
     openQuickAdd,
+    addTransaction,
+    deleteTransaction,
   } = useFinanceStore(
     useShallow((s) => ({
       session: s.session,
       screen: s.screen,
       activeMember: s.activeMember,
+      deviceMember: s.deviceMember,
       activeWorld: s.activeWorld,
       selectedCategory: s.selectedCategory,
       periodMode: s.periodMode,
@@ -130,6 +137,8 @@ export default function App() {
       setSelectedCategory: s.setSelectedCategory,
       toggleShowIncome: s.toggleShowIncome,
       openQuickAdd: s.openQuickAdd,
+      addTransaction: s.addTransaction,
+      deleteTransaction: s.deleteTransaction,
     }))
   );
 
@@ -144,6 +153,8 @@ export default function App() {
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
   const [show3DBars, setShow3DBars] = useState(false);
+  const [quickToast, setQuickToast] = useState<{ label: string; txId: string | null } | null>(null);
+  const quickToastTimerRef = useRef<number | null>(null);
   const captureFnRef = useRef<(() => string) | null>(null);
   const supportsVoice =
     typeof window !== 'undefined' &&
@@ -263,6 +274,31 @@ export default function App() {
       return !alreadyPaid;
     });
   }, [recurringTemplates, transactions]);
+
+  const quickHabits = useMemo(
+    () => computeQuickHabits(transactions, activeMember, deviceMember),
+    [transactions, activeMember, deviceMember]
+  );
+
+  const handleOneTapHabit = async (habit: QuickHabitPreset) => {
+    await addTransaction({
+      tx_type: 'expense',
+      payment_method: 'cash',
+      member_id: habit.member_id,
+      zone: habit.zone,
+      category: habit.category,
+      amount: habit.amount,
+      note: habit.note,
+    });
+    playCoinSound();
+    const newestId = useFinanceStore.getState().transactions[0]?.id ?? null;
+    setQuickToast({
+      label: `${habit.emoji} ${habit.note} (${formatShortVND(habit.amount)})`,
+      txId: newestId,
+    });
+    if (quickToastTimerRef.current) window.clearTimeout(quickToastTimerRef.current);
+    quickToastTimerRef.current = window.setTimeout(() => setQuickToast(null), 4500);
+  };
 
   const pageVisible = usePageVisible();
 
@@ -570,6 +606,54 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {/* 1-Tap Quick Habit Toast with Undo */}
+      {quickToast && (
+        <div className="pointer-events-none fixed bottom-32 inset-x-0 z-40 flex justify-center px-4">
+          <div className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-900/92 text-white shadow-xl border border-slate-700 text-xs font-bold">
+            <span>⚡ Đã ghi: {quickToast.label}</span>
+            {quickToast.txId && (
+              <button
+                type="button"
+                onClick={() => {
+                  const idToUndo = quickToast.txId;
+                  setQuickToast(null);
+                  if (idToUndo) void deleteTransaction(idToUndo);
+                }}
+                className="px-2 py-1 rounded-lg bg-amber-400 text-slate-950 font-extrabold hover:bg-amber-300 cursor-pointer"
+              >
+                Hoàn tác
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 1-Tap Daily Habits Strip (only on main Island when drawer is closed) */}
+      {!isInsideRoom && !selectedCategory && quickHabits.length > 0 && (
+        <div className="pointer-events-none absolute bottom-[78px] inset-x-0 px-4 z-20 flex justify-end sm:justify-center">
+          <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full py-1">
+            <span className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full bg-amber-100/95 text-amber-800 text-[10px] font-extrabold shrink-0 shadow-sm border border-amber-200">
+              <Zap className="w-3 h-3" /> 1 chạm
+            </span>
+            {quickHabits.map((h) => (
+              <button
+                key={h.id}
+                type="button"
+                onClick={() => void handleOneTapHabit(h)}
+                title={`Ghi ngay: ${h.note} (${formatVND(h.amount)})`}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/92 backdrop-blur-md hover:bg-amber-50 text-slate-800 border border-white/90 shadow-md text-[11px] font-bold shrink-0 active:scale-95 transition-all cursor-pointer"
+              >
+                <span>{h.emoji}</span>
+                <span>{h.label}</span>
+                <span className="text-[10px] font-extrabold text-amber-700">
+                  {formatShortVND(h.amount)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Bottom Controls (Clean on Mobile, Spacious on Desktop!) */}
       {!selectedCategory && (

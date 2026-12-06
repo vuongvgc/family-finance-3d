@@ -2,6 +2,7 @@ import { Suspense, useMemo } from 'react';
 import { ContactShadows, Float, RoundedBox } from '@react-three/drei';
 import {
   FAMILY_MEMBERS,
+  isCategoryForMember,
   resolveTransactionZone,
   type MemberFilter,
   type Transaction,
@@ -78,82 +79,88 @@ export function TravelRoom3D({
         </Suspense>
 
         {/* STATION 1: ✈️ VÉ MÁY BAY & DI CHUYỂN */}
-        <RoomStation
-          position={[-1.9, 0, -0.45]}
-          labelPosition={[0, 2.2, 0]}
-          emoji="✈️"
-          label="Vé máy bay & Di chuyển"
-          amount={totals.transport}
-          accentColor="#0284c7"
-          isSelected={selectedCategory === 'travel_transport'}
-          onSelect={() => onSelectCategory('travel_transport')}
-        >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/city-commercial/parasol.glb" position={[0, 0, -0.2]} targetSize={1.75} />
-            <GlbModel url="/models/holiday/present-a.glb" position={[-0.35, 0, 0.45]} targetSize={0.58} />
-            <GlbModel url="/models/holiday/present-b.glb" position={[0.32, 0, 0.48]} targetSize={0.5} />
-          </Suspense>
+        {isCategoryForMember('travel_transport', activeMember) && (
+          <RoomStation
+            position={[-1.9, 0, -0.45]}
+            labelPosition={[0, 2.2, 0]}
+            emoji="✈️"
+            label="Vé máy bay & Di chuyển"
+            amount={totals.transport}
+            accentColor="#0284c7"
+            isSelected={selectedCategory === 'travel_transport'}
+            onSelect={() => onSelectCategory('travel_transport')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/city-commercial/parasol.glb" position={[0, 0, -0.2]} targetSize={1.75} />
+              <GlbModel url="/models/holiday/present-a.glb" position={[-0.35, 0, 0.45]} targetSize={0.58} />
+              <GlbModel url="/models/holiday/present-b.glb" position={[0.32, 0, 0.48]} targetSize={0.5} />
+            </Suspense>
 
-          <Float speed={2.5} floatIntensity={0.22} rotationIntensity={0.15}>
-            <group position={[0.1, 2.15, 0.1]} rotation={[0, 0.5, 0.08]}>
-              <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-                <capsuleGeometry args={[0.1, 0.46, 8, 12]} />
-                <meshStandardMaterial color="#ffffff" roughness={0.25} metalness={0.2} />
-              </mesh>
-              <RoundedBox args={[0.18, 0.04, 0.72]} radius={0.02} position={[0.02, 0, 0]} castShadow>
-                <meshStandardMaterial color="#0284c7" roughness={0.3} />
-              </RoundedBox>
-              <RoundedBox args={[0.12, 0.18, 0.04]} radius={0.01} position={[-0.24, 0.1, 0]} castShadow>
-                <meshStandardMaterial color="#0284c7" roughness={0.3} />
-              </RoundedBox>
-            </group>
-          </Float>
-        </RoomStation>
+            <Float speed={2.5} floatIntensity={0.22} rotationIntensity={0.15}>
+              <group position={[0.1, 2.15, 0.1]} rotation={[0, 0.5, 0.08]}>
+                <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+                  <capsuleGeometry args={[0.1, 0.46, 8, 12]} />
+                  <meshStandardMaterial color="#ffffff" roughness={0.25} metalness={0.2} />
+                </mesh>
+                <RoundedBox args={[0.18, 0.04, 0.72]} radius={0.02} position={[0.02, 0, 0]} castShadow>
+                  <meshStandardMaterial color="#0284c7" roughness={0.3} />
+                </RoundedBox>
+                <RoundedBox args={[0.12, 0.18, 0.04]} radius={0.01} position={[-0.24, 0.1, 0]} castShadow>
+                  <meshStandardMaterial color="#0284c7" roughness={0.3} />
+                </RoundedBox>
+              </group>
+            </Float>
+          </RoomStation>
+        )}
 
         {/* STATION 2: 🏨 KHÁCH SẠN & RESORT */}
-        <RoomStation
-          position={[1.9, 0, -0.45]}
-          labelPosition={[0, 2.05, 0]}
-          emoji="🏨"
-          label="Khách sạn & Resort"
-          amount={totals.hotel}
-          accentColor="#0891b2"
-          isSelected={selectedCategory === 'travel_hotel'}
-          onSelect={() => onSelectCategory('travel_hotel')}
-        >
-          <RoundedBox args={[1.4, 1.5, 1.1]} radius={0.08} position={[0, 0.75, -0.15]} castShadow>
-            <meshStandardMaterial color="#f8fafc" roughness={0.45} />
-          </RoundedBox>
-          <RoundedBox args={[1.55, 0.18, 1.25]} radius={0.05} position={[0, 1.54, -0.15]} castShadow>
-            <meshStandardMaterial color="#0891b2" roughness={0.35} />
-          </RoundedBox>
-          <mesh position={[-0.35, 0.95, 0.42]}>
-            <boxGeometry args={[0.32, 0.34, 0.04]} />
-            <meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.45} />
-          </mesh>
-          <mesh position={[0.35, 0.95, 0.42]}>
-            <boxGeometry args={[0.32, 0.34, 0.04]} />
-            <meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.45} />
-          </mesh>
-        </RoomStation>
+        {isCategoryForMember('travel_hotel', activeMember) && (
+          <RoomStation
+            position={[1.9, 0, -0.45]}
+            labelPosition={[0, 2.05, 0]}
+            emoji="🏨"
+            label="Khách sạn & Resort"
+            amount={totals.hotel}
+            accentColor="#0891b2"
+            isSelected={selectedCategory === 'travel_hotel'}
+            onSelect={() => onSelectCategory('travel_hotel')}
+          >
+            <RoundedBox args={[1.4, 1.5, 1.1]} radius={0.08} position={[0, 0.75, -0.15]} castShadow>
+              <meshStandardMaterial color="#f8fafc" roughness={0.45} />
+            </RoundedBox>
+            <RoundedBox args={[1.55, 0.18, 1.25]} radius={0.05} position={[0, 1.54, -0.15]} castShadow>
+              <meshStandardMaterial color="#0891b2" roughness={0.35} />
+            </RoundedBox>
+            <mesh position={[-0.35, 0.95, 0.42]}>
+              <boxGeometry args={[0.32, 0.34, 0.04]} />
+              <meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.45} />
+            </mesh>
+            <mesh position={[0.35, 0.95, 0.42]}>
+              <boxGeometry args={[0.32, 0.34, 0.04]} />
+              <meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={0.45} />
+            </mesh>
+          </RoomStation>
+        )}
 
         {/* STATION 3: 🏖️ ĂN CHƠI & CHI PHÍ CHUYẾN ĐI */}
-        <RoomStation
-          position={[-1.55, 0, 1.85]}
-          labelPosition={[0, 1.75, 0]}
-          emoji="🏖️"
-          label="Chi phí chuyến đi"
-          amount={totals.trip}
-          accentColor="#06b6d4"
-          isSelected={selectedCategory === 'travel_trip'}
-          onSelect={() => onSelectCategory('travel_trip')}
-        >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/furniture/dining-table.glb" position={[0, 0, 0]} targetSize={1.2} />
-            <GlbModel url="/models/furniture/chair.glb" position={[-0.65, 0, 0]} rotation={[0, Math.PI / 2, 0]} targetSize={0.72} />
-            <GlbModel url="/models/furniture/chair.glb" position={[0.65, 0, 0]} rotation={[0, -Math.PI / 2, 0]} targetSize={0.72} />
-          </Suspense>
-        </RoomStation>
+        {isCategoryForMember('travel_trip', activeMember) && (
+          <RoomStation
+            position={[-1.55, 0, 1.85]}
+            labelPosition={[0, 1.75, 0]}
+            emoji="🏖️"
+            label="Chi phí chuyến đi"
+            amount={totals.trip}
+            accentColor="#06b6d4"
+            isSelected={selectedCategory === 'travel_trip'}
+            onSelect={() => onSelectCategory('travel_trip')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/furniture/dining-table.glb" position={[0, 0, 0]} targetSize={1.2} />
+              <GlbModel url="/models/furniture/chair.glb" position={[-0.65, 0, 0]} rotation={[0, Math.PI / 2, 0]} targetSize={0.72} />
+              <GlbModel url="/models/furniture/chair.glb" position={[0.65, 0, 0]} rotation={[0, -Math.PI / 2, 0]} targetSize={0.72} />
+            </Suspense>
+          </RoomStation>
+        )}
 
         {/* Active Family Member */}
         <ChibiCharacter

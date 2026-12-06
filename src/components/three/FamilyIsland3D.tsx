@@ -7,6 +7,7 @@ import {
   FAMILY_MEMBERS,
   ZONES,
   formatShortVND,
+  getZonesForMember,
   resolveTransactionZone,
   type DreamGoal,
   type MemberFilter,
@@ -191,6 +192,11 @@ export function FamilyIsland3D({
   const quoteSeedRef = useRef(0);
   const speechTimerRef = useRef<number | null>(null);
   const memberNames = useFinanceStore((s) => s.memberNames);
+  const allowedZones = useMemo(
+    () => new Set(getZonesForMember(activeMember)),
+    [activeMember]
+  );
+
   const filteredTx = useMemo(
     () =>
       activeMember === 'all'
@@ -319,107 +325,121 @@ export function FamilyIsland3D({
           position={[-0.7, 0, -1.35]}
           rotation={[0, 0.12, 0]}
           isSelected={selectedZone === 'home'}
-          onSelect={() => onSelectZone('home')}
+          onSelect={() => allowedZones.has('home') && onSelectZone('home')}
           savingsRatio={cumulativeSavings / Math.max(1, dreamGoal.target)}
           totalSavings={cumulativeSavings}
         />
-        <ZoneLabel
-          zoneId="home"
-          amount={zoneTotals.home}
-          position={[-0.7, 2.45, -1.35]}
-          isSelected={selectedZone === 'home'}
-          onSelect={() => onSelectZone('home')}
-        />
+        {allowedZones.has('home') && (
+          <ZoneLabel
+            zoneId="home"
+            amount={zoneTotals.home}
+            position={[-0.7, 2.45, -1.35]}
+            isSelected={selectedZone === 'home'}
+            onSelect={() => onSelectZone('home')}
+          />
+        )}
 
         {/* 2. XE Ô TÔ */}
         <CuteCar
           position={[1.95, 0.04, 1.85]}
           rotation={[0, -0.32, 0]}
           isSelected={selectedZone === 'car'}
-          onSelect={() => onSelectZone('car')}
+          onSelect={() => allowedZones.has('car') && onSelectZone('car')}
         />
-        <ZoneLabel
-          zoneId="car"
-          amount={zoneTotals.car}
-          position={[1.95, 1.55, 1.85]}
-          isSelected={selectedZone === 'car'}
-          onSelect={() => onSelectZone('car')}
-        />
+        {allowedZones.has('car') && (
+          <ZoneLabel
+            zoneId="car"
+            amount={zoneTotals.car}
+            position={[1.95, 1.55, 1.85]}
+            isSelected={selectedZone === 'car'}
+            onSelect={() => onSelectZone('car')}
+          />
+        )}
 
         {/* 3. XE MÁY */}
         <CuteMotorbike
           position={[0.1, 0.04, 2.4]}
           rotation={[0, 0.55, 0]}
           isSelected={selectedZone === 'motorbike'}
-          onSelect={() => onSelectZone('motorbike')}
+          onSelect={() => allowedZones.has('motorbike') && onSelectZone('motorbike')}
         />
-        <ZoneLabel
-          zoneId="motorbike"
-          amount={zoneTotals.motorbike}
-          position={[0.1, 1.35, 2.4]}
-          isSelected={selectedZone === 'motorbike'}
-          onSelect={() => onSelectZone('motorbike')}
-        />
+        {allowedZones.has('motorbike') && (
+          <ZoneLabel
+            zoneId="motorbike"
+            amount={zoneTotals.motorbike}
+            position={[0.1, 1.35, 2.4]}
+            isSelected={selectedZone === 'motorbike'}
+            onSelect={() => onSelectZone('motorbike')}
+          />
+        )}
 
         {/* 4. KHU MUA SẮM */}
         <MiniShop
           position={[2.6, 0, -1.25]}
           rotation={[0, -0.35, 0]}
           isSelected={selectedZone === 'shopping'}
-          onSelect={() => onSelectZone('shopping')}
+          onSelect={() => allowedZones.has('shopping') && onSelectZone('shopping')}
         />
-        <ZoneLabel
-          zoneId="shopping"
-          amount={zoneTotals.shopping}
-          position={[2.6, 2.85, -1.25]}
-          isSelected={selectedZone === 'shopping'}
-          onSelect={() => onSelectZone('shopping')}
-        />
+        {allowedZones.has('shopping') && (
+          <ZoneLabel
+            zoneId="shopping"
+            amount={zoneTotals.shopping}
+            position={[2.6, 2.85, -1.25]}
+            isSelected={selectedZone === 'shopping'}
+            onSelect={() => onSelectZone('shopping')}
+          />
+        )}
 
         {/* 5. KHU GIÁO DỤC (Thư viện / Góc Học Tập) */}
         <MiniLibrary
           position={[-3.35, 0, -0.7]}
           rotation={[0, 0.45, 0]}
           isSelected={selectedZone === 'education'}
-          onSelect={() => onSelectZone('education')}
+          onSelect={() => allowedZones.has('education') && onSelectZone('education')}
         />
-        <ZoneLabel
-          zoneId="education"
-          amount={zoneTotals.education}
-          position={[-3.35, 2.55, -0.7]}
-          isSelected={selectedZone === 'education'}
-          onSelect={() => onSelectZone('education')}
-        />
+        {allowedZones.has('education') && (
+          <ZoneLabel
+            zoneId="education"
+            amount={zoneTotals.education}
+            position={[-3.35, 2.55, -0.7]}
+            isSelected={selectedZone === 'education'}
+            onSelect={() => onSelectZone('education')}
+          />
+        )}
 
         {/* 6. KHU DU LỊCH (Riêng) */}
         <TravelCorner
           position={[-2.7, 0, 2.15]}
           rotation={[0, 0.3, 0]}
           isSelected={selectedZone === 'travel'}
-          onSelect={() => onSelectZone('travel')}
+          onSelect={() => allowedZones.has('travel') && onSelectZone('travel')}
         />
-        <ZoneLabel
-          zoneId="travel"
-          amount={zoneTotals.travel}
-          position={[-2.7, 2.45, 2.15]}
-          isSelected={selectedZone === 'travel'}
-          onSelect={() => onSelectZone('travel')}
-        />
+        {allowedZones.has('travel') && (
+          <ZoneLabel
+            zoneId="travel"
+            amount={zoneTotals.travel}
+            position={[-2.7, 2.45, 2.15]}
+            isSelected={selectedZone === 'travel'}
+            onSelect={() => onSelectZone('travel')}
+          />
+        )}
 
         {/* 7. KHU HẰNG NGÀY & GIẢI TRÍ */}
         <DailyCafeCorner
           position={[3.55, 0, 0.85]}
           rotation={[0, -0.45, 0]}
           isSelected={selectedZone === 'daily'}
-          onSelect={() => onSelectZone('daily')}
+          onSelect={() => allowedZones.has('daily') && onSelectZone('daily')}
         />
-        <ZoneLabel
-          zoneId="daily"
-          amount={zoneTotals.daily}
-          position={[3.55, 2.2, 0.85]}
-          isSelected={selectedZone === 'daily'}
-          onSelect={() => onSelectZone('daily')}
-        />
+        {allowedZones.has('daily') && (
+          <ZoneLabel
+            zoneId="daily"
+            amount={zoneTotals.daily}
+            position={[3.55, 2.2, 0.85]}
+            isSelected={selectedZone === 'daily'}
+            onSelect={() => onSelectZone('daily')}
+          />
+        )}
 
         {/* Active/Crowned Family Member standing on garden path (tap for funny speech bubble!) */}
         <ChibiCharacter

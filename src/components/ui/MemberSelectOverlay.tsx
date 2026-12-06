@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { ArrowRight, LogOut, Shield, Trees, Users } from 'lucide-react';
+import { ArrowRight, LogOut, Shield, Smartphone, Trees, Users } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   COMMON_MEMBER,
   FAMILY_MEMBERS,
   formatVND,
   getMemberMeta,
+  type PersonMemberId,
 } from '../../types/finance';
 import { filterTransactionsByPeriod, useFinanceStore } from '../../store/useFinanceStore';
 import { CharacterStage3D } from '../three/CharacterStage3D';
@@ -16,10 +17,13 @@ export function MemberSelectOverlay() {
     session,
     transactions,
     activeMember,
+    deviceMember,
+    memberNames,
     periodMode,
     selectedYear,
     selectedMonth,
     setActiveMember,
+    setDeviceMember,
     setScreen,
     leaveFamily,
   } = useFinanceStore(
@@ -27,10 +31,13 @@ export function MemberSelectOverlay() {
       session: s.session,
       transactions: s.transactions,
       activeMember: s.activeMember,
+      deviceMember: s.deviceMember,
+      memberNames: s.memberNames,
       periodMode: s.periodMode,
       selectedYear: s.selectedYear,
       selectedMonth: s.selectedMonth,
       setActiveMember: s.setActiveMember,
+      setDeviceMember: s.setDeviceMember,
       setScreen: s.setScreen,
       leaveFamily: s.leaveFamily,
     }))
@@ -136,10 +143,35 @@ export function MemberSelectOverlay() {
                 }`}
                 style={activeMember === m.id ? { backgroundColor: m.color } : undefined}
               >
-                <span>{m.emoji}</span> {m.name}
+                <span>{m.emoji}</span> {memberNames[m.id] || m.name}
+                {deviceMember === m.id && <span title="Mặc định máy này">📱</span>}
               </button>
             ))}
           </div>
+
+          {/* Device Default Profile Toggle (for individual members) */}
+          {activeMember !== 'all' && activeMember !== 'family' && (
+            <div className="pb-2.5 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setDeviceMember(
+                    deviceMember === activeMember ? null : (activeMember as PersonMemberId)
+                  )
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                  deviceMember === activeMember
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                {deviceMember === activeMember
+                  ? '✅ Mặc định trên máy này (mở app vào thẳng)'
+                  : `Đặt ${memberNames[activeMember] || selectedObj?.name} làm mặc định máy này`}
+              </button>
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
             <div>

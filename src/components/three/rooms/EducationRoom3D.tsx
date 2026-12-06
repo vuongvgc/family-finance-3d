@@ -2,6 +2,8 @@ import { Suspense, useMemo } from 'react';
 import { ContactShadows, Float, RoundedBox } from '@react-three/drei';
 import {
   FAMILY_MEMBERS,
+  isCategoryForMember,
+  resolveTransactionZone,
   type MemberFilter,
   type Transaction,
 } from '../../../types/finance';
@@ -31,7 +33,7 @@ export function EducationRoom3D({
   const totals = useMemo(() => {
     const filtered = transactions.filter(
       (t) =>
-        t.zone === 'education' &&
+        resolveTransactionZone(t) === 'education' &&
         (activeMember === 'all' || t.member_id === activeMember)
     );
     return {
@@ -84,49 +86,53 @@ export function EducationRoom3D({
           <GlbModel url="/models/furniture/potted-plant.glb" position={[-2.5, 0, 2.4]} targetSize={0.95} />
         </Suspense>
 
-        {/* STATION 1: 🧸 GÓC HỌC CỦA WINIE (Kenney Desk + Chair + Bear + Books) */}
-        <RoomStation
-          position={[-1.65, 0, -0.8]}
-          labelPosition={[0, 2.05, 0]}
-          emoji="🧸"
-          label="Học của Winie"
-          amount={totals.winie}
-          accentColor="#f59e0b"
-          isSelected={selectedCategory === 'edu_winie'}
-          onSelect={() => onSelectCategory('edu_winie')}
-        >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/furniture/desk.glb" position={[0, 0, 0]} targetSize={1.35} />
-            <GlbModel url="/models/furniture/chair.glb" position={[0, 0, 0.75]} rotation={[0, Math.PI, 0]} targetSize={0.75} />
-            <GlbModel url="/models/furniture/books.glb" position={[-0.32, 0.68, 0]} targetSize={0.44} />
-            <GlbModel url="/models/furniture/bear.glb" position={[0.35, 0.68, -0.08]} rotation={[0, -0.35, 0]} targetSize={0.5} />
-          </Suspense>
-          <Float speed={2.6} floatIntensity={0.16} rotationIntensity={0.8}>
-            <mesh position={[0, 1.48, 0]}>
-              <octahedronGeometry args={[0.13, 0]} />
-              <meshStandardMaterial color="#facc15" emissive="#f59e0b" emissiveIntensity={0.45} />
-            </mesh>
-          </Float>
-        </RoomStation>
+        {/* STATION 1: 🧸 GÓC HỌC CỦA WINIE (Chỉ hiện cho Winie / Tất cả) */}
+        {isCategoryForMember('edu_winie', activeMember) && (
+          <RoomStation
+            position={[-1.65, 0, -0.8]}
+            labelPosition={[0, 2.05, 0]}
+            emoji="🧸"
+            label="Học của Winie"
+            amount={totals.winie}
+            accentColor="#f59e0b"
+            isSelected={selectedCategory === 'edu_winie'}
+            onSelect={() => onSelectCategory('edu_winie')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/furniture/desk.glb" position={[0, 0, 0]} targetSize={1.35} />
+              <GlbModel url="/models/furniture/chair.glb" position={[0, 0, 0.75]} rotation={[0, Math.PI, 0]} targetSize={0.75} />
+              <GlbModel url="/models/furniture/books.glb" position={[-0.32, 0.68, 0]} targetSize={0.44} />
+              <GlbModel url="/models/furniture/bear.glb" position={[0.35, 0.68, -0.08]} rotation={[0, -0.35, 0]} targetSize={0.5} />
+            </Suspense>
+            <Float speed={2.6} floatIntensity={0.16} rotationIntensity={0.8}>
+              <mesh position={[0, 1.48, 0]}>
+                <octahedronGeometry args={[0.13, 0]} />
+                <meshStandardMaterial color="#facc15" emissive="#f59e0b" emissiveIntensity={0.45} />
+              </mesh>
+            </Float>
+          </RoomStation>
+        )}
 
-        {/* STATION 2: 💻 GÓC HỌC CỦA BA / MẸ (Kenney Bookcase + Desk + Laptop + Lamp) */}
-        <RoomStation
-          position={[1.65, 0, -0.8]}
-          labelPosition={[0, 2.15, 0]}
-          emoji="💻"
-          label="Học của Ba / Mẹ"
-          amount={totals.parents}
-          accentColor="#6366f1"
-          isSelected={selectedCategory === 'edu_parents'}
-          onSelect={() => onSelectCategory('edu_parents')}
-        >
-          <Suspense fallback={null}>
-            <GlbModel url="/models/furniture/bookcase.glb" position={[0, 0, -0.62]} targetSize={1.68} />
-            <GlbModel url="/models/furniture/desk.glb" position={[0, 0, 0.25]} targetSize={1.4} />
-            <GlbModel url="/models/furniture/laptop.glb" position={[0, 0.7, 0.25]} targetSize={0.58} />
-            <GlbModel url="/models/furniture/lamp.glb" position={[0.45, 0.7, 0.12]} targetSize={0.48} />
-          </Suspense>
-        </RoomStation>
+        {/* STATION 2: 💻 GÓC HỌC CỦA BA / MẸ (Chỉ hiện cho Chồng / Vợ / Tất cả) */}
+        {isCategoryForMember('edu_parents', activeMember) && (
+          <RoomStation
+            position={[1.65, 0, -0.8]}
+            labelPosition={[0, 2.15, 0]}
+            emoji="💻"
+            label="Học của Ba / Mẹ"
+            amount={totals.parents}
+            accentColor="#6366f1"
+            isSelected={selectedCategory === 'edu_parents'}
+            onSelect={() => onSelectCategory('edu_parents')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/furniture/bookcase.glb" position={[0, 0, -0.62]} targetSize={1.68} />
+              <GlbModel url="/models/furniture/desk.glb" position={[0, 0, 0.25]} targetSize={1.4} />
+              <GlbModel url="/models/furniture/laptop.glb" position={[0, 0.7, 0.25]} targetSize={0.58} />
+              <GlbModel url="/models/furniture/lamp.glb" position={[0.45, 0.7, 0.12]} targetSize={0.48} />
+            </Suspense>
+          </RoomStation>
+        )}
 
         {/* Active Family Member */}
         <ChibiCharacter

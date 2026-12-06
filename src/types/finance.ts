@@ -504,6 +504,16 @@ export function getCategoriesForMember(zone: ZoneId, member: MemberFilter): Cate
 }
 
 /**
+ * Returns whether a specific category applies to the active member filter.
+ */
+export function isCategoryForMember(categoryId: string, member: MemberFilter): boolean {
+  if (member === 'all') return true;
+  const cat = CATEGORIES.find((c) => c.id === categoryId);
+  if (!cat) return true;
+  return !cat.forMembers || cat.forMembers.includes(member);
+}
+
+/**
  * Returns zones that have at least one category relevant to the selected member.
  */
 export function getZonesForMember(member: MemberFilter): ZoneId[] {

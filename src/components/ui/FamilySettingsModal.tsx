@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
-import { FAMILY_MEMBERS, type MemberId } from '../../types/finance';
+import { FAMILY_MEMBERS, type MemberId, type PersonMemberId } from '../../types/finance';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { exportTransactionsToCSV } from '../../lib/csvExport';
 
@@ -25,9 +25,11 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
   const {
     session,
     memberNames,
+    deviceMember,
     transactions,
     ecoMode,
     soundMuted,
+    setDeviceMember,
     setEcoMode,
     setSoundMuted,
     updateFamilySettings,
@@ -36,9 +38,11 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
     useShallow((s) => ({
       session: s.session,
       memberNames: s.memberNames,
+      deviceMember: s.deviceMember,
       transactions: s.transactions,
       ecoMode: s.ecoMode,
       soundMuted: s.soundMuted,
+      setDeviceMember: s.setDeviceMember,
       setEcoMode: s.setEcoMode,
       setSoundMuted: s.setSoundMuted,
       updateFamilySettings: s.updateFamilySettings,
@@ -191,6 +195,46 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
                     className="w-full bg-transparent outline-none text-xs font-bold text-slate-800"
                   />
                 </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Default Device Profile ("Máy này là của ai?") */}
+          <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200/80 space-y-2">
+            <div>
+              <div className="text-xs font-extrabold text-slate-900">
+                📱 Máy này là của ai? (Mặc định thiết bị)
+              </div>
+              <p className="text-[11px] font-medium text-slate-500 leading-snug">
+                Mở app sẽ vào thẳng bản đồ của bạn và tự chọn sẵn khi ghi chi tiêu cá nhân
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setDeviceMember(null)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                  deviceMember === null
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Hỏi mỗi lần mở
+              </button>
+              {FAMILY_MEMBERS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setDeviceMember(m.id as PersonMemberId)}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                    deviceMember === m.id
+                      ? 'text-white shadow-sm'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                  }`}
+                  style={deviceMember === m.id ? { backgroundColor: m.color } : undefined}
+                >
+                  {m.emoji} {namesDraft[m.id] || m.name}
+                </button>
               ))}
             </div>
           </div>
