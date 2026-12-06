@@ -128,7 +128,7 @@ export function HomeRoom3D({
           <GlbModel url="/models/furniture/potted-plant.glb" position={[-2.6, 0, 2.5]} targetSize={0.95} />
         </Suspense>
 
-        {/* STATION 1: 🍽️ BÀN ĂN & TỦ LẠNH (Đi chợ & Cơm nhà) */}
+        {/* STATION 1: 🍽️ BÀN ĂN & TỦ LẠNH (Đi chợ & Cơm nhà + Nồi lẩu & Giỏ trái cây 3D) */}
         {isCategoryForMember('food', activeMember) && (
           <RoomStation
             position={[-1.65, 0, -1.35]}
@@ -146,6 +146,32 @@ export function HomeRoom3D({
               <GlbModel url="/models/furniture/chair.glb" position={[0.25, 0, 0.85]} rotation={[0, Math.PI, 0]} targetSize={0.78} />
               <GlbModel url="/models/furniture/chair.glb" position={[0.92, 0, 0.12]} rotation={[0, -Math.PI / 2, 0]} targetSize={0.78} />
             </Suspense>
+            {/* Family Hotpot Bowl on Dining Table */}
+            <group position={[0.12, 0.78, 0.08]}>
+              <mesh castShadow>
+                <cylinderGeometry args={[0.22, 0.18, 0.14, 20]} />
+                <meshStandardMaterial color="#dc2626" roughness={0.35} />
+              </mesh>
+              <mesh position={[0, 0.06, 0]}>
+                <cylinderGeometry args={[0.19, 0.19, 0.025, 20]} />
+                <meshStandardMaterial color="#fb923c" roughness={0.35} />
+              </mesh>
+            </group>
+            {/* Colorful Fruit Basket */}
+            <group position={[0.46, 0.76, 0.24]}>
+              <mesh position={[-0.05, 0.06, 0]} castShadow>
+                <sphereGeometry args={[0.075, 12, 12]} />
+                <meshStandardMaterial color="#ef4444" roughness={0.4} />
+              </mesh>
+              <mesh position={[0.06, 0.055, 0.03]} castShadow>
+                <sphereGeometry args={[0.07, 12, 12]} />
+                <meshStandardMaterial color="#facc15" roughness={0.4} />
+              </mesh>
+              <mesh position={[0.0, 0.06, -0.06]} castShadow>
+                <sphereGeometry args={[0.07, 12, 12]} />
+                <meshStandardMaterial color="#22c55e" roughness={0.4} />
+              </mesh>
+            </group>
           </RoomStation>
         )}
 

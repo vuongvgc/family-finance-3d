@@ -149,13 +149,18 @@ export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null 
       result.zone = 'daily';
       result.category = 'travel_dining';
       if (!result.member_id) result.member_id = 'family';
-    } else if (/(học phí|tiếng anh|khóa học|chứng chỉ|sách|học đàn|học bơi|học)/i.test(lower)) {
+    } else if (/(học phí|bán trú|tiếng anh|khóa học|chứng chỉ|sách|học đàn|học bơi|học vẽ|năng khiếu|học)/i.test(lower)) {
       result.zone = 'education';
-      result.category =
-        result.member_id === 'winie' || /(học phí|tiếng anh|học đàn|học bơi)/i.test(lower)
-          ? 'edu_winie'
+      if (result.member_id === 'winie' || /(học phí|bán trú|tiếng anh|học đàn|học bơi|học vẽ|năng khiếu)/i.test(lower)) {
+        result.member_id = 'winie';
+        result.category = /(tiếng anh|học đàn|học bơi|học vẽ|năng khiếu|truyện)/i.test(lower)
+          ? 'edu_winie_skills'
+          : 'edu_winie';
+      } else {
+        result.category = /(sách|ebook|chứng chỉ|workshop)/i.test(lower)
+          ? 'edu_parents_books'
           : 'edu_parents';
-      if (result.category === 'edu_winie') result.member_id = 'winie';
+      }
     } else if (/(quà|biếu|thuốc bổ|phụ dưỡng)/i.test(lower)) {
       result.zone = 'shopping';
       result.category = 'shop_gifts';
@@ -166,11 +171,19 @@ export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null 
       result.zone = 'home';
       result.category = 'food';
       if (!result.member_id) result.member_id = 'family';
-    } else if (/(quần áo|giày|mỹ phẩm|đồ chơi|tã|sữa|gia dụng|mua)/i.test(lower)) {
+    } else if (/(mỹ phẩm|skincare|son|nước hoa|làm tóc|nail|chăm sóc da)/i.test(lower)) {
       result.zone = 'shopping';
-      const isWinieItem = result.member_id === 'winie' || /(tã|đồ chơi|sữa)/i.test(lower);
-      if (isWinieItem) {
+      result.category = 'shop_beauty';
+    } else if (/(tai nghe|điện thoại|laptop|công nghệ|sạc|chuột|bàn phím|phụ kiện)/i.test(lower)) {
+      result.zone = 'shopping';
+      result.category = 'shop_tech';
+    } else if (/(quần áo|giày|đồ chơi|lego|tã|bỉm|sữa|gia dụng|mua)/i.test(lower)) {
+      result.zone = 'shopping';
+      if (/(tã|bỉm|sữa|bình sữa)/i.test(lower)) {
         result.category = 'shop_winie';
+        result.member_id = 'winie';
+      } else if (result.member_id === 'winie' || /(đồ chơi|lego|búp bê)/i.test(lower)) {
+        result.category = 'shop_winie_toys';
         result.member_id = 'winie';
       } else if (/(gia dụng|nước giặt|bếp)/i.test(lower)) {
         result.category = 'shop_home';

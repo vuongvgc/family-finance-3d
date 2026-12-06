@@ -83,7 +83,7 @@ export function DailyRoom3D({
           <GlbModel url="/models/furniture/potted-plant.glb" position={[-2.9, 0, 2.6]} targetSize={0.9} />
         </Suspense>
 
-        {/* STATION 1: ☕ ĂN UỐNG HẰNG NGÀY (Ăn sáng, Cafe, Trưa, Chiều) */}
+        {/* STATION 1: ☕ ĂN UỐNG HẰNG NGÀY (Máy cafe + Tô phở + Ly trà sữa trân châu 3D) */}
         {isCategoryForMember('daily_meals', activeMember) && (
           <RoomStation
             position={[-2.0, 0, -1.6]}
@@ -97,22 +97,44 @@ export function DailyRoom3D({
           >
             <Suspense fallback={null}>
               <GlbModel url="/models/furniture/dining-table.glb" position={[0, 0, 0]} targetSize={1.25} />
-              <GlbModel url="/models/furniture/coffee-machine.glb" position={[-0.22, 0.68, -0.1]} targetSize={0.5} />
+              <GlbModel url="/models/furniture/coffee-machine.glb" position={[-0.28, 0.68, -0.14]} targetSize={0.5} />
             </Suspense>
-            <Float speed={2.5} floatIntensity={0.16} rotationIntensity={0.2}>
-              <mesh position={[0.3, 1.25, 0.1]} castShadow>
-                <cylinderGeometry args={[0.11, 0.09, 0.22, 16]} />
-                <meshStandardMaterial color="#b45309" roughness={0.3} />
+            {/* Steaming Pho / Rice Bowl on table */}
+            <group position={[0.18, 0.72, 0.1]}>
+              <mesh castShadow>
+                <cylinderGeometry args={[0.18, 0.11, 0.13, 18]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.3} />
               </mesh>
+              <mesh position={[0, 0.055, 0]}>
+                <cylinderGeometry args={[0.16, 0.16, 0.02, 18]} />
+                <meshStandardMaterial color="#f59e0b" roughness={0.4} />
+              </mesh>
+            </group>
+            {/* Floating Iced Milk Tea Cup with Straw */}
+            <Float speed={2.5} floatIntensity={0.16} rotationIntensity={0.2}>
+              <group position={[0.32, 1.28, -0.05]}>
+                <mesh castShadow>
+                  <cylinderGeometry args={[0.11, 0.085, 0.24, 16]} />
+                  <meshStandardMaterial color="#d97706" roughness={0.25} />
+                </mesh>
+                <mesh position={[0, 0.12, 0]}>
+                  <sphereGeometry args={[0.105, 14, 14]} />
+                  <meshStandardMaterial color="#fef3c7" roughness={0.5} />
+                </mesh>
+                <mesh position={[0.02, 0.24, 0]} rotation={[0, 0, -0.15]}>
+                  <cylinderGeometry args={[0.016, 0.016, 0.22, 8]} />
+                  <meshStandardMaterial color="#f43f5e" roughness={0.3} />
+                </mesh>
+              </group>
             </Float>
           </RoomStation>
         )}
 
-        {/* STATION 2: 🎬 GIẢI TRÍ HẰNG NGÀY */}
+        {/* STATION 2: 🎬 GIẢI TRÍ HẰNG NGÀY (Rạp phim mini + Bắp rang bơ + Bóng thể thao) */}
         {isCategoryForMember('daily_entertainment', activeMember) && (
           <RoomStation
             position={[2.0, 0, -1.6]}
-            labelPosition={[0, 2.0, 0]}
+            labelPosition={[0, 2.05, 0]}
             emoji="🎬"
             label="Giải trí hằng ngày"
             amount={totals.entertainment}
@@ -120,16 +142,32 @@ export function DailyRoom3D({
             isSelected={selectedCategory === 'daily_entertainment'}
             onSelect={() => onSelectCategory('daily_entertainment')}
           >
-            <RoundedBox args={[1.3, 0.85, 0.12]} radius={0.05} position={[0, 0.92, -0.3]} castShadow>
+            <RoundedBox args={[1.38, 0.88, 0.12]} radius={0.05} position={[0, 0.94, -0.32]} castShadow>
               <meshStandardMaterial color="#1e1b4b" roughness={0.3} />
             </RoundedBox>
-            <mesh position={[0, 0.92, -0.22]}>
-              <boxGeometry args={[1.14, 0.68, 0.03]} />
+            <mesh position={[0, 0.94, -0.24]}>
+              <boxGeometry args={[1.22, 0.7, 0.03]} />
               <meshStandardMaterial color="#a855f7" emissive="#8b5cf6" emissiveIntensity={0.55} />
             </mesh>
-            <RoundedBox args={[0.9, 0.42, 0.48]} radius={0.08} position={[0, 0.21, 0.35]} castShadow>
+            <RoundedBox args={[0.96, 0.42, 0.48]} radius={0.08} position={[-0.08, 0.21, 0.34]} castShadow>
               <meshStandardMaterial color="#7c3aed" roughness={0.65} />
             </RoundedBox>
+            {/* Popcorn Bucket */}
+            <group position={[0.52, 0.2, 0.34]}>
+              <mesh castShadow>
+                <cylinderGeometry args={[0.14, 0.1, 0.28, 12]} />
+                <meshStandardMaterial color="#ef4444" roughness={0.4} />
+              </mesh>
+              <mesh position={[0, 0.17, 0]}>
+                <dodecahedronGeometry args={[0.12, 0]} />
+                <meshStandardMaterial color="#fef08a" roughness={0.8} />
+              </mesh>
+            </group>
+            {/* Sports Ball */}
+            <mesh position={[-0.65, 0.16, 0.48]} castShadow>
+              <sphereGeometry args={[0.15, 16, 16]} />
+              <meshStandardMaterial color="#f97316" roughness={0.55} />
+            </mesh>
           </RoomStation>
         )}
 
@@ -198,11 +236,11 @@ export function DailyRoom3D({
           </RoomStation>
         )}
 
-        {/* STATION 5: 🩺 SỨC KHỎE & Y TẾ */}
+        {/* STATION 5: 🩺 SỨC KHỎE & Y TẾ (Hộp y tế + Lọ Vitamin cam + Viên thuốc cute) */}
         {isCategoryForMember('health_care', activeMember) && (
           <RoomStation
             position={[2.3, 0, 1.55]}
-            labelPosition={[0, 1.75, 0]}
+            labelPosition={[0, 1.85, 0]}
             emoji="🩺"
             label="Sức khỏe & Y tế"
             amount={totals.health}
@@ -210,7 +248,7 @@ export function DailyRoom3D({
             isSelected={selectedCategory === 'health_care'}
             onSelect={() => onSelectCategory('health_care')}
           >
-            <RoundedBox args={[0.92, 0.62, 0.56]} radius={0.08} position={[0, 0.31, 0]} castShadow>
+            <RoundedBox args={[0.94, 0.62, 0.56]} radius={0.08} position={[0, 0.31, 0]} castShadow>
               <meshStandardMaterial color="#ffffff" roughness={0.4} />
             </RoundedBox>
             <RoundedBox args={[0.36, 0.1, 0.08]} radius={0.02} position={[0, 0.34, 0.28]}>
@@ -219,6 +257,22 @@ export function DailyRoom3D({
             <RoundedBox args={[0.1, 0.36, 0.08]} radius={0.02} position={[0, 0.34, 0.28]}>
               <meshStandardMaterial color="#14b8a6" emissive="#14b8a6" emissiveIntensity={0.35} />
             </RoundedBox>
+            {/* Vitamin Bottle */}
+            <mesh position={[0.25, 0.78, -0.04]} castShadow>
+              <cylinderGeometry args={[0.11, 0.11, 0.3, 16]} />
+              <meshStandardMaterial color="#fb923c" roughness={0.3} />
+            </mesh>
+            <mesh position={[0.25, 0.96, -0.04]}>
+              <cylinderGeometry args={[0.12, 0.12, 0.06, 16]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.4} />
+            </mesh>
+            {/* Floating Capsule Pill */}
+            <Float speed={2.5} floatIntensity={0.14} rotationIntensity={0.5}>
+              <mesh position={[-0.22, 0.98, 0.05]} rotation={[0.4, 0.2, 0.7]} castShadow>
+                <capsuleGeometry args={[0.075, 0.14, 8, 12]} />
+                <meshStandardMaterial color="#2dd4bf" emissive="#14b8a6" emissiveIntensity={0.25} roughness={0.25} />
+              </mesh>
+            </Float>
           </RoomStation>
         )}
 
