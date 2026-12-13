@@ -201,6 +201,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const body = (req.body ?? {}) as {
       audioBase64?: string;
       mimeType?: string;
+      imageBase64?: string;
+      imageMimeType?: string;
       text?: string;
       today?: string;
       defaultMemberId?: string;
@@ -208,15 +210,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     };
 
     const audioBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+    const imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
     const textInput = typeof body.text === 'string' ? body.text.trim() : '';
 
-    if (!audioBase64 && !textInput) {
-      return res.status(400).json({ error: 'Vui lòng gửi bản ghi âm hoặc nội dung cần phân tích.' });
+    if (!audioBase64 && !imageBase64 && !textInput) {
+      return res.status(400).json({
+        error: 'Vui lòng gửi bản ghi âm, ảnh hóa đơn hoặc nội dung cần phân tích.',
+      });
     }
 
-    if (audioBase64.length > 5_500_000) {
+    if (audioBase64.length > 5_500_000 || imageBase64.length > 5_500_000) {
       return res.status(413).json({
-        error: 'Đoạn ghi âm quá dài (tối đa khoảng 3 phút mỗi lần). Hãy chia nhỏ hơn nhé.',
+        error: 'Tệp quá lớn. Hãy chọn ảnh nhẹ hơn hoặc chia nhỏ đoạn ghi âm nhé.',
       });
     }
 
@@ -275,6 +280,24 @@ Quy tắc phân tích QUAN TRỌNG:
       });
       parts.push({
         text: 'Hãy nghe đoạn ghi âm tiếng Việt trên, chép lại transcript chính xác và bóc tách toàn bộ các khoản chi tiêu/thu nhập thành JSON theo schema.',
+      });
+    } else if (imageBase64) {
+      const cleanImgMime =
+        (body.imageMimeType || 'image/jpeg').split(';')[0].trim() || 'image/jpeg';
+      parts.push({
+        inline_data: {
+          mime_type: cleanImgMime,
+          data: imageBase64,
+        },
+      });
+      const extraHint = textInput ? `\nGhi chú thêm từ người dùng: "${textInput}".` : '';
+      parts.push({
+        text: `Hãy đọc ảnh hóa đơn / biên lai / ảnh chụp chuyển khoản ngân hàng trên.${extraHint}
+Quy tắc đọc ảnh hóa đơn:
+- Nếu là hóa đơn siêu thị có nhiều món cùng 1 nhóm (ví dụ nhiều rau thịt cá), hãy gộp thành 1 khoản hợp lý theo nhóm danh mục (ví dụ "Siêu thị thực phẩm" -> food), NHƯNG nếu có món thuộc danh mục khác rõ rệt (ví dụ sữa/tã cho Winie -> shop_winie, đồ gia dụng -> shop_home) thì tách riêng thành khoản riêng sao cho tổng khớp hóa đơn.
+- Nếu là ảnh chụp chuyển khoản ngân hàng / ví điện tử (Vietcombank, Techcombank, MB, MoMo, ZaloPay...) hoặc hóa đơn ăn uống/Grab/Shopee: lấy đúng số tiền thanh toán cuối cùng, ngày giao dịch trên bill (nếu có), và nội dung chuyển khoản / tên cửa hàng làm ghi chú.
+- Nếu thấy thanh toán bằng Visa/Mastercard/Credit Card -> payment_method = "credit_card".
+- Trường transcript hãy tóm tắt ngắn gọn tên cửa hàng / loại hóa đơn và tổng tiền đọc được từ ảnh.`,
       });
     } else {
       parts.push({

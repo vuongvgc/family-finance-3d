@@ -25,6 +25,7 @@ import {
 } from '../../store/useFinanceStore';
 import { exportTransactionsToCSV } from '../../lib/csvExport';
 import { computeMonthlyAwards } from '../../lib/funInsights';
+import { ReportAITab } from './ReportAITab';
 
 const SEARCH_PAGE_SIZE = 40;
 
@@ -79,7 +80,7 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
     }))
   );
 
-  const [tab, setTab] = useState<'overview' | 'balance' | 'search'>('overview');
+  const [tab, setTab] = useState<'overview' | 'balance' | 'search' | 'ai'>('overview');
   const [query, setQuery] = useState('');
   const [searchLimit, setSearchLimit] = useState(SEARCH_PAGE_SIZE);
 
@@ -385,13 +386,13 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
           </div>
         </div>
 
-        {/* Sub-Tabs: Tổng quan | Tích lũy & Nợ | Tra cứu */}
+        {/* Sub-Tabs: Tổng quan | Tích lũy & Nợ | Tra cứu | Trợ lý AI */}
         <div className="px-5 pt-3 pb-1 shrink-0">
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-100">
             <button
               type="button"
               onClick={() => setTab('overview')}
-              className={`py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer ${
+              className={`py-2 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer ${
                 tab === 'overview'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-500 hover:text-slate-700'
@@ -402,24 +403,35 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
             <button
               type="button"
               onClick={() => setTab('balance')}
-              className={`py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer ${
+              className={`py-2 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer ${
                 tab === 'balance'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              🏦 Tài sản & Nợ
+              🏦 Tài sản
             </button>
             <button
               type="button"
               onClick={() => setTab('search')}
-              className={`py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer ${
+              className={`py-2 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer ${
                 tab === 'search'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              🔍 Tra cứu ({periodTx.length})
+              🔍 ({periodTx.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('ai')}
+              className={`py-2 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer ${
+                tab === 'ai'
+                  ? 'bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow-xs'
+                  : 'text-indigo-600 hover:text-indigo-800'
+              }`}
+            >
+              ✨ Trợ lý AI
             </button>
           </div>
         </div>
@@ -1322,7 +1334,7 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
               )}
             </div>
           </div>
-        ) : (
+        ) : tab === 'search' ? (
           /* TAB 3: SEARCH & RECENT TRANSACTIONS */
           <div className="p-5 pt-3 flex flex-col gap-3 overflow-hidden flex-1">
             <div className="relative shrink-0">
@@ -1440,6 +1452,16 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
                 </>
               )}
             </div>
+          </div>
+        ) : (
+          <div className="p-5 overflow-y-auto flex-1">
+            <ReportAITab
+              periodLabel={periodLabel}
+              periodTx={periodTx}
+              budgetTarget={budgetTarget}
+              summary={summary}
+              prevMonthStats={prevMonthStats}
+            />
           </div>
         )}
       </div>

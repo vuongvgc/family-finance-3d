@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   Check,
   CreditCard,
+  ImagePlus,
   Loader2,
   Mic,
   Plus,
@@ -50,7 +52,7 @@ interface VoiceExpenseModalProps {
 }
 
 type Stage = 'capture' | 'analyzing' | 'review';
-type CaptureMode = 'voice' | 'text';
+type CaptureMode = 'voice' | 'bill' | 'text';
 
 function getLocalToday(): string {
   const now = new Date();
@@ -89,6 +91,53 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+function compressImageToJpegBase64(
+  file: File,
+  maxDim = 1400,
+  quality = 0.82
+): Promise<{ base64: string; previewUrl: string; mimeType: string }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const scale = maxDim / Math.max(width, height);
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          reject(new Error('Không thể xử lý ảnh trên trình duyệt này.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        URL.revokeObjectURL(url);
+        const commaIdx = dataUrl.indexOf(',');
+        resolve({
+          base64: commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl,
+          previewUrl: dataUrl,
+          mimeType: 'image/jpeg',
+        });
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Không thể đọc tệp ảnh này. Hãy chọn ảnh JPG/PNG khác.'));
+    };
+    img.src = url;
+  });
+}
+
 function formatTimer(seconds: number): string {
   const m = String(Math.floor(seconds / 60)).padStart(2, '0');
   const s = String(seconds % 60).padStart(2, '0');
@@ -108,10 +157,17 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [storyText, setStoryText] = useState('');
+  const [billPreview, setBillPreview] = useState<string | null>(null);
+  const [billBase64, setBillBase64] = useState<string | null>(null);
+  const [billMime, setBillMime] = useState<string>('image/jpeg');
+  const [billHint, setBillHint] = useState('');
   const [transcript, setTranscript] = useState('');
   const [items, setItems] = useState<VoiceDraftItem[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -167,6 +223,9 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
     setTranscript('');
     setItems([]);
     setStoryText('');
+    setBillPreview(null);
+    setBillBase64(null);
+    setBillHint('');
     setSaving(false);
   }, [open, supportsMediaRecorder]);
 
@@ -181,6 +240,8 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
   const analyzePayload = async (payload: {
     audioBase64?: string;
     mimeType?: string;
+    imageBase64?: string;
+    imageMimeType?: string;
     text?: string;
   }) => {
     setStage('analyzing');
@@ -336,6 +397,31 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
     void analyzePayload({ text: trimmed });
   };
 
+  const handleBillFileChange = async (file: File | undefined) => {
+    if (!file) return;
+    setErrorMsg(null);
+    try {
+      const compressed = await compressImageToJpegBase64(file);
+      setBillPreview(compressed.previewUrl);
+      setBillBase64(compressed.base64);
+      setBillMime(compressed.mimeType);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không đọc được ảnh hóa đơn.');
+    }
+  };
+
+  const handleAnalyzeBill = () => {
+    if (!billBase64) {
+      setErrorMsg('Hãy chụp hoặc chọn một ảnh hóa đơn / biên lai chuyển khoản trước nhé.');
+      return;
+    }
+    void analyzePayload({
+      imageBase64: billBase64,
+      imageMimeType: billMime,
+      text: billHint.trim() || undefined,
+    });
+  };
+
   const updateItem = (id: string, patch: Partial<VoiceDraftItem>) => {
     setItems((prev) =>
       prev.map((item) => {
@@ -438,12 +524,12 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
             </div>
             <div>
               <h2 className="text-base font-extrabold text-slate-900">
-                Kể chi tiêu bằng AI
+                Nhập chi tiêu bằng AI
               </h2>
               <p className="text-[11px] font-medium text-slate-500">
                 {stage === 'review'
                   ? 'Kiểm tra & chỉnh sửa trước khi xác nhận lưu'
-                  : 'Kể tự nhiên cả ngày, Gemini tự tách từng khoản'}
+                  : 'Nói kể chuyện, chụp ảnh hóa đơn hoặc gõ tự nhiên'}
               </p>
             </div>
           </div>
@@ -471,30 +557,42 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
           {stage === 'capture' && (
             <div className="space-y-4">
               {/* Mode switcher */}
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100">
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100">
                 <button
                   type="button"
                   onClick={() => setCaptureMode('voice')}
                   disabled={isRecording}
-                  className={`flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     captureMode === 'voice'
                       ? 'bg-white text-orange-600 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Mic className="w-3.5 h-3.5" /> Nói trực tiếp
+                  <Mic className="w-3.5 h-3.5" /> Nói
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCaptureMode('bill')}
+                  disabled={isRecording}
+                  className={`flex items-center justify-center gap-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    captureMode === 'bill'
+                      ? 'bg-white text-emerald-600 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Camera className="w-3.5 h-3.5" /> Chụp bill
                 </button>
                 <button
                   type="button"
                   onClick={() => setCaptureMode('text')}
                   disabled={isRecording}
-                  className={`flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     captureMode === 'text'
                       ? 'bg-white text-indigo-600 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Type className="w-3.5 h-3.5" /> Gõ kể chuyện
+                  <Type className="w-3.5 h-3.5" /> Gõ kể
                 </button>
               </div>
 
@@ -559,6 +657,93 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
                     </div>
                   )}
                 </div>
+              ) : captureMode === 'bill' ? (
+                <div className="space-y-3">
+                  {/* Hidden file inputs for camera & gallery */}
+                  <input
+                    ref={cameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleBillFileChange(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <input
+                    ref={galleryInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleBillFileChange(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+
+                  {billPreview ? (
+                    <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-950/5">
+                      <img
+                        src={billPreview}
+                        alt="Ảnh hóa đơn xem trước"
+                        className="w-full max-h-60 object-contain mx-auto"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBillPreview(null);
+                          setBillBase64(null);
+                        }}
+                        className="absolute top-2 right-2 px-2.5 py-1 rounded-xl bg-slate-900/75 text-white text-[11px] font-bold hover:bg-slate-900 cursor-pointer"
+                      >
+                        Đổi ảnh
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="flex flex-col items-center justify-center gap-2 py-7 px-3 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-800 transition-all cursor-pointer"
+                      >
+                        <Camera className="w-8 h-8 text-emerald-600" />
+                        <span className="text-xs font-extrabold">Chụp ảnh hóa đơn</span>
+                        <span className="text-[10px] font-medium text-emerald-700/80">
+                          Mở camera ngay
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => galleryInputRef.current?.click()}
+                        className="flex flex-col items-center justify-center gap-2 py-7 px-3 rounded-2xl border-2 border-dashed border-sky-300 bg-sky-50/60 hover:bg-sky-50 text-sky-800 transition-all cursor-pointer"
+                      >
+                        <ImagePlus className="w-8 h-8 text-sky-600" />
+                        <span className="text-xs font-extrabold">Chọn từ thư viện</span>
+                        <span className="text-[10px] font-medium text-sky-700/80">
+                          Bill chuyển khoản / Shopee
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  <input
+                    type="text"
+                    value={billHint}
+                    onChange={(e) => setBillHint(e.target.value)}
+                    placeholder="Ghi chú thêm (không bắt buộc, VD: Quẹt thẻ tín dụng, mua cho Winie...)"
+                    className="w-full rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-400 px-3.5 py-2.5 text-xs font-medium text-slate-800 outline-none"
+                  />
+
+                  <button
+                    type="button"
+                    disabled={!billBase64}
+                    onClick={handleAnalyzeBill}
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-lg shadow-emerald-500/25 active:scale-[0.99] transition-all cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4" /> Đọc hóa đơn bằng AI
+                  </button>
+                </div>
               ) : (
                 <div className="space-y-3">
                   <label className="block text-xs font-bold text-slate-700">
@@ -601,7 +786,9 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
                 <Loader2 className="w-8 h-8 animate-spin" />
               </div>
               <div className="text-sm font-extrabold text-slate-800">
-                Gemini AI đang nghe & tách từng khoản chi...
+                {captureMode === 'bill'
+                  ? 'Gemini AI đang đọc hóa đơn & tách khoản chi...'
+                  : 'Gemini AI đang nghe & tách từng khoản chi...'}
               </div>
               <p className="text-xs text-slate-500 max-w-xs">
                 Tự động nhận diện số tiền, danh mục, người chi và tiền mặt / thẻ tín dụng.
