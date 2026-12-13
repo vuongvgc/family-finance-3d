@@ -78,6 +78,9 @@ const MealSpinnerModal = lazy(() =>
 const PostcardModal = lazy(() =>
   import('./components/ui/PostcardModal').then((m) => ({ default: m.PostcardModal }))
 );
+const VoiceExpenseModal = lazy(() =>
+  import('./components/ui/VoiceExpenseModal').then((m) => ({ default: m.VoiceExpenseModal }))
+);
 const WinieForestWorld = lazy(() =>
   import('./components/three/forest/WinieForestWorld').then((m) => ({
     default: m.WinieForestWorld,
@@ -150,6 +153,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
   const [mealOpen, setMealOpen] = useState(false);
+  const [voiceAiOpen, setVoiceAiOpen] = useState(false);
   const [postcard, setPostcard] = useState<{ dataUrl: string; blob: Blob | null } | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
@@ -157,13 +161,6 @@ export default function App() {
   const [quickToast, setQuickToast] = useState<{ label: string; txId: string | null } | null>(null);
   const quickToastTimerRef = useRef<number | null>(null);
   const captureFnRef = useRef<(() => string) | null>(null);
-  const supportsVoice =
-    typeof window !== 'undefined' &&
-    Boolean(
-      (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
-        .SpeechRecognition ||
-        (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
-    );
 
   const registerCapture = useCallback((fn: (() => string) | null) => {
     captureFnRef.current = fn;
@@ -340,6 +337,7 @@ export default function App() {
     settingsOpen ||
     goalOpen ||
     mealOpen ||
+    voiceAiOpen ||
     Boolean(postcard) ||
     Boolean(selectedCategory);
 
@@ -725,22 +723,15 @@ export default function App() {
           )}
 
           <div className="pointer-events-auto flex items-center gap-2 shrink-0">
-            {supportsVoice && (
-              <button
-                type="button"
-                onClick={() =>
-                  openQuickAdd({
-                    ...(isInsideRoom ? { zone: activeWorld } : {}),
-                    autoVoice: true,
-                  })
-                }
-                aria-label="Nói tiếng Việt để ghi nhanh"
-                title="Nói tiếng Việt để ghi nhanh"
-                className="w-12 h-12 flex items-center justify-center rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-xl shadow-orange-500/35 active:scale-95 transition-all cursor-pointer"
-              >
-                <Mic className="w-5 h-5" />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setVoiceAiOpen(true)}
+              aria-label="Kể chi tiêu bằng AI"
+              title="Kể chi tiêu cả ngày bằng AI (Gemini)"
+              className="w-12 h-12 flex items-center justify-center rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-xl shadow-orange-500/35 active:scale-95 transition-all cursor-pointer"
+            >
+              <Mic className="w-5 h-5" />
+            </button>
             <button
               type="button"
               onClick={() =>
@@ -794,6 +785,23 @@ export default function App() {
             onLogMeal={() => {
               setMealOpen(false);
               openQuickAdd({ zone: 'home', category: 'food' });
+            }}
+          />
+        )}
+        {voiceAiOpen && (
+          <VoiceExpenseModal
+            open={voiceAiOpen}
+            onClose={() => setVoiceAiOpen(false)}
+            onSaved={(count, totalExp) => {
+              setQuickToast({
+                label:
+                  totalExp > 0
+                    ? `🎙️ AI đã lưu ${count} khoản (${formatShortVND(totalExp)})`
+                    : `🎙️ AI đã lưu ${count} khoản`,
+                txId: null,
+              });
+              if (quickToastTimerRef.current) window.clearTimeout(quickToastTimerRef.current);
+              quickToastTimerRef.current = window.setTimeout(() => setQuickToast(null), 4500);
             }}
           />
         )}
