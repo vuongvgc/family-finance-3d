@@ -40,6 +40,7 @@ import { Fireworks3D } from './Fireworks3D';
 import { IslandVillageProps } from './IslandVillageProps';
 import { IslandAtmosphere3D } from './IslandAtmosphere3D';
 import { DreamTree3D } from './DreamTree3D';
+import { WiniePiggyBank3D } from './WiniePiggyBank3D';
 import { computeMonthlyAwards, pickChibiQuote } from '../../lib/funInsights';
 import { IS_MOBILE_DEVICE } from '../../lib/devicePerf';
 import { playSparkleSound } from '../../lib/soundEffects';
@@ -50,6 +51,8 @@ interface FamilyIsland3DProps {
   transactions: Transaction[];
   cumulativeSavings: number;
   dreamGoal: DreamGoal;
+  winieSavings: number;
+  winieGoal: DreamGoal;
   monthlyBudget: number;
   selectedMonth: number;
   timeOfDay?: TimeOfDay;
@@ -57,6 +60,7 @@ interface FamilyIsland3DProps {
   ecoMode?: boolean;
   onSelectZone: (zone: ZoneId | null) => void;
   onOpenGoal: () => void;
+  onOpenWiniePiggy: () => void;
   onEnterForest?: () => void;
 }
 
@@ -183,6 +187,8 @@ export function FamilyIsland3D({
   transactions,
   cumulativeSavings,
   dreamGoal,
+  winieSavings,
+  winieGoal,
   monthlyBudget,
   selectedMonth,
   timeOfDay = 'day',
@@ -190,6 +196,7 @@ export function FamilyIsland3D({
   ecoMode = false,
   onSelectZone,
   onOpenGoal,
+  onOpenWiniePiggy,
   onEnterForest,
 }: FamilyIsland3DProps) {
   const [speechState, setSpeechState] = useState<{ memberId: MemberId; text: string } | null>(null);
@@ -567,6 +574,14 @@ export function FamilyIsland3D({
           totalSavings={cumulativeSavings}
           dreamGoal={dreamGoal}
           onOpenGoal={onOpenGoal}
+        />
+        <WiniePiggyBank3D
+          position={[-0.45, 0, -3.1]}
+          rotationY={0.55}
+          balance={winieSavings}
+          goal={winieGoal}
+          alwaysShowLabel={activeMember === 'winie'}
+          onOpen={onOpenWiniePiggy}
         />
         <StylizedTree position={[3.9, 0, 2.8]} scale={0.85} />
 

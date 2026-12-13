@@ -8,6 +8,7 @@ import {
   INCOME_CATEGORIES,
   SPENDER_OPTIONS,
   ZONES,
+  computeWiniePiggyBalance,
   formatShortVND,
   formatVND,
   getMemberDisplayName,
@@ -46,6 +47,7 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
     selectedMonth,
     showIncome,
     memberNames,
+    winieGoal,
     toggleShowIncome,
     openQuickAdd,
     openEditTransaction,
@@ -67,6 +69,7 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
       selectedMonth: s.selectedMonth,
       showIncome: s.showIncome,
       memberNames: s.memberNames,
+      winieGoal: s.winieGoal,
       toggleShowIncome: s.toggleShowIncome,
       openQuickAdd: s.openQuickAdd,
       openEditTransaction: s.openEditTransaction,
@@ -112,6 +115,8 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
     () => filterTransactionsByPeriod(transactions, periodMode, selectedYear, selectedMonth),
     [transactions, periodMode, selectedYear, selectedMonth]
   );
+
+  const winiePiggyBalance = useMemo(() => computeWiniePiggyBalance(transactions), [transactions]);
 
   // Previous month total expense for Month-over-Month comparison
   const prevMonthStats = useMemo(() => {
@@ -826,6 +831,22 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
                   💳 Thẻ: {formatShortVND(summary.creditCard)}
                 </span>
               </div>
+            </div>
+
+            {/* 0.5. Winie's Separate Personal Piggy Bank */}
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-pink-50 via-rose-50 to-amber-50 border border-pink-200 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-pink-700">
+                  🐷 Heo Đất riêng của {memberNames.winie || 'Winie'} (Không tính chung Ba Mẹ)
+                </div>
+                <div className="text-xl font-black text-pink-950 mt-0.5">
+                  {formatVND(winiePiggyBalance)}
+                </div>
+                <div className="text-[11px] font-semibold text-pink-700 truncate">
+                  🎯 {winieGoal.title} ({Math.min(100, Math.round((winiePiggyBalance / Math.max(1, winieGoal.target)) * 100))}% / {formatShortVND(winieGoal.target)})
+                </div>
+              </div>
+              <div className="text-3xl shrink-0">🧸</div>
             </div>
 
             {/* 1. Total Assets Card (Đất + Vàng + Tiền mặt) */}

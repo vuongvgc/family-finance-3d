@@ -47,6 +47,7 @@ import {
   COMMON_MEMBER,
   FAMILY_MEMBERS,
   ZONES,
+  computeWiniePiggyBalance,
   formatShortVND,
   formatVND,
   isSavingsCategory,
@@ -81,6 +82,9 @@ const PostcardModal = lazy(() =>
 const VoiceExpenseModal = lazy(() =>
   import('./components/ui/VoiceExpenseModal').then((m) => ({ default: m.VoiceExpenseModal }))
 );
+const WiniePiggyBankModal = lazy(() =>
+  import('./components/ui/WiniePiggyBankModal').then((m) => ({ default: m.WiniePiggyBankModal }))
+);
 const WinieForestWorld = lazy(() =>
   import('./components/three/forest/WinieForestWorld').then((m) => ({
     default: m.WinieForestWorld,
@@ -101,6 +105,7 @@ export default function App() {
     showIncome,
     ecoMode,
     dreamGoal,
+    winieGoal,
     memberNames,
     recurringTemplates,
     quickAddOpen,
@@ -129,6 +134,7 @@ export default function App() {
       showIncome: s.showIncome,
       ecoMode: s.ecoMode,
       dreamGoal: s.dreamGoal,
+      winieGoal: s.winieGoal,
       memberNames: s.memberNames,
       recurringTemplates: s.recurringTemplates,
       quickAddOpen: s.quickAddOpen,
@@ -154,6 +160,7 @@ export default function App() {
   const [goalOpen, setGoalOpen] = useState(false);
   const [mealOpen, setMealOpen] = useState(false);
   const [voiceAiOpen, setVoiceAiOpen] = useState(false);
+  const [winiePiggyOpen, setWiniePiggyOpen] = useState(false);
   const [postcard, setPostcard] = useState<{ dataUrl: string; blob: Blob | null } | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
@@ -236,13 +243,21 @@ export default function App() {
     [filteredTx]
   );
 
-  // Cumulative family savings across all time (deposits - withdrawals) for the 3D Dream Tree goal!
+  // Winie's separate all-time piggy bank balance (never mixed into Ba/Me family Dream Tree)
+  const winieSavings = useMemo(() => computeWiniePiggyBalance(transactions), [transactions]);
+
+  // Cumulative family savings across all time (excluding Winie's personal piggy bank) for the 3D Dream Tree goal!
   const cumulativeSavings = useMemo(
     () =>
       Math.max(
         0,
         transactions
-          .filter((t) => !isIncomeTransaction(t) && isSavingsCategory(t.category))
+          .filter(
+            (t) =>
+              t.member_id !== 'winie' &&
+              !isIncomeTransaction(t) &&
+              isSavingsCategory(t.category)
+          )
           .reduce((s, t) => s + (t.category === 'savings_withdraw' ? -t.amount : t.amount), 0)
       ),
     [transactions]
@@ -338,6 +353,7 @@ export default function App() {
     goalOpen ||
     mealOpen ||
     voiceAiOpen ||
+    winiePiggyOpen ||
     Boolean(postcard) ||
     Boolean(selectedCategory);
 
@@ -379,6 +395,8 @@ export default function App() {
             transactions={periodTransactions}
             cumulativeSavings={cumulativeSavings}
             dreamGoal={dreamGoal}
+            winieSavings={winieSavings}
+            winieGoal={winieGoal}
             monthlyBudget={
               periodMode === 'year' ? session.monthly_budget * 12 : session.monthly_budget
             }
@@ -390,6 +408,7 @@ export default function App() {
             onSelectZone={handleEnterZoneWorld}
             onSelectCategory={setSelectedCategory}
             onOpenGoal={() => setGoalOpen(true)}
+            onOpenWiniePiggy={() => setWiniePiggyOpen(true)}
             onEnterForest={() => setScreen('winie_forest')}
             onRegisterCapture={registerCapture}
           />
@@ -675,16 +694,26 @@ export default function App() {
                 <span>{show3DBars ? 'Tắt cột 3D' : 'Cột 3D'}</span>
               </button>
 
-              {/* Winie's Fairytale Forest shortcut (ONLY visible when Winie is active!) */}
+              {/* Winie's Fairytale Forest & Personal Piggy Bank shortcuts (ONLY visible when Winie is active!) */}
               {activeMember === 'winie' && (
-                <button
-                  type="button"
-                  onClick={() => setScreen('winie_forest')}
-                  className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md border border-emerald-400 text-xs font-extrabold active:scale-95 transition-all cursor-pointer"
-                >
-                  <Trees className="w-4 h-4" />
-                  <span>Rừng Winie</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setWiniePiggyOpen(true)}
+                    className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white shadow-md border border-pink-400 text-xs font-extrabold active:scale-95 transition-all cursor-pointer"
+                  >
+                    <PiggyBank className="w-4 h-4" />
+                    <span>Heo Winie ({formatShortVND(winieSavings)})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScreen('winie_forest')}
+                    className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md border border-emerald-400 text-xs font-extrabold active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Trees className="w-4 h-4" />
+                    <span>Rừng Winie</span>
+                  </button>
+                </>
               )}
 
               {/* Desktop-only convenience pills (hidden on <640px mobile to keep screen super clean!) */}
@@ -804,6 +833,9 @@ export default function App() {
               quickToastTimerRef.current = window.setTimeout(() => setQuickToast(null), 4500);
             }}
           />
+        )}
+        {winiePiggyOpen && (
+          <WiniePiggyBankModal open={winiePiggyOpen} onClose={() => setWiniePiggyOpen(false)} />
         )}
         {postcard && (
           <PostcardModal

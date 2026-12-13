@@ -58,6 +58,8 @@ interface World3DCanvasProps {
   transactions: Transaction[];
   cumulativeSavings: number;
   dreamGoal: DreamGoal;
+  winieSavings: number;
+  winieGoal: DreamGoal;
   monthlyBudget: number;
   selectedMonth: number;
   timeOfDay: TimeOfDay;
@@ -67,6 +69,7 @@ interface World3DCanvasProps {
   onSelectZone: (zone: ZoneId | null) => void;
   onSelectCategory: (cat: string | null) => void;
   onOpenGoal: () => void;
+  onOpenWiniePiggy: () => void;
   onEnterForest?: () => void;
   onRegisterCapture?: (fn: (() => string) | null) => void;
 }
@@ -83,6 +86,8 @@ export function World3DCanvas({
   transactions,
   cumulativeSavings,
   dreamGoal,
+  winieSavings,
+  winieGoal,
   monthlyBudget,
   selectedMonth,
   timeOfDay,
@@ -92,6 +97,7 @@ export function World3DCanvas({
   onSelectZone,
   onSelectCategory,
   onOpenGoal,
+  onOpenWiniePiggy,
   onEnterForest,
   onRegisterCapture,
 }: World3DCanvasProps) {
@@ -121,6 +127,8 @@ export function World3DCanvas({
           transactions={transactions}
           cumulativeSavings={cumulativeSavings}
           dreamGoal={dreamGoal}
+          winieSavings={winieSavings}
+          winieGoal={winieGoal}
           monthlyBudget={monthlyBudget}
           selectedMonth={selectedMonth}
           timeOfDay={timeOfDay}
@@ -128,6 +136,7 @@ export function World3DCanvas({
           ecoMode={ecoMode}
           onSelectZone={onSelectZone}
           onOpenGoal={onOpenGoal}
+          onOpenWiniePiggy={onOpenWiniePiggy}
           onEnterForest={onEnterForest}
         />
       )}

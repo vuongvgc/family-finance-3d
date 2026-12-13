@@ -48,36 +48,59 @@ async function callGeminiJson(
   responseSchema: Record<string, unknown>,
   temperature = 0.3
 ): Promise<unknown> {
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const preferredModel = process.env.GEMINI_MODEL?.trim() || 'gemini-flash-latest';
+  const candidateModels = Array.from(
+    new Set([preferredModel, 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite'])
+  );
 
-  const resp = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: systemPrompt }] },
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        temperature,
-        responseMimeType: 'application/json',
-        responseSchema,
-      },
-    }),
+  const payloadStr = JSON.stringify({
+    system_instruction: { parts: [{ text: systemPrompt }] },
+    contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+    generationConfig: {
+      temperature,
+      responseMimeType: 'application/json',
+      responseSchema,
+    },
   });
 
-  if (!resp.ok) {
-    const errText = await resp.text().catch(() => '');
-    let msg = `Gemini API lỗi (${resp.status}).`;
+  let resp: Response | null = null;
+  let lastMsg = '';
+  let lastStatus = 502;
+
+  for (const candidate of candidateModels) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      candidate
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const attempt = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payloadStr,
+    });
+
+    if (attempt.ok) {
+      resp = attempt;
+      break;
+    }
+
+    const errText = await attempt.text().catch(() => '');
+    lastStatus = attempt.status;
+    lastMsg = `Gemini API lỗi (${attempt.status}).`;
     try {
       const parsed = JSON.parse(errText) as { error?: { message?: string } };
-      if (parsed.error?.message) msg = `Gemini API: ${parsed.error.message}`;
+      if (parsed.error?.message) lastMsg = `Gemini API: ${parsed.error.message}`;
     } catch {
       // ignore
     }
-    const err = new Error(msg) as Error & { status?: number };
-    err.status = resp.status === 429 ? 429 : 502;
+
+    if (attempt.status !== 404 && attempt.status !== 400 && attempt.status !== 503) {
+      break;
+    }
+  }
+
+  if (!resp) {
+    const err = new Error(lastMsg) as Error & { status?: number };
+    err.status = lastStatus === 429 ? 429 : 502;
     throw err;
   }
 

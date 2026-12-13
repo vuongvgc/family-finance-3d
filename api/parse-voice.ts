@@ -262,7 +262,7 @@ Quy tắc phân tích QUAN TRỌNG:
 3. Xử lý ngày (date, định dạng YYYY-MM-DD):
    - Mặc định là "${today}". Nếu nói "hôm qua", "tối qua" -> trừ 1 ngày; "hôm kia" -> trừ 2 ngày.
 4. Chọn đúng member_id:
-   - Chi cho Winie (sữa, tã, học phí, đồ chơi bé) -> "winie".
+   - Chi cho Winie (sữa, tã, học phí, đồ chơi bé) hoặc tiền bỏ heo đất / lì xì / ông bà cho Winie tiết kiệm -> "winie" (và category = "savings" nếu bỏ heo / tiết kiệm cho Winie).
    - Biếu Nội -> "noi", biếu Ngoại -> "ngoai".
    - Chi chung gia đình (đi chợ, điện nước, ăn tối cả nhà) -> "family".
    - Cá nhân chồng/vợ -> "chong" / "vo", hoặc mặc định "${defaultMember}".
@@ -305,84 +305,112 @@ Quy tắc đọc ảnh hóa đơn:
       });
     }
 
-    const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const preferredModel = process.env.GEMINI_MODEL?.trim() || 'gemini-flash-latest';
+    const candidateModels = Array.from(
+      new Set([preferredModel, 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite'])
+    );
 
-    const geminiResp = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: {
-          parts: [{ text: systemPrompt }],
-        },
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'OBJECT',
-            properties: {
-              transcript: {
-                type: 'STRING',
-                description: 'Nội dung tiếng Việt nghe được từ ghi âm (hoặc văn bản gốc).',
-              },
+    const requestBody = JSON.stringify({
+      system_instruction: {
+        parts: [{ text: systemPrompt }],
+      },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            transcript: {
+              type: 'STRING',
+              description: 'Nội dung tiếng Việt nghe được từ ghi âm (hoặc văn bản gốc).',
+            },
+            items: {
+              type: 'ARRAY',
               items: {
-                type: 'ARRAY',
-                items: {
-                  type: 'OBJECT',
-                  properties: {
-                    tx_type: { type: 'STRING', enum: ['expense', 'income'] },
-                    member_id: {
-                      type: 'STRING',
-                      enum: ['family', 'chong', 'vo', 'winie', 'ngoai', 'noi'],
-                    },
-                    category: {
-                      type: 'STRING',
-                      enum: [
-                        ...Object.keys(EXPENSE_CATEGORY_TO_ZONE),
-                        ...VALID_INCOME_CATEGORIES,
-                      ],
-                    },
-                    amount: { type: 'INTEGER' },
-                    payment_method: { type: 'STRING', enum: ['cash', 'credit_card'] },
-                    note: { type: 'STRING' },
-                    date: { type: 'STRING' },
-                    needs_review: { type: 'BOOLEAN' },
+                type: 'OBJECT',
+                properties: {
+                  tx_type: { type: 'STRING', enum: ['expense', 'income'] },
+                  member_id: {
+                    type: 'STRING',
+                    enum: ['family', 'chong', 'vo', 'winie', 'ngoai', 'noi'],
                   },
-                  required: [
-                    'tx_type',
-                    'member_id',
-                    'category',
-                    'amount',
-                    'payment_method',
-                    'note',
-                    'date',
-                    'needs_review',
-                  ],
+                  category: {
+                    type: 'STRING',
+                    enum: [
+                      ...Object.keys(EXPENSE_CATEGORY_TO_ZONE),
+                      ...VALID_INCOME_CATEGORIES,
+                    ],
+                  },
+                  amount: { type: 'INTEGER' },
+                  payment_method: { type: 'STRING', enum: ['cash', 'credit_card'] },
+                  note: { type: 'STRING' },
+                  date: { type: 'STRING' },
+                  needs_review: { type: 'BOOLEAN' },
                 },
+                required: [
+                  'tx_type',
+                  'member_id',
+                  'category',
+                  'amount',
+                  'payment_method',
+                  'note',
+                  'date',
+                  'needs_review',
+                ],
               },
             },
-            required: ['transcript', 'items'],
           },
+          required: ['transcript', 'items'],
         },
-      }),
+      },
     });
 
-    if (!geminiResp.ok) {
-      const errText = await geminiResp.text().catch(() => '');
-      let errMsg = `Gemini API lỗi (${geminiResp.status}).`;
+    let geminiResp: Response | null = null;
+    let usedModel = candidateModels[0];
+    let lastErrMsg = '';
+    let lastStatus = 502;
+
+    for (const candidate of candidateModels) {
+      usedModel = candidate;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        candidate
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+      });
+
+      if (resp.ok) {
+        geminiResp = resp;
+        break;
+      }
+
+      const errText = await resp.text().catch(() => '');
+      lastStatus = resp.status;
+      lastErrMsg = `Gemini API lỗi (${resp.status}).`;
       try {
         const parsedErr = JSON.parse(errText) as { error?: { message?: string } };
         if (parsedErr.error?.message) {
-          errMsg = `Gemini API: ${parsedErr.error.message}`;
+          lastErrMsg = `Gemini API: ${parsedErr.error.message}`;
         }
       } catch {
         // ignore parse error
       }
-      return res.status(geminiResp.status === 429 ? 429 : 502).json({ error: errMsg });
+
+      // Only retry with fallback model if model is not found / deprecated / unavailable
+      if (resp.status !== 404 && resp.status !== 400 && resp.status !== 503) {
+        break;
+      }
     }
+
+    if (!geminiResp) {
+      return res.status(lastStatus === 429 ? 429 : 502).json({ error: lastErrMsg });
+    }
+
+    const model = usedModel;
 
     const geminiData = (await geminiResp.json()) as {
       candidates?: Array<{

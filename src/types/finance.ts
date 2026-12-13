@@ -367,8 +367,8 @@ export const CATEGORIES: CategoryMeta[] = [
     label: 'Rút tiết kiệm',
     color: '#0d9488',
     bgClass: 'bg-teal-100 text-teal-800',
-    forMembers: ['family', 'chong', 'vo'],
-    suggestions: ['Rút đi du lịch', 'Rút mua sắm lớn', 'Rút việc đột xuất'],
+    forMembers: ['family', 'chong', 'vo', 'winie'],
+    suggestions: ['Rút đi du lịch', 'Rút mua sắm lớn', 'Rút việc đột xuất', 'Rút heo đất mua đồ cho Winie'],
   },
   {
     id: 'debt',
@@ -669,6 +669,22 @@ export function resolveTransactionZone(
  */
 export function isSavingsCategory(category: string): boolean {
   return category === 'savings' || category === 'savings_withdraw';
+}
+
+/** Computes Winie's separate all-time piggy bank balance (deposits - withdrawals). */
+export function computeWiniePiggyBalance(transactions: Transaction[]): number {
+  return Math.max(
+    0,
+    transactions
+      .filter(
+        (t) =>
+          t.member_id === 'winie' &&
+          t.tx_type !== 'income' &&
+          t.zone !== 'income' &&
+          isSavingsCategory(t.category)
+      )
+      .reduce((s, t) => s + (t.category === 'savings_withdraw' ? -t.amount : t.amount), 0)
+  );
 }
 
 export function formatVND(amount: number): string {

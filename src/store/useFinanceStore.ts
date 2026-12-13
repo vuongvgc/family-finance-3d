@@ -357,10 +357,44 @@ export const DEFAULT_DREAM_GOAL: DreamGoal = {
   target: 15_000_000,
 };
 
+export const DEFAULT_WINIE_GOAL: DreamGoal = {
+  title: 'Quỹ tương lai của Winie',
+  target: 20_000_000,
+};
+
+const WINIE_GOAL_PREFIX = 'family-finance-winie-goal-';
+
+function loadWinieGoal(familyCode: string): DreamGoal {
+  try {
+    const raw = localStorage.getItem(`${WINIE_GOAL_PREFIX}${familyCode}`);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DreamGoal>;
+      if (parsed.target && parsed.target > 0) {
+        return {
+          title: parsed.title?.trim() || DEFAULT_WINIE_GOAL.title,
+          target: Math.round(parsed.target),
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_WINIE_GOAL };
+}
+
+function saveWinieGoal(familyCode: string, goal: DreamGoal) {
+  try {
+    localStorage.setItem(`${WINIE_GOAL_PREFIX}${familyCode}`, JSON.stringify(goal));
+  } catch {
+    // ignore
+  }
+}
+
 function loadFamilyPrefs(familyCode: string): {
   recurringTemplates: RecurringTemplate[];
   memberNames: Record<MemberId, string>;
   dreamGoal: DreamGoal;
+  winieGoal: DreamGoal;
   debtItems: DebtItem[];
   assetItems: AssetItem[];
 } {
@@ -375,6 +409,7 @@ function loadFamilyPrefs(familyCode: string): {
           parsed.dreamGoal && parsed.dreamGoal.target > 0
             ? parsed.dreamGoal
             : { ...DEFAULT_DREAM_GOAL },
+        winieGoal: loadWinieGoal(familyCode),
         debtItems: Array.isArray(parsed.debtItems) ? parsed.debtItems : [],
         assetItems: Array.isArray(parsed.assetItems) ? parsed.assetItems : [],
       };
@@ -386,6 +421,7 @@ function loadFamilyPrefs(familyCode: string): {
     recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
     memberNames: { ...DEFAULT_MEMBER_NAMES },
     dreamGoal: { ...DEFAULT_DREAM_GOAL },
+    winieGoal: loadWinieGoal(familyCode),
     debtItems: [],
     assetItems: [],
   };
@@ -475,6 +511,7 @@ interface FinanceStore {
   ecoMode: boolean;
   soundMuted: boolean;
   dreamGoal: DreamGoal;
+  winieGoal: DreamGoal;
   debtItems: DebtItem[];
   assetItems: AssetItem[];
   recurringTemplates: RecurringTemplate[];
@@ -516,6 +553,7 @@ interface FinanceStore {
   setEcoMode: (enabled: boolean) => void;
   setSoundMuted: (muted: boolean) => void;
   updateDreamGoal: (goal: DreamGoal) => void;
+  updateWinieGoal: (goal: DreamGoal) => void;
   addDebtItem: (item: Omit<DebtItem, 'id'>) => void;
   deleteDebtItem: (id: string) => void;
   payDebtItem: (id: string, amount: number, note?: string) => Promise<void>;
@@ -587,6 +625,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   ecoMode: loadEcoMode(),
   soundMuted: loadSoundMuted(),
   dreamGoal: { ...DEFAULT_DREAM_GOAL },
+  winieGoal: { ...DEFAULT_WINIE_GOAL },
   debtItems: [],
   assetItems: [],
   recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
@@ -727,6 +766,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         recurringTemplates: prefs.recurringTemplates,
         memberNames: prefs.memberNames,
         dreamGoal: prefs.dreamGoal,
+        winieGoal: prefs.winieGoal,
         debtItems: prefs.debtItems,
         assetItems: prefs.assetItems,
         showIncome: false,
@@ -1094,6 +1134,17 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       }
     }
     set({ dreamGoal: cleanGoal });
+  },
+  updateWinieGoal: (goal) => {
+    const { session } = get();
+    const cleanGoal: DreamGoal = {
+      title: goal.title.trim() || DEFAULT_WINIE_GOAL.title,
+      target: goal.target > 0 ? Math.round(goal.target) : DEFAULT_WINIE_GOAL.target,
+    };
+    if (session) {
+      saveWinieGoal(session.family_code, cleanGoal);
+    }
+    set({ winieGoal: cleanGoal });
   },
   addDebtItem: (item) => {
     const { session, recurringTemplates, memberNames, dreamGoal, debtItems, assetItems } = get();
