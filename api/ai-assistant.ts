@@ -48,7 +48,7 @@ async function callGeminiJson(
   responseSchema: Record<string, unknown>,
   temperature = 0.3
 ): Promise<unknown> {
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
