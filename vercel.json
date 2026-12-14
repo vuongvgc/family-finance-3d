@@ -1,7 +1,13 @@
 {
+  "crons": [
+    {
+      "path": "/api/send-reminders",
+      "schedule": "0 14 * * *"
+    }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!models/|assets/|manifest\\.webmanifest|sw\\.js|registerSW\\.js|icon\\.svg).*)", "destination": "/index.html" }
+    { "source": "/((?!models/|assets/|manifest\\.webmanifest|sw\\.js|registerSW\\.js|push-sw\\.js|icon\\.svg|apple-touch-icon\\.png|pwa-192\\.png|pwa-512\\.png).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

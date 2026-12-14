@@ -22,7 +22,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192.png', 'pwa-512.png'],
+      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192.png', 'pwa-512.png', 'push-sw.js'],
       manifest: {
         name: 'Đảo Chi Tiêu Gia Đình 3D',
         short_name: 'ChiTiêu 3D',
@@ -68,6 +68,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ['push-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,glb,gltf,woff2}'],
         globIgnores: [
           'models/furniture/bear.glb',

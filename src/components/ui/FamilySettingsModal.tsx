@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
   BatteryCharging,
+  Bell,
+  BellRing,
   Check,
   Copy,
   Download,
+  Loader2,
   LogOut,
+  Send,
   Settings,
   Shield,
   Volume2,
@@ -15,6 +19,13 @@ import { useShallow } from 'zustand/react/shallow';
 import { FAMILY_MEMBERS, type MemberId, type PersonMemberId } from '../../types/finance';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { exportTransactionsToCSV } from '../../lib/csvExport';
+import {
+  getPushStatus,
+  sendTestReminder,
+  subscribeDailyReminder,
+  unsubscribeDailyReminder,
+  type PushStatus,
+} from '../../lib/pushNotifications';
 
 interface FamilySettingsModalProps {
   open: boolean;
@@ -55,6 +66,9 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
   const [namesDraft, setNamesDraft] = useState<Record<MemberId, string>>(memberNames);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [pushStatus, setPushStatus] = useState<PushStatus | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMsg, setPushMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !session) return;
@@ -62,7 +76,75 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
     setBudgetStr(session.monthly_budget.toLocaleString('vi-VN'));
     setNamesDraft(memberNames);
     setSaved(false);
+    setPushMsg(null);
+    if (session.mode === 'neon' && session.token) {
+      void getPushStatus(session.token).then(setPushStatus);
+    } else {
+      setPushStatus(null);
+    }
   }, [open, session, memberNames]);
+
+  const handleTogglePush = async () => {
+    if (!session?.token || pushBusy) return;
+    setPushBusy(true);
+    setPushMsg(null);
+    try {
+      if (pushStatus?.subscribed) {
+        await unsubscribeDailyReminder(session.token);
+        setPushStatus((prev) =>
+          prev ? { ...prev, subscribed: false, endpoint: null } : prev
+        );
+        setPushMsg('Đã tắt nhắc nhở trên thiết bị này.');
+      } else {
+        const res = await subscribeDailyReminder(
+          session.token,
+          deviceMember ?? 'all',
+          pushStatus?.remindIfLogged ?? false
+        );
+        setPushStatus((prev) =>
+          prev
+            ? { ...prev, subscribed: true, permission: 'granted', endpoint: res.endpoint }
+            : prev
+        );
+        setPushMsg('✅ Đã bật nhắc nhở 21:00 mỗi tối!');
+      }
+    } catch (err) {
+      setPushMsg(err instanceof Error ? err.message : 'Không thể thay đổi thông báo.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleToggleRemindIfLogged = async () => {
+    if (!session?.token || !pushStatus?.subscribed || pushBusy) return;
+    const nextVal = !pushStatus.remindIfLogged;
+    setPushBusy(true);
+    setPushMsg(null);
+    try {
+      const res = await subscribeDailyReminder(session.token, deviceMember ?? 'all', nextVal);
+      setPushStatus((prev) =>
+        prev ? { ...prev, remindIfLogged: nextVal, endpoint: res.endpoint } : prev
+      );
+    } catch (err) {
+      setPushMsg(err instanceof Error ? err.message : 'Không cập nhật được tùy chọn.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    if (!session?.token || pushBusy) return;
+    setPushBusy(true);
+    setPushMsg(null);
+    try {
+      await sendTestReminder(session.token, pushStatus?.endpoint);
+      setPushMsg('🔔 Đã gửi thông báo thử! Kiểm tra thanh thông báo nhé.');
+    } catch (err) {
+      setPushMsg(err instanceof Error ? err.message : 'Gửi thông báo thử thất bại.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   if (!open || !session) return null;
 
@@ -237,6 +319,101 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Daily 21:00 Smart Push Notification Reminder */}
+          <div className="p-3.5 rounded-2xl bg-amber-50/75 border border-amber-200/80 space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  {pushStatus?.subscribed ? (
+                    <BellRing className="w-5 h-5" />
+                  ) : (
+                    <Bell className="w-5 h-5" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-slate-900">
+                    Nhắc ghi chi tiêu 21:00 mỗi tối
+                  </div>
+                  <p className="text-[11px] font-medium text-slate-500 leading-snug">
+                    Chỉ báo khi hôm đó chưa ghi khoản nào — chạm để mở thẳng Ghi nhanh
+                  </p>
+                </div>
+              </div>
+
+              {session.mode === 'neon' &&
+                pushStatus?.supported &&
+                pushStatus.configured &&
+                !pushStatus.needsIosPwa && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={pushStatus.subscribed}
+                    disabled={pushBusy}
+                    onClick={() => void handleTogglePush()}
+                    className={`relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+                      pushStatus.subscribed ? 'bg-amber-500' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                        pushStatus.subscribed ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                )}
+            </div>
+
+            {session.mode !== 'neon' ? (
+              <p className="text-[11px] font-semibold text-amber-800/80">
+                Cần đăng nhập chế độ Đồng bộ đám mây để nhận thông báo hằng ngày.
+              </p>
+            ) : pushStatus?.needsIosPwa ? (
+              <p className="text-[11px] font-semibold text-amber-900 bg-white/80 px-2.5 py-2 rounded-xl border border-amber-200">
+                📱 Trên iPhone: bấm <b>Chia sẻ → Thêm vào MH chính</b>, sau đó mở app từ icon ngoài màn hình chính để bật thông báo.
+              </p>
+            ) : pushStatus && !pushStatus.supported ? (
+              <p className="text-[11px] font-semibold text-slate-500">
+                Trình duyệt hiện tại chưa hỗ trợ Push Notification.
+              </p>
+            ) : pushStatus && !pushStatus.configured ? (
+              <p className="text-[11px] font-semibold text-amber-800/80">
+                Chưa cấu hình <code>VAPID_PUBLIC_KEY</code> / <code>VAPID_PRIVATE_KEY</code> trên Vercel.
+              </p>
+            ) : pushStatus?.subscribed ? (
+              <div className="space-y-2 pt-1 border-t border-amber-200/60">
+                <label className="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pushStatus.remindIfLogged}
+                    disabled={pushBusy}
+                    onChange={() => void handleToggleRemindIfLogged()}
+                    className="rounded accent-amber-600"
+                  />
+                  Vẫn gửi tổng kết 21:00 ngay cả khi hôm nay đã ghi
+                </label>
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={() => void handleTestPush()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  {pushBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  Gửi thử thông báo ngay
+                </button>
+              </div>
+            ) : null}
+
+            {pushMsg && (
+              <p className="text-[11px] font-bold text-slate-700 bg-white/80 px-2.5 py-1.5 rounded-xl border border-amber-200">
+                {pushMsg}
+              </p>
+            )}
           </div>
 
           {/* Eco / Battery Saver Mode Toggle */}

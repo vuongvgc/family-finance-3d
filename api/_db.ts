@@ -94,6 +94,25 @@ export async function ensureSchema() {
       on registration_logs (ip_hash, created_at desc)
   `;
 
+  await sql`
+    create table if not exists push_subscriptions (
+      id text primary key,
+      family_id text not null references families(id) on delete cascade,
+      member_id text not null default 'all',
+      endpoint text not null unique,
+      p256dh text not null,
+      auth text not null,
+      remind_if_logged boolean not null default false,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    )
+  `;
+
+  await sql`
+    create index if not exists idx_push_subscriptions_family
+      on push_subscriptions (family_id)
+  `;
+
   schemaInitialized = true;
 }
 
