@@ -20,6 +20,7 @@ import { computeMonthlyAwards } from '../../lib/funInsights';
 interface CharacterStage3DProps {
   activeMember: MemberFilter;
   transactions: Transaction[];
+  paused?: boolean;
   onSelectMember: (id: MemberId) => void;
 }
 
@@ -34,9 +35,11 @@ const STAGE_POSITIONS: [number, number, number][] = [
 export function CharacterStage3D({
   activeMember,
   transactions,
+  paused = false,
   onSelectMember,
 }: CharacterStage3DProps) {
   const pageVisible = usePageVisible();
+  const isPaused = !pageVisible || paused;
   const memberNames = useFinanceStore((s) => s.memberNames);
   const ecoMode = useFinanceStore((s) => s.ecoMode);
   const { topSaverId } = useMemo(
@@ -66,13 +69,13 @@ export function CharacterStage3D({
   return (
     <Canvas
       shadows
-      frameloop={!pageVisible ? 'never' : ecoMode ? 'demand' : 'always'}
+      frameloop={isPaused ? 'never' : ecoMode ? 'demand' : 'always'}
       dpr={OPTIMAL_DPR}
       gl={OPTIMAL_GL_CONFIG}
       camera={{ position: [0, 3.0, 10.2], fov: 44 }}
       className="w-full h-full touch-none"
     >
-      <CanvasPerf ecoMode={ecoMode} paused={!pageVisible} />
+      <CanvasPerf ecoMode={ecoMode} paused={isPaused} />
       <color attach="background" args={['#dbeafe']} />
       <fog attach="fog" args={['#dbeafe', 12, 24]} />
 

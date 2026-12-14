@@ -40,6 +40,7 @@ import { ZoneDetailDrawer } from './components/ui/ZoneDetailDrawer';
 import { QuickAddModal } from './components/ui/QuickAddModal';
 import { PeriodPill } from './components/ui/PeriodPill';
 import { UndoToast } from './components/ui/UndoToast';
+import { IosInstallBanner } from './components/ui/IosInstallBanner';
 import { usePageVisible } from './lib/devicePerf';
 import { computeQuickHabits, type QuickHabitPreset } from './lib/quickHabits';
 import { playCoinSound } from './lib/soundEffects';
@@ -168,6 +169,7 @@ export default function App() {
   const [quickToast, setQuickToast] = useState<{ label: string; txId: string | null } | null>(null);
   const quickToastTimerRef = useRef<number | null>(null);
   const captureFnRef = useRef<(() => string) | null>(null);
+  const shortcutHandledRef = useRef(false);
 
   const registerCapture = useCallback((fn: (() => string) | null) => {
     captureFnRef.current = fn;
@@ -183,6 +185,29 @@ export default function App() {
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
+
+  // Support deep-link shortcuts (e.g. iPhone Shortcuts / Back Tap / PWA shortcuts):
+  // /?quick=1 opens QuickAddModal immediately; /?voice=1 opens AI Voice modal.
+  useEffect(() => {
+    if (!session || shortcutHandledRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const wantsQuick = params.get('quick') === '1';
+    const wantsVoice = params.get('voice') === '1';
+    if (!wantsQuick && !wantsVoice) return;
+
+    shortcutHandledRef.current = true;
+    params.delete('quick');
+    params.delete('voice');
+    const qs = params.toString();
+    const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+
+    if (wantsVoice) {
+      setVoiceAiOpen(true);
+    } else if (wantsQuick) {
+      openQuickAdd();
+    }
+  }, [session, openQuickAdd]);
 
   // Auto-sync with Neon Cloud when switching back to the app on mobile
   useEffect(() => {
@@ -322,11 +347,65 @@ export default function App() {
     return <FamilyGate />;
   }
 
+  const handleVoiceSaved = (count: number, totalExp: number) => {
+    setQuickToast({
+      label:
+        totalExp > 0
+          ? `🎙️ AI đã lưu ${count} khoản (${formatShortVND(totalExp)})`
+          : `🎙️ AI đã lưu ${count} khoản`,
+      txId: null,
+    });
+    if (quickToastTimerRef.current) window.clearTimeout(quickToastTimerRef.current);
+    quickToastTimerRef.current = window.setTimeout(() => setQuickToast(null), 4500);
+  };
+
   if (screen === 'select_member') {
     return (
-      <Suspense fallback={<div className="w-full h-full bg-sky-100" />}>
-        <MemberSelectOverlay />
-      </Suspense>
+      <div className="relative w-full h-full overflow-hidden">
+        <Suspense fallback={<div className="w-full h-full bg-sky-100" />}>
+          <MemberSelectOverlay
+            paused={quickAddOpen || voiceAiOpen}
+            quickHabits={quickHabits}
+            onOpenQuickAdd={() => openQuickAdd()}
+            onOpenVoiceAi={() => setVoiceAiOpen(true)}
+            onOneTapHabit={(h) => void handleOneTapHabit(h)}
+          />
+        </Suspense>
+
+        {quickToast && (
+          <div className="pointer-events-none fixed top-20 inset-x-0 z-40 flex justify-center px-4">
+            <div className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-900/92 text-white shadow-xl border border-slate-700 text-xs font-bold">
+              <span>⚡ Đã ghi: {quickToast.label}</span>
+              {quickToast.txId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idToUndo = quickToast.txId;
+                    setQuickToast(null);
+                    if (idToUndo) void deleteTransaction(idToUndo);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-amber-400 text-slate-950 font-extrabold hover:bg-amber-300 cursor-pointer"
+                >
+                  Hoàn tác
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {!quickAddOpen && !voiceAiOpen && <IosInstallBanner />}
+        <QuickAddModal />
+        <Suspense fallback={null}>
+          {voiceAiOpen && (
+            <VoiceExpenseModal
+              open={voiceAiOpen}
+              onClose={() => setVoiceAiOpen(false)}
+              onSaved={handleVoiceSaved}
+            />
+          )}
+        </Suspense>
+        <UndoToast />
+      </div>
     );
   }
 
@@ -785,6 +864,7 @@ export default function App() {
       )}
 
       {/* Quick Add, Lazy Modals & Undo Delete Toast */}
+      {!quickAddOpen && !voiceAiOpen && !reportOpen && !settingsOpen && <IosInstallBanner />}
       <QuickAddModal />
       <Suspense fallback={null}>
         {reportOpen && (
@@ -821,17 +901,7 @@ export default function App() {
           <VoiceExpenseModal
             open={voiceAiOpen}
             onClose={() => setVoiceAiOpen(false)}
-            onSaved={(count, totalExp) => {
-              setQuickToast({
-                label:
-                  totalExp > 0
-                    ? `🎙️ AI đã lưu ${count} khoản (${formatShortVND(totalExp)})`
-                    : `🎙️ AI đã lưu ${count} khoản`,
-                txId: null,
-              });
-              if (quickToastTimerRef.current) window.clearTimeout(quickToastTimerRef.current);
-              quickToastTimerRef.current = window.setTimeout(() => setQuickToast(null), 4500);
-            }}
+            onSaved={handleVoiceSaved}
           />
         )}
         {winiePiggyOpen && (

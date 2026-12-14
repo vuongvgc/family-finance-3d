@@ -22,7 +22,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192.png', 'pwa-512.png'],
       manifest: {
         name: 'Đảo Chi Tiêu Gia Đình 3D',
         short_name: 'ChiTiêu 3D',
@@ -34,10 +34,36 @@ export default defineConfig({
         start_url: '/',
         icons: [
           {
+            src: 'pwa-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
+            src: 'pwa-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
             src: 'icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
+          },
+        ],
+        shortcuts: [
+          {
+            name: 'Ghi nhanh chi tiêu',
+            short_name: 'Ghi nhanh',
+            url: '/?quick=1',
+            icons: [{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png' }],
+          },
+          {
+            name: 'Kể chi tiêu bằng AI',
+            short_name: 'Ghi bằng AI',
+            url: '/?voice=1',
+            icons: [{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png' }],
           },
         ],
       },
