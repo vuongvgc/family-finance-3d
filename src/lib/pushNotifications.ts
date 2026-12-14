@@ -7,7 +7,15 @@ export interface PushStatus {
   permission: NotificationPermission | 'unsupported';
   subscribed: boolean;
   remindIfLogged: boolean;
+  budgetAlerts: boolean;
+  aiDigest: boolean;
   endpoint: string | null;
+}
+
+export interface PushPrefs {
+  remindIfLogged: boolean;
+  budgetAlerts: boolean;
+  aiDigest: boolean;
 }
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -55,6 +63,8 @@ export async function getPushStatus(token: string | undefined): Promise<PushStat
       permission: 'unsupported',
       subscribed: false,
       remindIfLogged: false,
+      budgetAlerts: true,
+      aiDigest: true,
       endpoint: null,
     };
   }
@@ -78,6 +88,8 @@ export async function getPushStatus(token: string | undefined): Promise<PushStat
       configured?: boolean;
       subscribed?: boolean;
       remind_if_logged?: boolean;
+      budget_alerts?: boolean;
+      ai_digest?: boolean;
     };
     return {
       supported: true,
@@ -86,6 +98,8 @@ export async function getPushStatus(token: string | undefined): Promise<PushStat
       permission: Notification.permission,
       subscribed: Boolean(currentEndpoint && data.subscribed),
       remindIfLogged: Boolean(data.remind_if_logged),
+      budgetAlerts: data.budget_alerts !== false,
+      aiDigest: data.ai_digest !== false,
       endpoint: currentEndpoint,
     };
   } catch {
@@ -96,6 +110,8 @@ export async function getPushStatus(token: string | undefined): Promise<PushStat
       permission: Notification.permission,
       subscribed: false,
       remindIfLogged: false,
+      budgetAlerts: true,
+      aiDigest: true,
       endpoint: currentEndpoint,
     };
   }
@@ -104,7 +120,7 @@ export async function getPushStatus(token: string | undefined): Promise<PushStat
 export async function subscribeDailyReminder(
   token: string,
   memberId: MemberFilter,
-  remindIfLogged: boolean
+  prefs: PushPrefs
 ): Promise<{ endpoint: string }> {
   if (!isWebPushSupported()) {
     throw new Error('Trình duyệt không hỗ trợ Push Notification.');
@@ -140,7 +156,9 @@ export async function subscribeDailyReminder(
     body: JSON.stringify({
       action: 'subscribe',
       member_id: memberId,
-      remind_if_logged: remindIfLogged,
+      remind_if_logged: prefs.remindIfLogged,
+      budget_alerts: prefs.budgetAlerts,
+      ai_digest: prefs.aiDigest,
       subscription: {
         endpoint: sub.endpoint,
         keys: subJson.keys,
@@ -178,7 +196,11 @@ export async function unsubscribeDailyReminder(token: string): Promise<void> {
   }
 }
 
-export async function sendTestReminder(token: string, endpoint?: string | null): Promise<void> {
+export async function sendTestReminder(
+  token: string,
+  endpoint?: string | null,
+  action: 'test' | 'test_ai' = 'test'
+): Promise<void> {
   const res = await fetch('/api/push', {
     method: 'POST',
     headers: {
@@ -186,7 +208,7 @@ export async function sendTestReminder(token: string, endpoint?: string | null):
       'x-family-token': token,
     },
     body: JSON.stringify({
-      action: 'test',
+      action,
       endpoint: endpoint || undefined,
     }),
   });

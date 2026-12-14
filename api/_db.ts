@@ -103,14 +103,32 @@ export async function ensureSchema() {
       p256dh text not null,
       auth text not null,
       remind_if_logged boolean not null default false,
+      budget_alerts boolean not null default true,
+      ai_digest boolean not null default true,
       created_at timestamptz not null default now(),
       updated_at timestamptz not null default now()
     )
   `;
 
   await sql`
+    alter table push_subscriptions
+      add column if not exists budget_alerts boolean not null default true,
+      add column if not exists ai_digest boolean not null default true
+  `;
+
+  await sql`
     create index if not exists idx_push_subscriptions_family
       on push_subscriptions (family_id)
+  `;
+
+  await sql`
+    create table if not exists push_alert_logs (
+      id text primary key,
+      family_id text not null references families(id) on delete cascade,
+      alert_key text not null,
+      created_at timestamptz not null default now(),
+      unique (family_id, alert_key)
+    )
   `;
 
   schemaInitialized = true;

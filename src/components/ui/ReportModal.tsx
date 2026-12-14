@@ -34,9 +34,15 @@ interface ReportModalProps {
   open: boolean;
   onClose: () => void;
   onCapturePostcard?: () => void;
+  initialTab?: 'overview' | 'balance' | 'search' | 'ai';
 }
 
-export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalProps) {
+export function ReportModal({
+  open,
+  onClose,
+  onCapturePostcard,
+  initialTab = 'overview',
+}: ReportModalProps) {
   const {
     session,
     transactions,
@@ -83,9 +89,15 @@ export function ReportModal({ open, onClose, onCapturePostcard }: ReportModalPro
     }))
   );
 
-  const [tab, setTab] = useState<'overview' | 'balance' | 'search' | 'ai'>('overview');
+  const [tab, setTab] = useState<'overview' | 'balance' | 'search' | 'ai'>(initialTab);
   const [query, setQuery] = useState('');
   const [searchLimit, setSearchLimit] = useState(SEARCH_PAGE_SIZE);
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
 
   // Add Asset Form State (Hùn đất, Vàng, Tiền mặt)
   const [addingAsset, setAddingAsset] = useState(false);

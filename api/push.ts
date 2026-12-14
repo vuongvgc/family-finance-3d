@@ -1,19 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'node:crypto';
-import webpush from 'web-push';
 import { ensureSchema, getSql, verifyFamilyToken } from './_db.js';
-
-function getVapidConfig() {
-  const publicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
-  const privateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
-  const subject = (process.env.VAPID_SUBJECT || 'mailto:admin@family-finance-3d.app').trim();
-  return {
-    configured: Boolean(publicKey && privateKey),
-    publicKey: publicKey || null,
-    privateKey: privateKey || null,
-    subject,
-  };
-}
+import {
+  generateAiDigestNotification,
+  getVapidConfig,
+  sendPushToSubscriptions,
+  type PushSubRow,
+} from './_push.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
@@ -32,7 +25,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await ensureSchema();
         const sql = getSql();
         const rows = await sql`
-          select member_id, remind_if_logged
+          select member_id, remind_if_logged, budget_alerts, ai_digest
           from push_subscriptions
           where family_id = ${familyId} and endpoint = ${endpoint}
           limit 1
@@ -43,6 +36,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           subscribed: rows.length > 0,
           member_id: rows[0]?.member_id ?? 'all',
           remind_if_logged: Boolean(rows[0]?.remind_if_logged),
+          budget_alerts: rows.length > 0 ? Boolean(rows[0]?.budget_alerts) : true,
+          ai_digest: rows.length > 0 ? Boolean(rows[0]?.ai_digest) : true,
         });
       }
 
@@ -64,12 +59,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await ensureSchema();
     const sql = getSql();
 
-    // POST /api/push — Subscribe, update preference, or send a test notification
+    // POST /api/push — Subscribe, update preference, or send a test / AI test notification
     if (req.method === 'POST') {
       const body = (req.body ?? {}) as {
-        action?: 'subscribe' | 'test';
+        action?: 'subscribe' | 'test' | 'test_ai';
         member_id?: string;
         remind_if_logged?: boolean;
+        budget_alerts?: boolean;
+        ai_digest?: boolean;
         endpoint?: string;
         subscription?: {
           endpoint?: string;
@@ -77,59 +74,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         };
       };
 
-      if (body.action === 'test') {
-        if (!vapid.configured || !vapid.publicKey || !vapid.privateKey) {
+      if (body.action === 'test' || body.action === 'test_ai') {
+        if (!vapid.configured) {
           return res.status(503).json({
             error: 'Chưa cấu hình VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY trên Vercel.',
           });
         }
-        webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
 
         const targetEndpoint = (body.endpoint || '').trim();
-        const rows = targetEndpoint
-          ? await sql`
-              select id, endpoint, p256dh, auth
-              from push_subscriptions
-              where family_id = ${familyId} and endpoint = ${targetEndpoint}
-              limit 1
-            `
-          : await sql`
-              select id, endpoint, p256dh, auth
-              from push_subscriptions
-              where family_id = ${familyId}
-              limit 5
-            `;
+        const rows = (
+          targetEndpoint
+            ? await sql`
+                select id, endpoint, p256dh, auth
+                from push_subscriptions
+                where family_id = ${familyId} and endpoint = ${targetEndpoint}
+                limit 1
+              `
+            : await sql`
+                select id, endpoint, p256dh, auth
+                from push_subscriptions
+                where family_id = ${familyId}
+                limit 5
+              `
+        ) as PushSubRow[];
 
         if (rows.length === 0) {
           return res.status(404).json({ error: 'Thiết bị này chưa bật thông báo.' });
         }
 
-        const payload = JSON.stringify({
-          title: '🔔 Test thông báo thành công!',
-          body: 'Từ nay 21:00 mỗi tối app sẽ nhắc bạn ghi chi tiêu nếu hôm đó chưa ghi gì.',
-          url: '/?quick=1',
-          tag: 'test-reminder',
-        });
+        const payload =
+          body.action === 'test_ai'
+            ? await generateAiDigestNotification(
+                sql,
+                familyId,
+                'weekly',
+                new Date(Date.now() + 7 * 60 * 60 * 1000)
+              )
+            : {
+                title: '🔔 Test thông báo thành công!',
+                body: 'Từ nay 21:00 mỗi tối app sẽ nhắc ghi chi tiêu, cảnh báo ngân sách 80%/100% & gửi AI đánh giá tuần/tháng.',
+                url: '/?quick=1',
+                tag: 'test-reminder',
+              };
 
-        let sent = 0;
-        for (const row of rows) {
-          try {
-            await webpush.sendNotification(
-              {
-                endpoint: String(row.endpoint),
-                keys: { p256dh: String(row.p256dh), auth: String(row.auth) },
-              },
-              payload
-            );
-            sent += 1;
-          } catch (err: unknown) {
-            const statusCode = (err as { statusCode?: number })?.statusCode;
-            if (statusCode === 404 || statusCode === 410) {
-              await sql`delete from push_subscriptions where id = ${String(row.id)}`;
-            }
-          }
-        }
-
+        const { sent } = await sendPushToSubscriptions(sql, rows, payload);
         if (sent === 0) {
           return res.status(410).json({
             error: 'Đăng ký thông báo đã hết hạn, vui lòng tắt rồi bật lại.',
@@ -148,16 +136,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const memberId = (body.member_id || 'all').trim() || 'all';
       const remindIfLogged = Boolean(body.remind_if_logged);
+      const budgetAlerts = body.budget_alerts !== false;
+      const aiDigest = body.ai_digest !== false;
 
       await sql`
-        insert into push_subscriptions (id, family_id, member_id, endpoint, p256dh, auth, remind_if_logged, updated_at)
-        values (${crypto.randomUUID()}, ${familyId}, ${memberId}, ${endpoint}, ${p256dh}, ${auth}, ${remindIfLogged}, now())
+        insert into push_subscriptions (
+          id, family_id, member_id, endpoint, p256dh, auth,
+          remind_if_logged, budget_alerts, ai_digest, updated_at
+        )
+        values (
+          ${crypto.randomUUID()}, ${familyId}, ${memberId}, ${endpoint}, ${p256dh}, ${auth},
+          ${remindIfLogged}, ${budgetAlerts}, ${aiDigest}, now()
+        )
         on conflict (endpoint) do update set
           family_id = excluded.family_id,
           member_id = excluded.member_id,
           p256dh = excluded.p256dh,
           auth = excluded.auth,
           remind_if_logged = excluded.remind_if_logged,
+          budget_alerts = excluded.budget_alerts,
+          ai_digest = excluded.ai_digest,
           updated_at = now()
       `;
 

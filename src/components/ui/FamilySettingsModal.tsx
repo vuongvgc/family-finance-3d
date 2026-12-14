@@ -11,6 +11,7 @@ import {
   Send,
   Settings,
   Shield,
+  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -96,17 +97,17 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
         );
         setPushMsg('Đã tắt nhắc nhở trên thiết bị này.');
       } else {
-        const res = await subscribeDailyReminder(
-          session.token,
-          deviceMember ?? 'all',
-          pushStatus?.remindIfLogged ?? false
-        );
+        const res = await subscribeDailyReminder(session.token, deviceMember ?? 'all', {
+          remindIfLogged: pushStatus?.remindIfLogged ?? false,
+          budgetAlerts: pushStatus?.budgetAlerts ?? true,
+          aiDigest: pushStatus?.aiDigest ?? true,
+        });
         setPushStatus((prev) =>
           prev
             ? { ...prev, subscribed: true, permission: 'granted', endpoint: res.endpoint }
             : prev
         );
-        setPushMsg('✅ Đã bật nhắc nhở 21:00 mỗi tối!');
+        setPushMsg('✅ Đã bật thông báo thông minh trên thiết bị này!');
       }
     } catch (err) {
       setPushMsg(err instanceof Error ? err.message : 'Không thể thay đổi thông báo.');
@@ -115,15 +116,20 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
     }
   };
 
-  const handleToggleRemindIfLogged = async () => {
+  const handleTogglePushPref = async (key: 'remindIfLogged' | 'budgetAlerts' | 'aiDigest') => {
     if (!session?.token || !pushStatus?.subscribed || pushBusy) return;
-    const nextVal = !pushStatus.remindIfLogged;
+    const nextPrefs = {
+      remindIfLogged:
+        key === 'remindIfLogged' ? !pushStatus.remindIfLogged : pushStatus.remindIfLogged,
+      budgetAlerts: key === 'budgetAlerts' ? !pushStatus.budgetAlerts : pushStatus.budgetAlerts,
+      aiDigest: key === 'aiDigest' ? !pushStatus.aiDigest : pushStatus.aiDigest,
+    };
     setPushBusy(true);
     setPushMsg(null);
     try {
-      const res = await subscribeDailyReminder(session.token, deviceMember ?? 'all', nextVal);
+      const res = await subscribeDailyReminder(session.token, deviceMember ?? 'all', nextPrefs);
       setPushStatus((prev) =>
-        prev ? { ...prev, remindIfLogged: nextVal, endpoint: res.endpoint } : prev
+        prev ? { ...prev, ...nextPrefs, endpoint: res.endpoint } : prev
       );
     } catch (err) {
       setPushMsg(err instanceof Error ? err.message : 'Không cập nhật được tùy chọn.');
@@ -132,13 +138,17 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
     }
   };
 
-  const handleTestPush = async () => {
+  const handleTestPush = async (action: 'test' | 'test_ai' = 'test') => {
     if (!session?.token || pushBusy) return;
     setPushBusy(true);
     setPushMsg(null);
     try {
-      await sendTestReminder(session.token, pushStatus?.endpoint);
-      setPushMsg('🔔 Đã gửi thông báo thử! Kiểm tra thanh thông báo nhé.');
+      await sendTestReminder(session.token, pushStatus?.endpoint, action);
+      setPushMsg(
+        action === 'test_ai'
+          ? '🤖 Đã gửi thử thông báo AI đánh giá chi tiêu! Kiểm tra thanh thông báo nhé.'
+          : '🔔 Đã gửi thông báo thử! Kiểm tra thanh thông báo nhé.'
+      );
     } catch (err) {
       setPushMsg(err instanceof Error ? err.message : 'Gửi thông báo thử thất bại.');
     } finally {
@@ -334,10 +344,10 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold text-slate-900">
-                    Nhắc ghi chi tiêu 21:00 mỗi tối
+                    Thông báo thông minh (21:00 & AI)
                   </div>
                   <p className="text-[11px] font-medium text-slate-500 leading-snug">
-                    Chỉ báo khi hôm đó chưa ghi khoản nào — chạm để mở thẳng Ghi nhanh
+                    Nhắc ghi chi tiêu, cảnh báo 80%/100% ngân sách & AI tổng kết tuần/tháng
                   </p>
                 </div>
               </div>
@@ -382,30 +392,65 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
                 Chưa cấu hình <code>VAPID_PUBLIC_KEY</code> / <code>VAPID_PRIVATE_KEY</code> trên Vercel.
               </p>
             ) : pushStatus?.subscribed ? (
-              <div className="space-y-2 pt-1 border-t border-amber-200/60">
+              <div className="space-y-2 pt-1.5 border-t border-amber-200/60">
+                <label className="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pushStatus.aiDigest}
+                    disabled={pushBusy}
+                    onChange={() => void handleTogglePushPref('aiDigest')}
+                    className="rounded accent-amber-600"
+                  />
+                  🤖 AI đánh giá chi tiêu tối Chủ nhật & cuối tháng
+                </label>
+                <label className="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pushStatus.budgetAlerts}
+                    disabled={pushBusy}
+                    onChange={() => void handleTogglePushPref('budgetAlerts')}
+                    className="rounded accent-amber-600"
+                  />
+                  ⚠️ Cảnh báo ngay khi chạm 80% / 100% ngân sách tháng
+                </label>
                 <label className="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={pushStatus.remindIfLogged}
                     disabled={pushBusy}
-                    onChange={() => void handleToggleRemindIfLogged()}
+                    onChange={() => void handleTogglePushPref('remindIfLogged')}
                     className="rounded accent-amber-600"
                   />
-                  Vẫn gửi tổng kết 21:00 ngay cả khi hôm nay đã ghi
+                  📊 Vẫn gửi tổng kết 21:00 ngay cả khi hôm nay đã ghi
                 </label>
-                <button
-                  type="button"
-                  disabled={pushBusy}
-                  onClick={() => void handleTestPush()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
-                >
-                  {pushBusy ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Send className="w-3.5 h-3.5" />
-                  )}
-                  Gửi thử thông báo ngay
-                </button>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={() => void handleTestPush('test')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
+                  >
+                    {pushBusy ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    Gửi thử nhắc nhở
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={() => void handleTestPush('test_ai')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
+                  >
+                    {pushBusy ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    Gửi thử AI đánh giá
+                  </button>
+                </div>
               </div>
             ) : null}
 

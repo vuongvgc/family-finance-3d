@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'node:crypto';
 import { ensureSchema, getSql, verifyFamilyToken } from './_db.js';
+import { checkAndSendBudgetAlert } from './_push.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
@@ -61,6 +62,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         values (${id}, ${familyId}, ${txType}, ${paymentMethod}, ${body.member_id}, ${body.zone}, ${body.category}, ${amount}, ${note}, ${spentAt})
       `;
 
+      // Real-time 80% / 100% monthly budget alert (non-blocking on error)
+      try {
+        await checkAndSendBudgetAlert(sql, familyId, txType, body.category, spentAt);
+      } catch (alertErr) {
+        console.error('[api/transactions] budget alert error:', alertErr);
+      }
+
       return res.status(201).json({
         transaction: {
           id,
@@ -117,6 +125,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             spent_at = ${spentAt}
         where id = ${body.id} and family_id = ${familyId}
       `;
+
+      try {
+        await checkAndSendBudgetAlert(sql, familyId, txType, body.category, spentAt);
+      } catch (alertErr) {
+        console.error('[api/transactions] budget alert error:', alertErr);
+      }
 
       return res.status(200).json({
         transaction: {

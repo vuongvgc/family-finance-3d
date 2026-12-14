@@ -158,6 +158,7 @@ export default function App() {
   const [reportOpen, setReportOpen] = useState(false);
   const [recurringOpen, setRecurringOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reportInitialTab, setReportInitialTab] = useState<'overview' | 'ai'>('overview');
   const [goalOpen, setGoalOpen] = useState(false);
   const [mealOpen, setMealOpen] = useState(false);
   const [voiceAiOpen, setVoiceAiOpen] = useState(false);
@@ -186,23 +187,29 @@ export default function App() {
     void hydrate();
   }, [hydrate]);
 
-  // Support deep-link shortcuts (e.g. iPhone Shortcuts / Back Tap / PWA shortcuts):
-  // /?quick=1 opens QuickAddModal immediately; /?voice=1 opens AI Voice modal.
+  // Support deep-link shortcuts (e.g. iPhone Shortcuts / Back Tap / PWA shortcuts / Push notifications):
+  // /?quick=1 opens QuickAddModal; /?voice=1 opens AI Voice modal; /?report=ai or /?report=overview opens ReportModal.
   useEffect(() => {
     if (!session || shortcutHandledRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const wantsQuick = params.get('quick') === '1';
     const wantsVoice = params.get('voice') === '1';
-    if (!wantsQuick && !wantsVoice) return;
+    const reportParam = params.get('report');
+    const wantsReport = reportParam === 'ai' || reportParam === 'overview';
+    if (!wantsQuick && !wantsVoice && !wantsReport) return;
 
     shortcutHandledRef.current = true;
     params.delete('quick');
     params.delete('voice');
+    params.delete('report');
     const qs = params.toString();
     const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
     window.history.replaceState({}, '', cleanUrl);
 
-    if (wantsVoice) {
+    if (wantsReport) {
+      setReportInitialTab(reportParam === 'ai' ? 'ai' : 'overview');
+      setReportOpen(true);
+    } else if (wantsVoice) {
       setVoiceAiOpen(true);
     } else if (wantsQuick) {
       openQuickAdd();
@@ -364,7 +371,7 @@ export default function App() {
       <div className="relative w-full h-full overflow-hidden">
         <Suspense fallback={<div className="w-full h-full bg-sky-100" />}>
           <MemberSelectOverlay
-            paused={quickAddOpen || voiceAiOpen}
+            paused={quickAddOpen || voiceAiOpen || reportOpen}
             quickHabits={quickHabits}
             onOpenQuickAdd={() => openQuickAdd()}
             onOpenVoiceAi={() => setVoiceAiOpen(true)}
@@ -393,9 +400,19 @@ export default function App() {
           </div>
         )}
 
-        {!quickAddOpen && !voiceAiOpen && <IosInstallBanner />}
+        {!quickAddOpen && !voiceAiOpen && !reportOpen && <IosInstallBanner />}
         <QuickAddModal />
         <Suspense fallback={null}>
+          {reportOpen && (
+            <ReportModal
+              open={reportOpen}
+              initialTab={reportInitialTab}
+              onClose={() => {
+                setReportOpen(false);
+                setReportInitialTab('overview');
+              }}
+            />
+          )}
           {voiceAiOpen && (
             <VoiceExpenseModal
               open={voiceAiOpen}
@@ -870,7 +887,11 @@ export default function App() {
         {reportOpen && (
           <ReportModal
             open={reportOpen}
-            onClose={() => setReportOpen(false)}
+            initialTab={reportInitialTab}
+            onClose={() => {
+              setReportOpen(false);
+              setReportInitialTab('overview');
+            }}
             onCapturePostcard={() => void handleCapturePostcard()}
           />
         )}
