@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import type { getSql } from './_db.js';
 
 export type SqlClient = ReturnType<typeof getSql>;
