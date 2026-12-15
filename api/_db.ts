@@ -49,7 +49,8 @@ export async function ensureSchema() {
       add column if not exists dream_goal jsonb not null default '{"title":"Chuyến đi chơi cả nhà","target":15000000}'::jsonb,
       add column if not exists debt_items jsonb not null default '[]'::jsonb,
       add column if not exists asset_items jsonb not null default '[]'::jsonb,
-      add column if not exists maintenance_items jsonb not null default '[]'::jsonb
+      add column if not exists maintenance_items jsonb not null default '[]'::jsonb,
+      add column if not exists important_events jsonb not null default '[]'::jsonb
   `;
 
   await sql`

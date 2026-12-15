@@ -1,3 +1,5 @@
+import { convertLunar2Solar, convertSolar2Lunar } from '../lib/lunarCalendar';
+
 export type PersonMemberId = 'chong' | 'vo' | 'winie' | 'ngoai' | 'noi';
 export type MemberId = 'family' | PersonMemberId;
 export type MemberFilter = MemberId | 'all';
@@ -1020,4 +1022,270 @@ export function getMaintenanceStatus(
   if (diffDays < 0) return { status: 'overdue', daysLeft: diffDays };
   if (diffDays <= remindDays) return { status: 'due_soon', daysLeft: diffDays };
   return { status: 'ok', daysLeft: diffDays };
+}
+
+// ============================================================================
+// Important Family Events & Anniversaries (Solar & Vietnamese Lunar)
+// ============================================================================
+
+export type ImportantEventCategory = 'birthday' | 'anniversary' | 'memorial' | 'health' | 'other';
+export type EventCalendarType = 'solar' | 'lunar';
+
+export interface ImportantEvent {
+  id: string;
+  title: string;
+  category: ImportantEventCategory;
+  calendar: EventCalendarType;
+  day: number; // 1 - 31
+  month: number; // 1 - 12
+  start_year?: number; // Birth year, anniversary year, or exact year for one-time event
+  repeat_yearly: boolean;
+  remind_before_days: number;
+  estimated_budget?: number;
+  note?: string;
+}
+
+export const IMPORTANT_EVENT_META: Record<
+  ImportantEventCategory,
+  {
+    label: string;
+    emoji: string;
+    color: string;
+    bgClass: string;
+    defaultCalendar: EventCalendarType;
+    defaultRemindDays: number;
+    defaultZone: ZoneId;
+    defaultExpenseCategory: string;
+  }
+> = {
+  birthday: {
+    label: 'Sinh nhật',
+    emoji: '🎂',
+    color: '#ec4899',
+    bgClass: 'bg-pink-100 text-pink-800',
+    defaultCalendar: 'solar',
+    defaultRemindDays: 7,
+    defaultZone: 'shopping',
+    defaultExpenseCategory: 'shop_gifts',
+  },
+  anniversary: {
+    label: 'Kỷ niệm',
+    emoji: '💕',
+    color: '#f43f5e',
+    bgClass: 'bg-rose-100 text-rose-800',
+    defaultCalendar: 'solar',
+    defaultRemindDays: 7,
+    defaultZone: 'daily',
+    defaultExpenseCategory: 'travel_dining',
+  },
+  memorial: {
+    label: 'Đám giỗ',
+    emoji: '🕯️',
+    color: '#d97706',
+    bgClass: 'bg-amber-100 text-amber-800',
+    defaultCalendar: 'lunar',
+    defaultRemindDays: 7,
+    defaultZone: 'home',
+    defaultExpenseCategory: 'food',
+  },
+  health: {
+    label: 'Tiêm ngừa / Khám',
+    emoji: '💉',
+    color: '#0d9488',
+    bgClass: 'bg-teal-100 text-teal-800',
+    defaultCalendar: 'solar',
+    defaultRemindDays: 3,
+    defaultZone: 'daily',
+    defaultExpenseCategory: 'health_care',
+  },
+  other: {
+    label: 'Sự kiện khác',
+    emoji: '📅',
+    color: '#6366f1',
+    bgClass: 'bg-indigo-100 text-indigo-800',
+    defaultCalendar: 'solar',
+    defaultRemindDays: 7,
+    defaultZone: 'home',
+    defaultExpenseCategory: 'food',
+  },
+};
+
+export const DEFAULT_FAMILY_EVENTS: ImportantEvent[] = [
+  {
+    id: 'evt-sn-chong',
+    title: 'Sinh nhật Chồng',
+    category: 'birthday',
+    calendar: 'solar',
+    day: 20,
+    month: 3,
+    start_year: 1996,
+    repeat_yearly: true,
+    remind_before_days: 7,
+  },
+  {
+    id: 'evt-sn-vo',
+    title: 'Sinh nhật Vợ',
+    category: 'birthday',
+    calendar: 'solar',
+    day: 24,
+    month: 3,
+    start_year: 1996,
+    repeat_yearly: true,
+    remind_before_days: 7,
+  },
+  {
+    id: 'evt-sn-winie',
+    title: 'Sinh nhật Winie',
+    category: 'birthday',
+    calendar: 'solar',
+    day: 16,
+    month: 7,
+    start_year: 2023,
+    repeat_yearly: true,
+    remind_before_days: 7,
+  },
+  {
+    id: 'evt-sn-noi',
+    title: 'Sinh nhật Bà Nội',
+    category: 'birthday',
+    calendar: 'solar',
+    day: 23,
+    month: 3,
+    start_year: 1978,
+    repeat_yearly: true,
+    remind_before_days: 7,
+  },
+  {
+    id: 'evt-sn-utmy',
+    title: 'Sinh nhật Út My',
+    category: 'birthday',
+    calendar: 'solar',
+    day: 23,
+    month: 7,
+    start_year: 1998,
+    repeat_yearly: true,
+    remind_before_days: 7,
+  },
+  {
+    id: 'evt-sn-ngoai',
+    title: 'Sinh nhật Bà Ngoại',
+    category: 'birthday',
+    calendar: 'solar',
+    day: 17,
+    month: 12,
+    start_year: 1972,
+    repeat_yearly: true,
+    remind_before_days: 7,
+  },
+  {
+    id: 'evt-kn-quennhau',
+    title: 'Kỷ niệm ngày quen nhau',
+    category: 'anniversary',
+    calendar: 'solar',
+    day: 21,
+    month: 12,
+    start_year: 2018,
+    repeat_yearly: true,
+    remind_before_days: 7,
+    note: 'Chồng & Vợ yêu nhau từ 21/12/2018',
+  },
+  {
+    id: 'evt-kn-ngaycuoi',
+    title: 'Kỷ niệm ngày cưới',
+    category: 'anniversary',
+    calendar: 'solar',
+    day: 8,
+    month: 1,
+    start_year: 2021,
+    repeat_yearly: true,
+    remind_before_days: 7,
+    note: 'Ngày cưới 08/01/2021',
+  },
+];
+
+export interface EventOccurrenceInfo {
+  nextDateStr: string; // YYYY-MM-DD (solar)
+  daysLeft: number; // < 0 only for past non-repeating events
+  status: 'today' | 'soon' | 'upcoming' | 'past';
+  milestoneYears?: number; // age or anniversary years on that occurrence
+  solarLabel: string; // DD/MM/YYYY
+  lunarLabel?: string; // DD/MM ÂL
+}
+
+function toUtcDateMs(year: number, month: number, day: number): number {
+  const maxDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return Date.UTC(year, month - 1, Math.min(day, maxDay));
+}
+
+function formatYmd(year: number, month: number, day: number): string {
+  const maxDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const clamped = Math.min(day, maxDay);
+  return `${year}-${String(month).padStart(2, '0')}-${String(clamped).padStart(2, '0')}`;
+}
+
+export function getImportantEventOccurrence(
+  evt: ImportantEvent,
+  todayStr: string = getTodayDateStr()
+): EventOccurrenceInfo {
+  const [ty, tm, td] = todayStr.split('-').map(Number);
+  const todayMs = Date.UTC(ty, tm - 1, td);
+  const remindDays = Math.max(1, Number(evt.remind_before_days) || 7);
+
+  let targetYear = ty;
+  let targetMonth = evt.month;
+  let targetDay = evt.day;
+  let lunarLabel: string | undefined;
+
+  if (evt.calendar === 'lunar') {
+    lunarLabel = `${String(evt.day).padStart(2, '0')}/${String(evt.month).padStart(2, '0')} ÂL`;
+    const todayLunar = convertSolar2Lunar(td, tm, ty, 7);
+
+    if (!evt.repeat_yearly && evt.start_year) {
+      const s = convertLunar2Solar(evt.day, evt.month, evt.start_year, false, 7);
+      targetYear = s.year;
+      targetMonth = s.month;
+      targetDay = s.day;
+    } else {
+      // Find earliest lunar year whose solar equivalent is >= today
+      let chosen = convertLunar2Solar(evt.day, evt.month, todayLunar.year, false, 7);
+      if (toUtcDateMs(chosen.year, chosen.month, chosen.day) < todayMs) {
+        chosen = convertLunar2Solar(evt.day, evt.month, todayLunar.year + 1, false, 7);
+      }
+      targetYear = chosen.year;
+      targetMonth = chosen.month;
+      targetDay = chosen.day;
+    }
+  } else {
+    // Solar calendar
+    if (!evt.repeat_yearly && evt.start_year) {
+      targetYear = evt.start_year;
+    } else {
+      const thisYearMs = toUtcDateMs(ty, evt.month, evt.day);
+      targetYear = thisYearMs >= todayMs ? ty : ty + 1;
+    }
+  }
+
+  const targetMs = toUtcDateMs(targetYear, targetMonth, targetDay);
+  const daysLeft = Math.round((targetMs - todayMs) / 86_400_000);
+  const nextDateStr = formatYmd(targetYear, targetMonth, targetDay);
+  const solarLabel = formatDateVN(nextDateStr);
+
+  const milestoneYears =
+    evt.repeat_yearly && evt.start_year && targetYear > evt.start_year
+      ? targetYear - evt.start_year
+      : undefined;
+
+  let status: EventOccurrenceInfo['status'] = 'upcoming';
+  if (daysLeft < 0) status = 'past';
+  else if (daysLeft === 0) status = 'today';
+  else if (daysLeft <= remindDays) status = 'soon';
+
+  return {
+    nextDateStr,
+    daysLeft,
+    status,
+    milestoneYears,
+    solarLabel,
+    lunarLabel,
+  };
 }

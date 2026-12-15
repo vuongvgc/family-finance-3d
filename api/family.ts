@@ -121,7 +121,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (body.action === 'join') {
         const rows = await sql`
-          select id, family_code, family_name, pin_hash, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items, failed_attempts, locked_until
+          select id, family_code, family_name, pin_hash, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items, important_events, failed_attempts, locked_until
           from families
           where family_code = ${cleanCode}
           limit 1
@@ -194,6 +194,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             debt_items: fam.debt_items ?? [],
             asset_items: fam.asset_items ?? [],
             maintenance_items: fam.maintenance_items ?? [],
+            important_events: fam.important_events ?? [],
           },
           transactions: txs.map((t) => ({
             ...t,
@@ -214,7 +215,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const rows = await sql`
-        select id, family_code, family_name, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items
+        select id, family_code, family_name, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items, important_events
         from families
         where id = ${familyId}
         limit 1
@@ -243,6 +244,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           debt_items: fam.debt_items ?? [],
           asset_items: fam.asset_items ?? [],
           maintenance_items: fam.maintenance_items ?? [],
+          important_events: fam.important_events ?? [],
         },
         transactions: txs.map((t) => ({
           ...t,
@@ -268,10 +270,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         debt_items?: unknown[];
         asset_items?: unknown[];
         maintenance_items?: unknown[];
+        important_events?: unknown[];
       };
 
       const rows = await sql`
-        select family_name, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items
+        select family_name, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items, important_events
         from families
         where id = ${familyId}
         limit 1
@@ -298,6 +301,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const nextMaintenance = JSON.stringify(
         body.maintenance_items ?? cur.maintenance_items ?? []
       );
+      const nextEvents = JSON.stringify(body.important_events ?? cur.important_events ?? []);
 
       await sql`
         update families
@@ -308,7 +312,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             dream_goal = ${nextGoal}::jsonb,
             debt_items = ${nextDebts}::jsonb,
             asset_items = ${nextAssets}::jsonb,
-            maintenance_items = ${nextMaintenance}::jsonb
+            maintenance_items = ${nextMaintenance}::jsonb,
+            important_events = ${nextEvents}::jsonb
         where id = ${familyId}
       `;
 

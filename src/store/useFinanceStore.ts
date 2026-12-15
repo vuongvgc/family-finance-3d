@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import {
+  DEFAULT_FAMILY_EVENTS,
   FAMILY_MEMBERS,
+  IMPORTANT_EVENT_META,
   MAINTENANCE_CATEGORY_META,
   ZONES,
   addMonthsToDateStr,
@@ -10,6 +12,7 @@ import {
   type DreamGoal,
   type FamilySession,
   type GoldPriceQuote,
+  type ImportantEvent,
   type MaintenanceItem,
   type MemberFilter,
   type MemberId,
@@ -404,6 +407,7 @@ function loadFamilyPrefs(familyCode: string): {
   debtItems: DebtItem[];
   assetItems: AssetItem[];
   maintenanceItems: MaintenanceItem[];
+  importantEvents: ImportantEvent[];
 } {
   try {
     const raw = localStorage.getItem(`${FAMILY_PREFS_PREFIX}${familyCode}`);
@@ -420,6 +424,10 @@ function loadFamilyPrefs(familyCode: string): {
         debtItems: Array.isArray(parsed.debtItems) ? parsed.debtItems : [],
         assetItems: Array.isArray(parsed.assetItems) ? parsed.assetItems : [],
         maintenanceItems: Array.isArray(parsed.maintenanceItems) ? parsed.maintenanceItems : [],
+        importantEvents:
+          Array.isArray(parsed.importantEvents) && parsed.importantEvents.length > 0
+            ? parsed.importantEvents
+            : DEFAULT_FAMILY_EVENTS,
       };
     }
   } catch {
@@ -433,6 +441,7 @@ function loadFamilyPrefs(familyCode: string): {
     debtItems: [],
     assetItems: [],
     maintenanceItems: [],
+    importantEvents: DEFAULT_FAMILY_EVENTS,
   };
 }
 
@@ -445,6 +454,7 @@ function saveFamilyPrefs(
     debtItems?: DebtItem[];
     assetItems?: AssetItem[];
     maintenanceItems?: MaintenanceItem[];
+    importantEvents?: ImportantEvent[];
   }
 ) {
   let existing: Record<string, unknown> = {};
@@ -535,6 +545,7 @@ interface FinanceStore {
   debtItems: DebtItem[];
   assetItems: AssetItem[];
   maintenanceItems: MaintenanceItem[];
+  importantEvents: ImportantEvent[];
   goldPrices: Record<string, GoldPriceQuote>;
   goldPricesUpdatedAt: string | null;
   goldPricesLoading: boolean;
@@ -601,6 +612,9 @@ interface FinanceStore {
       paymentMethod?: PaymentMethod;
     }
   ) => Promise<void>;
+  addImportantEvent: (event: Omit<ImportantEvent, 'id'>) => void;
+  updateImportantEvent: (id: string, patch: Partial<Omit<ImportantEvent, 'id'>>) => void;
+  deleteImportantEvent: (id: string) => void;
   loadGoldPrices: (forceSync?: boolean) => Promise<void>;
   openQuickAdd: (preset?: {
     tx_type?: TransactionType;
@@ -702,6 +716,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   debtItems: [],
   assetItems: [],
   maintenanceItems: [],
+  importantEvents: DEFAULT_FAMILY_EVENTS,
   goldPrices: initialGoldCache.prices,
   goldPricesUpdatedAt: initialGoldCache.updatedAt,
   goldPricesLoading: false,
@@ -749,6 +764,11 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           token: saved.token,
         };
         localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(syncedSession));
+        if (!Array.isArray(res.family.important_events) || res.family.important_events.length === 0) {
+          void neonUpdateFamily(saved.token, { important_events: DEFAULT_FAMILY_EVENTS }).catch(
+            () => {}
+          );
+        }
         const devMember = get().deviceMember;
         set({
           session: syncedSession,
@@ -767,6 +787,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           maintenanceItems: Array.isArray(res.family.maintenance_items)
             ? res.family.maintenance_items
             : [],
+          importantEvents:
+            Array.isArray(res.family.important_events) && res.family.important_events.length > 0
+              ? res.family.important_events
+              : DEFAULT_FAMILY_EVENTS,
           showIncome: false,
           activeMember: devMember ?? 'all',
           screen: devMember ? 'island' : 'select_member',
@@ -852,6 +876,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         debtItems: prefs.debtItems,
         assetItems: prefs.assetItems,
         maintenanceItems: prefs.maintenanceItems,
+        importantEvents: prefs.importantEvents,
         showIncome: false,
         activeMember: devMember ?? 'all',
         screen: devMember ? 'island' : 'select_member',
@@ -883,6 +908,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         maintenanceItems: Array.isArray(res.family.maintenance_items)
           ? res.family.maintenance_items
           : get().maintenanceItems,
+        importantEvents:
+          Array.isArray(res.family.important_events) && res.family.important_events.length > 0
+            ? res.family.important_events
+            : get().importantEvents,
       });
     } catch {
       // silent background sync failure (e.g. offline)
@@ -928,6 +957,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           maintenanceItems: Array.isArray(res.family.maintenance_items)
             ? res.family.maintenance_items
             : [],
+          importantEvents:
+            Array.isArray(res.family.important_events) && res.family.important_events.length > 0
+              ? res.family.important_events
+              : DEFAULT_FAMILY_EVENTS,
           showIncome: false,
           screen: 'select_member',
           activeMember: 'all',
@@ -1553,6 +1586,74 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         spent_at: new Date(`${doneAt}T12:00:00`).toISOString(),
       });
     }
+  },
+  addImportantEvent: (evt) => {
+    const { session, importantEvents } = get();
+    const meta = IMPORTANT_EVENT_META[evt.category] ?? IMPORTANT_EVENT_META.other;
+    const nextEvt: ImportantEvent = {
+      id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: evt.title.trim() || 'Sự kiện gia đình',
+      category: evt.category,
+      calendar: evt.calendar || meta.defaultCalendar,
+      day: Math.max(1, Math.min(31, Math.round(evt.day || 1))),
+      month: Math.max(1, Math.min(12, Math.round(evt.month || 1))),
+      start_year:
+        evt.start_year && evt.start_year > 1900 ? Math.round(evt.start_year) : undefined,
+      repeat_yearly: evt.repeat_yearly !== false,
+      remind_before_days: Math.max(1, Math.round(evt.remind_before_days || meta.defaultRemindDays)),
+      estimated_budget:
+        evt.estimated_budget && evt.estimated_budget > 0
+          ? Math.round(evt.estimated_budget)
+          : undefined,
+      note: evt.note?.trim() || undefined,
+    };
+    const nextList = [nextEvt, ...importantEvents];
+    if (session) {
+      saveFamilyPrefs(session.family_code, { importantEvents: nextList });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { important_events: nextList }).catch(() => {});
+      }
+    }
+    set({ importantEvents: nextList });
+  },
+  updateImportantEvent: (id, patch) => {
+    const { session, importantEvents } = get();
+    const nextList = importantEvents.map((e) => {
+      if (e.id !== id) return e;
+      return {
+        ...e,
+        ...patch,
+        title: (patch.title ?? e.title).trim() || e.title,
+        day:
+          patch.day !== undefined ? Math.max(1, Math.min(31, Math.round(patch.day))) : e.day,
+        month:
+          patch.month !== undefined
+            ? Math.max(1, Math.min(12, Math.round(patch.month)))
+            : e.month,
+        remind_before_days: Math.max(
+          1,
+          Math.round(patch.remind_before_days ?? e.remind_before_days ?? 7)
+        ),
+      };
+    });
+    if (session) {
+      saveFamilyPrefs(session.family_code, { importantEvents: nextList });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { important_events: nextList }).catch(() => {});
+      }
+    }
+    set({ importantEvents: nextList });
+  },
+  deleteImportantEvent: (id) => {
+    const { session, importantEvents } = get();
+    const nextList = importantEvents.filter((e) => e.id !== id);
+    if (session) {
+      saveFamilyPrefs(session.family_code, { importantEvents: nextList });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { important_events: nextList }).catch(() => {});
+      }
+    }
+    set({ importantEvents: nextList });
   },
   loadGoldPrices: async (forceSync = false) => {
     set({ goldPricesLoading: true, goldPricesError: null });

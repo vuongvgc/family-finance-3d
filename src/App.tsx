@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   Bike,
+  Cake,
   Camera,
   Car,
   Dices,
@@ -48,13 +49,16 @@ import { playCoinSound } from './lib/soundEffects';
 import {
   COMMON_MEMBER,
   FAMILY_MEMBERS,
+  IMPORTANT_EVENT_META,
   ZONES,
   computeWiniePiggyBalance,
   formatDateVN,
   formatShortVND,
   formatVND,
+  getImportantEventOccurrence,
   getMaintenanceStatus,
   isSavingsCategory,
+  type ImportantEvent,
   type ZoneId,
 } from './types/finance';
 
@@ -73,6 +77,11 @@ const RecurringModal = lazy(() =>
 );
 const MaintenanceModal = lazy(() =>
   import('./components/ui/MaintenanceModal').then((m) => ({ default: m.MaintenanceModal }))
+);
+const ImportantEventsModal = lazy(() =>
+  import('./components/ui/ImportantEventsModal').then((m) => ({
+    default: m.ImportantEventsModal,
+  }))
 );
 const FamilySettingsModal = lazy(() =>
   import('./components/ui/FamilySettingsModal').then((m) => ({ default: m.FamilySettingsModal }))
@@ -116,6 +125,7 @@ export default function App() {
     memberNames,
     recurringTemplates,
     maintenanceItems,
+    importantEvents,
     quickAddOpen,
     transactions,
     hydrate,
@@ -146,6 +156,7 @@ export default function App() {
       memberNames: s.memberNames,
       recurringTemplates: s.recurringTemplates,
       maintenanceItems: s.maintenanceItems,
+      importantEvents: s.importantEvents,
       quickAddOpen: s.quickAddOpen,
       transactions: s.transactions,
       hydrate: s.hydrate,
@@ -166,6 +177,7 @@ export default function App() {
   const [reportOpen, setReportOpen] = useState(false);
   const [recurringOpen, setRecurringOpen] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+  const [eventsOpen, setEventsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportInitialTab, setReportInitialTab] = useState<'overview' | 'ai'>('overview');
   const [goalOpen, setGoalOpen] = useState(false);
@@ -175,6 +187,7 @@ export default function App() {
   const [postcard, setPostcard] = useState<{ dataUrl: string; blob: Blob | null } | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [maintReminderDismissed, setMaintReminderDismissed] = useState(false);
+  const [eventReminderDismissed, setEventReminderDismissed] = useState(false);
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
   const [show3DBars, setShow3DBars] = useState(false);
   const [quickToast, setQuickToast] = useState<{ label: string; txId: string | null } | null>(null);
@@ -206,20 +219,24 @@ export default function App() {
     const wantsQuick = params.get('quick') === '1';
     const wantsVoice = params.get('voice') === '1';
     const wantsMaintenance = params.get('maintenance') === '1';
+    const wantsEvents = params.get('events') === '1';
     const reportParam = params.get('report');
     const wantsReport = reportParam === 'ai' || reportParam === 'overview';
-    if (!wantsQuick && !wantsVoice && !wantsMaintenance && !wantsReport) return;
+    if (!wantsQuick && !wantsVoice && !wantsMaintenance && !wantsEvents && !wantsReport) return;
 
     shortcutHandledRef.current = true;
     params.delete('quick');
     params.delete('voice');
     params.delete('maintenance');
+    params.delete('events');
     params.delete('report');
     const qs = params.toString();
     const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
     window.history.replaceState({}, '', cleanUrl);
 
-    if (wantsMaintenance) {
+    if (wantsEvents) {
+      setEventsOpen(true);
+    } else if (wantsMaintenance) {
       setMaintenanceOpen(true);
     } else if (wantsReport) {
       setReportInitialTab(reportParam === 'ai' ? 'ai' : 'overview');
@@ -345,6 +362,13 @@ export default function App() {
       .sort((a, b) => a.daysLeft - b.daysLeft);
   }, [maintenanceItems]);
 
+  const upcomingEvents = useMemo(() => {
+    return importantEvents
+      .map((evt) => ({ evt, info: getImportantEventOccurrence(evt) }))
+      .filter((x) => x.info.status === 'today' || x.info.status === 'soon')
+      .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
+  }, [importantEvents]);
+
   const quickHabits = useMemo(
     () => computeQuickHabits(transactions, activeMember, deviceMember),
     [transactions, activeMember, deviceMember]
@@ -468,6 +492,7 @@ export default function App() {
     reportOpen ||
     recurringOpen ||
     maintenanceOpen ||
+    eventsOpen ||
     settingsOpen ||
     goalOpen ||
     mealOpen ||
@@ -587,6 +612,23 @@ export default function App() {
                       dueMaintenanceItems[0].status === 'overdue'
                         ? 'bg-rose-500 animate-pulse'
                         : 'bg-amber-500'
+                    }`}
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEventsOpen(true)}
+                title="Ngày quan trọng gia đình (Sinh nhật, Kỷ niệm, Đám giỗ)"
+                className="relative w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-pink-600 hover:bg-pink-50 cursor-pointer"
+              >
+                <Cake className="w-4 h-4" />
+                {upcomingEvents.length > 0 && (
+                  <span
+                    className={`absolute top-1 right-1 w-2 h-2 rounded-full ring-2 ring-white ${
+                      upcomingEvents[0].info.status === 'today'
+                        ? 'bg-pink-600 animate-pulse'
+                        : 'bg-rose-400'
                     }`}
                   />
                 )}
@@ -807,6 +849,40 @@ export default function App() {
             </button>
           </div>
         )}
+
+        {/* Smart Important Family Event Reminder Pill */}
+        {!isInsideRoom && !eventReminderDismissed && upcomingEvents.length > 0 && (
+          <div
+            className={`pointer-events-auto self-start flex items-center gap-2 px-3 py-1.5 rounded-2xl backdrop-blur-md border shadow-md text-xs ${
+              upcomingEvents[0].info.status === 'today'
+                ? 'bg-pink-100/95 border-pink-400'
+                : 'bg-pink-50/95 border-pink-300'
+            }`}
+          >
+            <Cake className="w-3.5 h-3.5 text-pink-600 shrink-0" />
+            <button
+              type="button"
+              onClick={() => setEventsOpen(true)}
+              className="font-bold text-pink-950 text-left hover:underline cursor-pointer"
+            >
+              {upcomingEvents[0].info.daysLeft === 0
+                ? 'Hôm nay 🎉: '
+                : upcomingEvents[0].info.daysLeft === 1
+                  ? 'Ngày mai: '
+                  : `Còn ${upcomingEvents[0].info.daysLeft} ngày: `}
+              {upcomingEvents[0].evt.title} ({upcomingEvents[0].info.solarLabel.slice(0, 5)})
+              {upcomingEvents.length > 1 ? ` +${upcomingEvents.length - 1} sự kiện` : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEventReminderDismissed(true)}
+              className="p-0.5 text-pink-600 hover:text-pink-900 cursor-pointer"
+              title="Ẩn nhắc nhở"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 1-Tap Quick Habit Toast with Undo */}
@@ -966,9 +1042,12 @@ export default function App() {
       )}
 
       {/* Quick Add, Lazy Modals & Undo Delete Toast */}
-      {!quickAddOpen && !voiceAiOpen && !reportOpen && !settingsOpen && !maintenanceOpen && (
-        <IosInstallBanner />
-      )}
+      {!quickAddOpen &&
+        !voiceAiOpen &&
+        !reportOpen &&
+        !settingsOpen &&
+        !maintenanceOpen &&
+        !eventsOpen && <IosInstallBanner />}
       <QuickAddModal />
       <Suspense fallback={null}>
         {reportOpen && (
@@ -987,6 +1066,20 @@ export default function App() {
         )}
         {maintenanceOpen && (
           <MaintenanceModal open={maintenanceOpen} onClose={() => setMaintenanceOpen(false)} />
+        )}
+        {eventsOpen && (
+          <ImportantEventsModal
+            open={eventsOpen}
+            onClose={() => setEventsOpen(false)}
+            onLogExpense={(evt: ImportantEvent) => {
+              const meta = IMPORTANT_EVENT_META[evt.category] ?? IMPORTANT_EVENT_META.other;
+              setEventsOpen(false);
+              openQuickAdd({
+                zone: meta.defaultZone,
+                category: meta.defaultExpenseCategory,
+              });
+            }}
+          />
         )}
         {settingsOpen && (
           <FamilySettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />

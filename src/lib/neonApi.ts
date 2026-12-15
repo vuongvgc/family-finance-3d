@@ -3,6 +3,7 @@ import type {
   DebtItem,
   DreamGoal,
   GoldPriceQuote,
+  ImportantEvent,
   MaintenanceItem,
   MemberId,
   PaymentMethod,
@@ -23,6 +24,7 @@ export interface NeonFamilyPayload {
   debt_items?: DebtItem[];
   asset_items?: AssetItem[];
   maintenance_items?: MaintenanceItem[];
+  important_events?: ImportantEvent[];
 }
 
 export async function checkNeonCloud(): Promise<{ cloud: boolean; inviteRequired: boolean }> {
@@ -92,6 +94,7 @@ export async function neonUpdateFamily(
     debt_items?: DebtItem[];
     asset_items?: AssetItem[];
     maintenance_items?: MaintenanceItem[];
+    important_events?: ImportantEvent[];
   }
 ) {
   const res = await fetch('/api/family', {
