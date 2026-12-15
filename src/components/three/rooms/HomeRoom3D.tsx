@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useShallow } from 'zustand/react/shallow';
 import {
   FAMILY_MEMBERS,
+  computeAssetValueVND,
   formatShortVND,
   isCategoryForMember,
   resolveTransactionZone,
@@ -65,11 +66,12 @@ export function HomeRoom3D({
   ecoMode = false,
   onSelectCategory,
 }: HomeRoom3DProps) {
-  const { allTransactions, assetItems, debtItems } = useFinanceStore(
+  const { allTransactions, assetItems, debtItems, goldPrices } = useFinanceStore(
     useShallow((s) => ({
       allTransactions: s.transactions,
       assetItems: s.assetItems,
       debtItems: s.debtItems,
+      goldPrices: s.goldPrices,
     }))
   );
 
@@ -105,13 +107,15 @@ export function HomeRoom3D({
     }
     const landAssets = assetItems
       .filter((a) => a.type === 'land')
-      .reduce((s, a) => s + a.amount, 0);
+      .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
     const goldAssets = assetItems
       .filter((a) => a.type === 'gold')
-      .reduce((s, a) => s + a.amount, 0);
+      .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
     const cashAssets =
       Math.max(0, allTimeNetSavings) +
-      assetItems.filter((a) => a.type === 'cash').reduce((s, a) => s + a.amount, 0);
+      assetItems
+        .filter((a) => a.type !== 'land' && a.type !== 'gold')
+        .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
     const totalAssets = landAssets + goldAssets + cashAssets;
 
     const monthlyCreditCard = transactions
@@ -144,7 +148,7 @@ export function HomeRoom3D({
       debtPaidRatio,
       allDebtsCleared: debtItems.length > 0 && debtRemaining === 0,
     };
-  }, [allTransactions, assetItems, debtItems, transactions, activeMember]);
+  }, [allTransactions, assetItems, debtItems, goldPrices, transactions, activeMember]);
 
   const coinCount = Math.min(16, Math.max(2, Math.floor(balance3D.cashAssets / 2_000_000) + 2));
   const goldBarCount =

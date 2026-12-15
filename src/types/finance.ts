@@ -108,7 +108,53 @@ export interface DreamGoal {
   target: number;
 }
 
-export type AssetType = 'land' | 'gold' | 'cash';
+export type AssetType = 'land' | 'gold' | 'cash' | 'stock' | 'crypto' | 'other';
+
+export type GoldTypeCode =
+  | 'SJ9999'
+  | 'SJL1L10'
+  | 'DOHNL'
+  | 'DOHCML'
+  | 'PQHNVM'
+  | 'BT9999NTT';
+
+export type GoldUnit = 'chi' | 'luong';
+
+export interface GoldPriceQuote {
+  type_code: string;
+  name: string;
+  buy_price: number; // VNĐ / lượng (10 chỉ)
+  sell_price: number; // VNĐ / lượng (10 chỉ)
+  change_buy: number;
+  change_sell: number;
+  source: string;
+  updated_at: string;
+}
+
+export const GOLD_TYPE_META: Record<
+  GoldTypeCode,
+  { code: GoldTypeCode; label: string; shortLabel: string }
+> = {
+  SJ9999: { code: 'SJ9999', label: 'Nhẫn trơn SJC 9999', shortLabel: 'Nhẫn SJC 9999' },
+  SJL1L10: { code: 'SJL1L10', label: 'Vàng miếng SJC', shortLabel: 'SJC Miếng' },
+  DOHNL: { code: 'DOHNL', label: 'DOJI Hà Nội', shortLabel: 'DOJI HN' },
+  DOHCML: { code: 'DOHCML', label: 'DOJI TP.HCM', shortLabel: 'DOJI HCM' },
+  PQHNVM: { code: 'PQHNVM', label: 'PNJ 9999', shortLabel: 'PNJ 9999' },
+  BT9999NTT: {
+    code: 'BT9999NTT',
+    label: 'Bảo Tín Minh Châu 9999',
+    shortLabel: 'BTMC 9999',
+  },
+};
+
+export const GOLD_TYPE_LIST: GoldTypeCode[] = [
+  'SJ9999',
+  'SJL1L10',
+  'PQHNVM',
+  'DOHCML',
+  'DOHNL',
+  'BT9999NTT',
+];
 
 export interface AssetItem {
   id: string;
@@ -116,14 +162,27 @@ export interface AssetItem {
   title: string;
   amount: number;
   note?: string;
+  /** Optional gold tracking fields — when set, live value auto-updates from daily gold prices */
+  gold_type?: GoldTypeCode;
+  gold_quantity?: number;
+  gold_unit?: GoldUnit;
 }
+
+export const ASSET_TYPE_LIST: AssetType[] = [
+  'land',
+  'gold',
+  'cash',
+  'stock',
+  'crypto',
+  'other',
+];
 
 export const ASSET_TYPE_META: Record<
   AssetType,
   { label: string; emoji: string; color: string; bgClass: string; placeholder: string }
 > = {
   land: {
-    label: 'Hùn mua đất',
+    label: 'Đất / BĐS',
     emoji: '🏞️',
     color: '#16a34a',
     bgClass: 'bg-green-100 text-green-800',
@@ -134,7 +193,7 @@ export const ASSET_TYPE_META: Record<
     emoji: '🪙',
     color: '#eab308',
     bgClass: 'bg-amber-100 text-amber-800',
-    placeholder: 'VD: 5 chỉ vàng nhẫn 9999',
+    placeholder: 'VD: Vàng cưới / Vàng tích trữ',
   },
   cash: {
     label: 'Tiền mặt / TK',
@@ -143,7 +202,58 @@ export const ASSET_TYPE_META: Record<
     bgClass: 'bg-sky-100 text-sky-800',
     placeholder: 'VD: Sổ tiết kiệm VCB / Tiền mặt',
   },
+  stock: {
+    label: 'Chứng khoán',
+    emoji: '📈',
+    color: '#6366f1',
+    bgClass: 'bg-indigo-100 text-indigo-800',
+    placeholder: 'VD: Chứng chỉ quỹ / Cổ phiếu FPT',
+  },
+  crypto: {
+    label: 'Crypto',
+    emoji: '₿',
+    color: '#f97316',
+    bgClass: 'bg-orange-100 text-orange-800',
+    placeholder: 'VD: BTC / ETH / USDT',
+  },
+  other: {
+    label: 'Tài sản khác',
+    emoji: '💎',
+    color: '#8b5cf6',
+    bgClass: 'bg-violet-100 text-violet-800',
+    placeholder: 'VD: Ô tô, cho vay, đồ giá trị',
+  },
 };
+
+export function getAssetTypeMeta(type: string) {
+  return ASSET_TYPE_META[(type as AssetType) in ASSET_TYPE_META ? (type as AssetType) : 'other'];
+}
+
+/**
+ * Computes the live VNĐ value of an asset.
+ * For gold assets linked to a gold_type + gold_quantity, multiplies quantity (in chỉ)
+ * by the latest daily market buy_price (VNĐ per lượng / 10). Falls back to stored amount.
+ */
+export function computeAssetValueVND(
+  asset: AssetItem,
+  goldPrices?: Record<string, GoldPriceQuote>
+): number {
+  if (
+    asset.type === 'gold' &&
+    asset.gold_type &&
+    typeof asset.gold_quantity === 'number' &&
+    asset.gold_quantity > 0 &&
+    goldPrices
+  ) {
+    const quote = goldPrices[asset.gold_type];
+    if (quote && quote.buy_price > 0) {
+      const chiCount =
+        asset.gold_unit === 'luong' ? asset.gold_quantity * 10 : asset.gold_quantity;
+      return Math.round(chiCount * (quote.buy_price / 10));
+    }
+  }
+  return Math.max(0, Math.round(asset.amount || 0));
+}
 
 export type DebtType = 'cash_debt' | 'bank_loan' | 'installment';
 

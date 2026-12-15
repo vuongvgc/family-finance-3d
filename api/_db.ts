@@ -131,6 +131,19 @@ export async function ensureSchema() {
     )
   `;
 
+  await sql`
+    create table if not exists gold_prices (
+      type_code text primary key,
+      name text not null,
+      buy_price bigint not null,
+      sell_price bigint not null,
+      change_buy bigint not null default 0,
+      change_sell bigint not null default 0,
+      source text not null default 'vang.today',
+      updated_at timestamptz not null default now()
+    )
+  `;
+
   schemaInitialized = true;
 }
 

@@ -1,22 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Camera, Download, Eye, EyeOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { BarChart3, Camera, Download, Eye, EyeOff, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import {
+  ASSET_TYPE_LIST,
   ASSET_TYPE_META,
   CATEGORIES,
   DEBT_TYPE_META,
+  GOLD_TYPE_LIST,
+  GOLD_TYPE_META,
   INCOME_CATEGORIES,
   SPENDER_OPTIONS,
   ZONES,
+  computeAssetValueVND,
   computeWiniePiggyBalance,
   formatShortVND,
   formatVND,
+  getAssetTypeMeta,
   getMemberDisplayName,
   getMemberMeta,
   isSavingsCategory,
   resolveTransactionZone,
   type AssetType,
   type DebtType,
+  type GoldTypeCode,
+  type GoldUnit,
   type ZoneId,
 } from '../../types/finance';
 import {
@@ -48,6 +55,10 @@ export function ReportModal({
     transactions,
     debtItems,
     assetItems,
+    goldPrices,
+    goldPricesUpdatedAt,
+    goldPricesLoading,
+    goldPricesError,
     periodMode,
     selectedYear,
     selectedMonth,
@@ -62,14 +73,19 @@ export function ReportModal({
     deleteDebtItem,
     payDebtItem,
     addAssetItem,
-    updateAssetItemAmount,
+    updateAssetItem,
     deleteAssetItem,
+    loadGoldPrices,
   } = useFinanceStore(
     useShallow((s) => ({
       session: s.session,
       transactions: s.transactions,
       debtItems: s.debtItems,
       assetItems: s.assetItems,
+      goldPrices: s.goldPrices,
+      goldPricesUpdatedAt: s.goldPricesUpdatedAt,
+      goldPricesLoading: s.goldPricesLoading,
+      goldPricesError: s.goldPricesError,
       periodMode: s.periodMode,
       selectedYear: s.selectedYear,
       selectedMonth: s.selectedMonth,
@@ -84,8 +100,9 @@ export function ReportModal({
       deleteDebtItem: s.deleteDebtItem,
       payDebtItem: s.payDebtItem,
       addAssetItem: s.addAssetItem,
-      updateAssetItemAmount: s.updateAssetItemAmount,
+      updateAssetItem: s.updateAssetItem,
       deleteAssetItem: s.deleteAssetItem,
+      loadGoldPrices: s.loadGoldPrices,
     }))
   );
 
@@ -99,13 +116,29 @@ export function ReportModal({
     }
   }, [open, initialTab]);
 
-  // Add Asset Form State (Hùn đất, Vàng, Tiền mặt)
+  useEffect(() => {
+    if (open && tab === 'balance' && Object.keys(goldPrices).length === 0 && !goldPricesLoading) {
+      void loadGoldPrices(false);
+    }
+  }, [open, tab, goldPrices, goldPricesLoading, loadGoldPrices]);
+
+  // Add Asset Form State (Đất/BĐS, Vàng, Tiền mặt, Chứng khoán, Crypto, Khác)
   const [addingAsset, setAddingAsset] = useState(false);
   const [assetType, setAssetType] = useState<AssetType>('land');
   const [assetTitle, setAssetTitle] = useState('');
   const [assetAmountStr, setAssetAmountStr] = useState('');
+  const [assetGoldType, setAssetGoldType] = useState<GoldTypeCode>('SJ9999');
+  const [assetGoldQtyStr, setAssetGoldQtyStr] = useState('');
+  const [assetGoldUnit, setAssetGoldUnit] = useState<GoldUnit>('chi');
+
+  // Edit Asset Inline State
   const [editingAssetId, setEditingAssetId] = useState<string | null>(null);
+  const [editAssetType, setEditAssetType] = useState<AssetType>('land');
+  const [editAssetTitle, setEditAssetTitle] = useState('');
   const [editAssetAmountStr, setEditAssetAmountStr] = useState('');
+  const [editAssetGoldType, setEditAssetGoldType] = useState<GoldTypeCode>('SJ9999');
+  const [editAssetGoldQtyStr, setEditAssetGoldQtyStr] = useState('');
+  const [editAssetGoldUnit, setEditAssetGoldUnit] = useState<GoldUnit>('chi');
 
   // Add Debt Form State (Nợ tiền mặt, Nợ ngân hàng, Mua trả góp)
   const [addingDebt, setAddingDebt] = useState(false);
@@ -234,14 +267,19 @@ export function ReportModal({
     const netSavings = totalSaved - totalWithdrawn;
     const landAssets = assetItems
       .filter((a) => a.type === 'land')
-      .reduce((s, a) => s + a.amount, 0);
+      .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
     const goldAssets = assetItems
       .filter((a) => a.type === 'gold')
-      .reduce((s, a) => s + a.amount, 0);
+      .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
     const cashAssets =
       netSavings +
-      assetItems.filter((a) => a.type === 'cash').reduce((s, a) => s + a.amount, 0);
-    const totalAssets = landAssets + goldAssets + cashAssets;
+      assetItems
+        .filter((a) => a.type === 'cash')
+        .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
+    const otherInvestAssets = assetItems
+      .filter((a) => a.type === 'stock' || a.type === 'crypto' || a.type === 'other')
+      .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
+    const totalAssets = landAssets + goldAssets + cashAssets + otherInvestAssets;
 
     const totalDebtOriginal = debtItems.reduce((s, d) => s + d.original_amount, 0);
     const totalDebtPaid = debtItems.reduce((s, d) => s + d.paid_amount, 0);
@@ -256,13 +294,14 @@ export function ReportModal({
       landAssets,
       goldAssets,
       cashAssets,
+      otherInvestAssets,
       totalAssets,
       totalDebtPaidTx,
       totalDebtOriginal,
       totalDebtPaid,
       totalDebtRemaining,
     };
-  }, [transactions, debtItems, assetItems]);
+  }, [transactions, debtItems, assetItems, goldPrices]);
 
   // 6-Month Spending Trend ending at (selectedYear, selectedMonth)
   const sixMonthTrend = useMemo(() => {
@@ -881,10 +920,14 @@ export function ReportModal({
                 </button>
               </div>
 
-              {/* 3 Asset Buckets: Hùn mua đất | Vàng | Tiền mặt */}
-              <div className="grid grid-cols-3 gap-1.5 text-xs">
+              {/* Asset Buckets: Đất / BĐS | Vàng | Tiền mặt | Đầu tư & Khác */}
+              <div
+                className={`grid gap-1.5 text-xs ${
+                  allTimeBalance.otherInvestAssets > 0 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
+                }`}
+              >
                 <div className="p-2 rounded-xl bg-white/85 border border-green-100">
-                  <div className="text-[10px] font-bold text-green-700">🏞️ Hùn mua đất</div>
+                  <div className="text-[10px] font-bold text-green-700">🏞️ Đất / BĐS</div>
                   <div className="font-extrabold text-slate-900 mt-0.5 truncate">
                     {formatVND(allTimeBalance.landAssets)}
                   </div>
@@ -901,6 +944,75 @@ export function ReportModal({
                     {formatVND(allTimeBalance.cashAssets)}
                   </div>
                 </div>
+                {allTimeBalance.otherInvestAssets > 0 && (
+                  <div className="p-2 rounded-xl bg-white/85 border border-indigo-100">
+                    <div className="text-[10px] font-bold text-indigo-700">📈 Đầu tư / Khác</div>
+                    <div className="font-extrabold text-slate-900 mt-0.5 truncate">
+                      {formatVND(allTimeBalance.otherInvestAssets)}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Daily Gold Price Ticker (auto-synced daily at 09:00 VN + manual refresh) */}
+              <div className="px-3 py-2 rounded-xl bg-amber-50/90 border border-amber-200/80 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-extrabold text-amber-900 flex items-center gap-1.5">
+                    <span>🪙 Giá vàng hôm nay (tự động cập nhật 9h mỗi ngày)</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={goldPricesLoading}
+                    onClick={() => void loadGoldPrices(true)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-extrabold disabled:opacity-50 cursor-pointer shrink-0"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${goldPricesLoading ? 'animate-spin' : ''}`} />
+                    {goldPricesLoading ? 'Đang lấy...' : 'Cập nhật'}
+                  </button>
+                </div>
+                {Object.keys(goldPrices).length > 0 ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                      {(['SJ9999', 'SJL1L10'] as GoldTypeCode[])
+                        .filter((code) => goldPrices[code])
+                        .map((code) => {
+                          const q = goldPrices[code];
+                          const buyPerChi = Math.round(q.buy_price / 10);
+                          const sellPerChi = Math.round(q.sell_price / 10);
+                          return (
+                            <div
+                              key={code}
+                              className="px-2 py-1 rounded-lg bg-white/80 border border-amber-100"
+                            >
+                              <div className="font-extrabold text-amber-900 truncate">
+                                {GOLD_TYPE_META[code].shortLabel}
+                              </div>
+                              <div className="text-slate-700 font-bold">
+                                Mua: <span className="text-emerald-700">{formatShortVND(buyPerChi)}</span>
+                                /chỉ · Bán: <span className="text-slate-900">{formatShortVND(sellPerChi)}</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                    {goldPricesUpdatedAt && (
+                      <div className="text-[10px] text-amber-700/80 font-medium">
+                        Cập nhật lúc:{' '}
+                        {new Date(goldPricesUpdatedAt).toLocaleString('vi-VN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          day: '2-digit',
+                          month: '2-digit',
+                        })}{' '}
+                        · Tài sản vàng tự quy đổi theo giá mua vào
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="text-[10px] text-amber-800/80 font-medium">
+                    {goldPricesError || 'Nhấn "Cập nhật" để tải giá vàng mới nhất hôm nay.'}
+                  </div>
+                )}
               </div>
 
               {/* Add Asset Form */}
@@ -908,6 +1020,39 @@ export function ReportModal({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    if (assetType === 'gold') {
+                      const qty = Number(assetGoldQtyStr.replace(',', '.'));
+                      const quote = goldPrices[assetGoldType];
+                      const manualAmt = Number(assetAmountStr.replace(/\D/g, ''));
+                      const chiCount = assetGoldUnit === 'luong' ? qty * 10 : qty;
+                      const computedAmt =
+                        quote && quote.buy_price > 0 && Number.isFinite(qty) && qty > 0
+                          ? Math.round(chiCount * (quote.buy_price / 10))
+                          : manualAmt;
+                      if ((!Number.isFinite(qty) || qty <= 0) && manualAmt <= 0) return;
+                      const autoTitle =
+                        assetTitle.trim() ||
+                        (Number.isFinite(qty) && qty > 0
+                          ? `${qty} ${assetGoldUnit === 'luong' ? 'lượng' : 'chỉ'} ${GOLD_TYPE_META[assetGoldType].shortLabel}`
+                          : GOLD_TYPE_META[assetGoldType].label);
+                      addAssetItem({
+                        type: 'gold',
+                        title: autoTitle,
+                        amount: computedAmt,
+                        ...(Number.isFinite(qty) && qty > 0
+                          ? {
+                              gold_type: assetGoldType,
+                              gold_quantity: qty,
+                              gold_unit: assetGoldUnit,
+                            }
+                          : {}),
+                      });
+                      setAssetTitle('');
+                      setAssetAmountStr('');
+                      setAssetGoldQtyStr('');
+                      setAddingAsset(false);
+                      return;
+                    }
                     const amt = Number(assetAmountStr.replace(/\D/g, ''));
                     if (!assetTitle.trim() || amt <= 0) return;
                     addAssetItem({
@@ -919,50 +1064,155 @@ export function ReportModal({
                     setAssetAmountStr('');
                     setAddingAsset(false);
                   }}
-                  className="p-3 rounded-xl bg-white border border-emerald-200 space-y-2"
+                  className="p-3 rounded-xl bg-white border border-emerald-200 space-y-2.5"
                 >
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['land', 'gold', 'cash'] as AssetType[]).map((t) => {
-                      const meta = ASSET_TYPE_META[t];
-                      return (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setAssetType(t)}
-                          className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer ${
-                            assetType === t
-                              ? 'text-white shadow-xs'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                          }`}
-                          style={assetType === t ? { backgroundColor: meta.color } : undefined}
+                  <div>
+                    <div className="text-[10px] font-extrabold uppercase text-slate-500 mb-1.5">
+                      Chọn loại tài sản
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {ASSET_TYPE_LIST.map((t) => {
+                        const meta = ASSET_TYPE_META[t];
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setAssetType(t)}
+                            className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer truncate ${
+                              assetType === t
+                                ? 'text-white shadow-xs'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }`}
+                            style={assetType === t ? { backgroundColor: meta.color } : undefined}
+                          >
+                            {meta.emoji} {meta.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {assetType === 'gold' ? (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                          value={assetGoldType}
+                          onChange={(e) => setAssetGoldType(e.target.value as GoldTypeCode)}
+                          className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-slate-800"
                         >
-                          {meta.emoji} {meta.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={assetTitle}
-                      onChange={(e) => setAssetTitle(e.target.value)}
-                      placeholder={ASSET_TYPE_META[assetType].placeholder}
-                      required
-                      className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
-                    />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={assetAmountStr}
-                      onChange={(e) => {
-                        const d = e.target.value.replace(/\D/g, '');
-                        setAssetAmountStr(d ? Number(d).toLocaleString('vi-VN') : '');
-                      }}
-                      placeholder="Giá trị hiện tại (VNĐ)"
-                      required
-                      className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
-                    />
-                  </div>
+                          {GOLD_TYPE_LIST.map((code) => {
+                            const q = goldPrices[code];
+                            const priceHint =
+                              q && q.buy_price > 0
+                                ? ` (${formatShortVND(Math.round(q.buy_price / 10))}/chỉ)`
+                                : '';
+                            return (
+                              <option key={code} value={code}>
+                                {GOLD_TYPE_META[code].label}
+                                {priceHint}
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={assetGoldQtyStr}
+                            onChange={(e) =>
+                              setAssetGoldQtyStr(e.target.value.replace(/[^0-9.,]/g, ''))
+                            }
+                            placeholder="Số lượng (VD: 2.5)"
+                            required
+                            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
+                          />
+                          <div className="flex rounded-xl bg-slate-100 p-0.5 shrink-0">
+                            {(['chi', 'luong'] as GoldUnit[]).map((u) => (
+                              <button
+                                key={u}
+                                type="button"
+                                onClick={() => setAssetGoldUnit(u)}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                                  assetGoldUnit === u
+                                    ? 'bg-amber-500 text-white shadow-xs'
+                                    : 'text-slate-600'
+                                }`}
+                              >
+                                {u === 'chi' ? 'Chỉ' : 'Lượng'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={assetTitle}
+                        onChange={(e) => setAssetTitle(e.target.value)}
+                        placeholder="Tên ghi nhớ (bỏ trống sẽ tự điền theo loại vàng)"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
+                      />
+
+                      {(() => {
+                        const qty = Number(assetGoldQtyStr.replace(',', '.'));
+                        const quote = goldPrices[assetGoldType];
+                        if (quote && quote.buy_price > 0 && Number.isFinite(qty) && qty > 0) {
+                          const chi = assetGoldUnit === 'luong' ? qty * 10 : qty;
+                          const est = Math.round(chi * (quote.buy_price / 10));
+                          return (
+                            <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900 flex items-center justify-between gap-2">
+                              <span>
+                                Giá mua: {formatVND(Math.round(quote.buy_price / 10))}/chỉ
+                              </span>
+                              <span className="font-extrabold text-emerald-700">
+                                ≈ {formatVND(est)}
+                              </span>
+                            </div>
+                          );
+                        }
+                        if (!quote) {
+                          return (
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={assetAmountStr}
+                              onChange={(e) => {
+                                const d = e.target.value.replace(/\D/g, '');
+                                setAssetAmountStr(d ? Number(d).toLocaleString('vi-VN') : '');
+                              }}
+                              placeholder="Giá trị tạm tính (VNĐ) — tự cập nhật khi có giá vàng"
+                              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
+                            />
+                          );
+                        }
+                        return null;
+                      })()}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={assetTitle}
+                        onChange={(e) => setAssetTitle(e.target.value)}
+                        placeholder={ASSET_TYPE_META[assetType].placeholder}
+                        required
+                        className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
+                      />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={assetAmountStr}
+                        onChange={(e) => {
+                          const d = e.target.value.replace(/\D/g, '');
+                          setAssetAmountStr(d ? Number(d).toLocaleString('vi-VN') : '');
+                        }}
+                        placeholder="Giá trị hiện tại (VNĐ)"
+                        required
+                        className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold"
+                      />
+                    </div>
+                  )}
+
                   <div className="flex gap-2">
                     <button
                       type="submit"
@@ -985,69 +1235,206 @@ export function ReportModal({
               {assetItems.length > 0 && (
                 <div className="space-y-1.5">
                   {assetItems.map((asset) => {
-                    const meta = ASSET_TYPE_META[asset.type];
+                    const meta = getAssetTypeMeta(asset.type);
                     const isEditing = editingAssetId === asset.id;
+                    const liveValue = computeAssetValueVND(asset, goldPrices);
+                    const isLiveGold =
+                      asset.type === 'gold' &&
+                      Boolean(asset.gold_type) &&
+                      typeof asset.gold_quantity === 'number' &&
+                      asset.gold_quantity > 0 &&
+                      Boolean(asset.gold_type && goldPrices[asset.gold_type]);
+
                     return (
                       <div
                         key={asset.id}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/90 border border-slate-100"
+                        className="px-3 py-2 rounded-xl bg-white/90 border border-slate-100"
                       >
-                        <div className="min-w-0 flex items-center gap-2">
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${meta.bgClass}`}>
-                            {meta.emoji} {meta.label}
-                          </span>
-                          <span className="text-xs font-bold text-slate-800 truncate">
-                            {asset.title}
-                          </span>
-                        </div>
                         {isEditing ? (
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-3 gap-1">
+                              {ASSET_TYPE_LIST.map((t) => {
+                                const tMeta = ASSET_TYPE_META[t];
+                                return (
+                                  <button
+                                    key={t}
+                                    type="button"
+                                    onClick={() => setEditAssetType(t)}
+                                    className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold cursor-pointer truncate ${
+                                      editAssetType === t
+                                        ? 'text-white'
+                                        : 'bg-slate-100 text-slate-600'
+                                    }`}
+                                    style={
+                                      editAssetType === t
+                                        ? { backgroundColor: tMeta.color }
+                                        : undefined
+                                    }
+                                  >
+                                    {tMeta.emoji} {tMeta.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
                             <input
                               type="text"
-                              inputMode="numeric"
-                              value={editAssetAmountStr}
-                              onChange={(e) => {
-                                const d = e.target.value.replace(/\D/g, '');
-                                setEditAssetAmountStr(d ? Number(d).toLocaleString('vi-VN') : '');
-                              }}
-                              className="w-24 px-2 py-1 rounded-lg bg-slate-50 border border-slate-300 text-xs font-bold"
+                              value={editAssetTitle}
+                              onChange={(e) => setEditAssetTitle(e.target.value)}
+                              placeholder="Tên tài sản"
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold"
                             />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const amt = Number(editAssetAmountStr.replace(/\D/g, ''));
-                                updateAssetItemAmount(asset.id, amt);
-                                setEditingAssetId(null);
-                              }}
-                              className="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
-                            >
-                              Lưu
-                            </button>
+                            {editAssetType === 'gold' ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                <select
+                                  value={editAssetGoldType}
+                                  onChange={(e) =>
+                                    setEditAssetGoldType(e.target.value as GoldTypeCode)
+                                  }
+                                  className="px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold"
+                                >
+                                  {GOLD_TYPE_LIST.map((code) => (
+                                    <option key={code} value={code}>
+                                      {GOLD_TYPE_META[code].label}
+                                    </option>
+                                  ))}
+                                </select>
+                                <div className="flex gap-1">
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={editAssetGoldQtyStr}
+                                    onChange={(e) =>
+                                      setEditAssetGoldQtyStr(
+                                        e.target.value.replace(/[^0-9.,]/g, '')
+                                      )
+                                    }
+                                    placeholder="Số lượng"
+                                    className="flex-1 min-w-0 px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold"
+                                  />
+                                  <select
+                                    value={editAssetGoldUnit}
+                                    onChange={(e) =>
+                                      setEditAssetGoldUnit(e.target.value as GoldUnit)
+                                    }
+                                    className="px-2 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold"
+                                  >
+                                    <option value="chi">Chỉ</option>
+                                    <option value="luong">Lượng</option>
+                                  </select>
+                                </div>
+                              </div>
+                            ) : (
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={editAssetAmountStr}
+                                onChange={(e) => {
+                                  const d = e.target.value.replace(/\D/g, '');
+                                  setEditAssetAmountStr(d ? Number(d).toLocaleString('vi-VN') : '');
+                                }}
+                                placeholder="Giá trị (VNĐ)"
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold"
+                              />
+                            )}
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingAssetId(null)}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold cursor-pointer"
+                              >
+                                Hủy
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (editAssetType === 'gold') {
+                                    const qty = Number(editAssetGoldQtyStr.replace(',', '.'));
+                                    const quote = goldPrices[editAssetGoldType];
+                                    const chi = editAssetGoldUnit === 'luong' ? qty * 10 : qty;
+                                    const computed =
+                                      quote && quote.buy_price > 0 && Number.isFinite(qty) && qty > 0
+                                        ? Math.round(chi * (quote.buy_price / 10))
+                                        : Number(editAssetAmountStr.replace(/\D/g, '')) || asset.amount;
+                                    updateAssetItem(asset.id, {
+                                      type: 'gold',
+                                      title: editAssetTitle.trim() || asset.title,
+                                      amount: computed,
+                                      gold_type: editAssetGoldType,
+                                      gold_quantity: Number.isFinite(qty) && qty > 0 ? qty : undefined,
+                                      gold_unit: editAssetGoldUnit,
+                                    });
+                                  } else {
+                                    const amt = Number(editAssetAmountStr.replace(/\D/g, ''));
+                                    updateAssetItem(asset.id, {
+                                      type: editAssetType,
+                                      title: editAssetTitle.trim() || asset.title,
+                                      amount: amt,
+                                    });
+                                  }
+                                  setEditingAssetId(null);
+                                }}
+                                className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold cursor-pointer"
+                              >
+                                Lưu
+                              </button>
+                            </div>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1 shrink-0">
-                            <span className="text-xs font-extrabold text-slate-900">
-                              {formatVND(asset.amount)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingAssetId(asset.id);
-                                setEditAssetAmountStr(asset.amount.toLocaleString('vi-VN'));
-                              }}
-                              title="Cập nhật giá trị"
-                              className="p-1 text-slate-400 hover:text-sky-600 cursor-pointer"
-                            >
-                              <Pencil className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => deleteAssetItem(asset.id)}
-                              title="Xóa tài sản"
-                              className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${meta.bgClass}`}
+                                >
+                                  {meta.emoji} {meta.label}
+                                </span>
+                                <span className="text-xs font-bold text-slate-800 truncate">
+                                  {asset.title}
+                                </span>
+                              </div>
+                              {asset.type === 'gold' &&
+                                asset.gold_type &&
+                                asset.gold_quantity &&
+                                asset.gold_quantity > 0 && (
+                                  <div className="text-[10px] text-amber-700 font-semibold mt-0.5 pl-0.5">
+                                    {asset.gold_quantity}{' '}
+                                    {asset.gold_unit === 'luong' ? 'lượng' : 'chỉ'} ·{' '}
+                                    {GOLD_TYPE_META[asset.gold_type]?.shortLabel || asset.gold_type}
+                                    {isLiveGold ? ' · tự cập nhật theo giá mua' : ''}
+                                  </div>
+                                )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className="text-xs font-extrabold text-slate-900">
+                                {formatVND(liveValue)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingAssetId(asset.id);
+                                  setEditAssetType(asset.type);
+                                  setEditAssetTitle(asset.title);
+                                  setEditAssetAmountStr(liveValue.toLocaleString('vi-VN'));
+                                  setEditAssetGoldType(asset.gold_type || 'SJ9999');
+                                  setEditAssetGoldQtyStr(
+                                    asset.gold_quantity ? String(asset.gold_quantity) : ''
+                                  );
+                                  setEditAssetGoldUnit(asset.gold_unit || 'chi');
+                                }}
+                                title="Sửa tài sản"
+                                className="p-1 text-slate-400 hover:text-sky-600 cursor-pointer"
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteAssetItem(asset.id)}
+                                title="Xóa tài sản"
+                                className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>

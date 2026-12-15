@@ -6,6 +6,7 @@ import {
   type DebtItem,
   type DreamGoal,
   type FamilySession,
+  type GoldPriceQuote,
   type MemberFilter,
   type MemberId,
   type PaymentMethod,
@@ -19,6 +20,7 @@ import { ensureAnonymousAuth, getSupabase, isSupabaseConfigured } from '../lib/s
 import { loadSoundMuted, saveSoundMuted } from '../lib/soundEffects';
 import {
   checkNeonCloud,
+  fetchGoldPrices,
   neonAddTransaction,
   neonCreateFamily,
   neonDeleteTransaction,
@@ -514,6 +516,10 @@ interface FinanceStore {
   winieGoal: DreamGoal;
   debtItems: DebtItem[];
   assetItems: AssetItem[];
+  goldPrices: Record<string, GoldPriceQuote>;
+  goldPricesUpdatedAt: string | null;
+  goldPricesLoading: boolean;
+  goldPricesError: string | null;
   recurringTemplates: RecurringTemplate[];
   memberNames: Record<MemberId, string>;
   quickAddOpen: boolean;
@@ -558,8 +564,10 @@ interface FinanceStore {
   deleteDebtItem: (id: string) => void;
   payDebtItem: (id: string, amount: number, note?: string) => Promise<void>;
   addAssetItem: (item: Omit<AssetItem, 'id'>) => void;
+  updateAssetItem: (id: string, patch: Partial<Omit<AssetItem, 'id'>>) => void;
   updateAssetItemAmount: (id: string, amount: number) => void;
   deleteAssetItem: (id: string) => void;
+  loadGoldPrices: (forceSync?: boolean) => Promise<void>;
   openQuickAdd: (preset?: {
     tx_type?: TransactionType;
     zone?: ZoneId;
@@ -607,6 +615,37 @@ interface FinanceStore {
   dismissUndo: () => void;
 }
 
+const GOLD_PRICE_CACHE_KEY = 'ff3d_gold_prices_v1';
+
+function loadCachedGoldPrices(): {
+  prices: Record<string, GoldPriceQuote>;
+  updatedAt: string | null;
+} {
+  try {
+    const raw = localStorage.getItem(GOLD_PRICE_CACHE_KEY);
+    if (!raw) return { prices: {}, updatedAt: null };
+    const parsed = JSON.parse(raw) as {
+      prices?: Record<string, GoldPriceQuote>;
+      updatedAt?: string | null;
+    };
+    return {
+      prices: parsed.prices && typeof parsed.prices === 'object' ? parsed.prices : {},
+      updatedAt: parsed.updatedAt ?? null,
+    };
+  } catch {
+    return { prices: {}, updatedAt: null };
+  }
+}
+
+function saveCachedGoldPrices(prices: Record<string, GoldPriceQuote>, updatedAt: string | null) {
+  try {
+    localStorage.setItem(GOLD_PRICE_CACHE_KEY, JSON.stringify({ prices, updatedAt }));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+const initialGoldCache = loadCachedGoldPrices();
 const initialNow = new Date();
 
 export const useFinanceStore = create<FinanceStore>((set, get) => ({
@@ -628,6 +667,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   winieGoal: { ...DEFAULT_WINIE_GOAL },
   debtItems: [],
   assetItems: [],
+  goldPrices: initialGoldCache.prices,
+  goldPricesUpdatedAt: initialGoldCache.updatedAt,
+  goldPricesLoading: false,
+  goldPricesError: null,
   recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
   memberNames: { ...DEFAULT_MEMBER_NAMES },
   quickAddOpen: false,
@@ -642,6 +685,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   clearError: () => set({ error: null }),
 
   hydrate: async () => {
+    void get().loadGoldPrices(false);
     const health = await checkNeonCloud();
     const neonReady = health.cloud;
     const detectedCloud: 'neon' | 'supabase' | 'local' = neonReady
@@ -1245,6 +1289,13 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       title: item.title.trim() || 'Tài sản tích lũy',
       amount: Math.max(0, Math.round(item.amount)),
       note: item.note?.trim() || undefined,
+      ...(item.type === 'gold' && item.gold_type && item.gold_quantity && item.gold_quantity > 0
+        ? {
+            gold_type: item.gold_type,
+            gold_quantity: Number(item.gold_quantity),
+            gold_unit: item.gold_unit || 'chi',
+          }
+        : {}),
     };
     const nextAssets = [nextItem, ...assetItems];
     if (session) {
@@ -1261,10 +1312,26 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     }
     set({ assetItems: nextAssets });
   },
-  updateAssetItemAmount: (id, amount) => {
-    const cleanAmt = Math.max(0, Math.round(amount));
+  updateAssetItem: (id, patch) => {
     const { session, recurringTemplates, memberNames, dreamGoal, debtItems, assetItems } = get();
-    const nextAssets = assetItems.map((a) => (a.id === id ? { ...a, amount: cleanAmt } : a));
+    const nextAssets = assetItems.map((a) => {
+      if (a.id !== id) return a;
+      const nextType = patch.type ?? a.type;
+      const merged: AssetItem = {
+        ...a,
+        ...patch,
+        type: nextType,
+        title: (patch.title ?? a.title).trim() || a.title,
+        amount:
+          patch.amount !== undefined ? Math.max(0, Math.round(patch.amount)) : a.amount,
+      };
+      if (nextType !== 'gold') {
+        delete merged.gold_type;
+        delete merged.gold_quantity;
+        delete merged.gold_unit;
+      }
+      return merged;
+    });
     if (session) {
       saveFamilyPrefs(session.family_code, {
         recurringTemplates,
@@ -1278,6 +1345,9 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       }
     }
     set({ assetItems: nextAssets });
+  },
+  updateAssetItemAmount: (id, amount) => {
+    get().updateAssetItem(id, { amount });
   },
   deleteAssetItem: (id) => {
     const { session, recurringTemplates, memberNames, dreamGoal, debtItems, assetItems } = get();
@@ -1295,6 +1365,39 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       }
     }
     set({ assetItems: nextAssets });
+  },
+  loadGoldPrices: async (forceSync = false) => {
+    set({ goldPricesLoading: true, goldPricesError: null });
+    try {
+      const res = await fetchGoldPrices(forceSync);
+      const map: Record<string, GoldPriceQuote> = {};
+      for (const quote of res.prices || []) {
+        if (quote.type_code) {
+          map[quote.type_code] = quote;
+        }
+      }
+      if (Object.keys(map).length > 0) {
+        const updatedAt = res.updated_at || res.prices[0]?.updated_at || new Date().toISOString();
+        saveCachedGoldPrices(map, updatedAt);
+        set({
+          goldPrices: map,
+          goldPricesUpdatedAt: updatedAt,
+          goldPricesLoading: false,
+          goldPricesError: res.warning || null,
+        });
+      } else {
+        set({
+          goldPricesLoading: false,
+          goldPricesError: res.warning || 'Chưa có dữ liệu giá vàng.',
+        });
+      }
+    } catch (err) {
+      set({
+        goldPricesLoading: false,
+        goldPricesError:
+          err instanceof Error ? err.message : 'Không tải được giá vàng hôm nay.',
+      });
+    }
   },
   openQuickAdd: (preset) =>
     set({ quickAddOpen: true, quickAddPreset: preset ?? null, editingTransaction: null }),

@@ -7,6 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import {
   FAMILY_MEMBERS,
   ZONES,
+  computeAssetValueVND,
   formatShortVND,
   getZonesForMember,
   isSavingsCategory,
@@ -202,12 +203,13 @@ export function FamilyIsland3D({
   const [speechState, setSpeechState] = useState<{ memberId: MemberId; text: string } | null>(null);
   const quoteSeedRef = useRef(0);
   const speechTimerRef = useRef<number | null>(null);
-  const { memberNames, allTransactions, assetItems, debtItems } = useFinanceStore(
+  const { memberNames, allTransactions, assetItems, debtItems, goldPrices } = useFinanceStore(
     useShallow((s) => ({
       memberNames: s.memberNames,
       allTransactions: s.transactions,
       assetItems: s.assetItems,
       debtItems: s.debtItems,
+      goldPrices: s.goldPrices,
     }))
   );
 
@@ -219,13 +221,14 @@ export function FamilyIsland3D({
       else if (tx.category === 'savings_withdraw') netSavings -= tx.amount;
     }
     const assetsTotal =
-      Math.max(0, netSavings) + assetItems.reduce((s, a) => s + a.amount, 0);
+      Math.max(0, netSavings) +
+      assetItems.reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
     const debtsRemaining = debtItems.reduce(
       (s, d) => s + Math.max(0, d.original_amount - d.paid_amount),
       0
     );
     return assetsTotal - debtsRemaining;
-  }, [allTransactions, assetItems, debtItems]);
+  }, [allTransactions, assetItems, debtItems, goldPrices]);
   const allowedZones = useMemo(
     () => new Set(getZonesForMember(activeMember)),
     [activeMember]

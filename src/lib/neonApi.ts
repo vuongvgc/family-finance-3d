@@ -2,6 +2,7 @@ import type {
   AssetItem,
   DebtItem,
   DreamGoal,
+  GoldPriceQuote,
   MemberId,
   PaymentMethod,
   RecurringTemplate,
@@ -156,4 +157,26 @@ export async function neonDeleteTransaction(token: string, id: string) {
     headers: { 'x-family-token': token },
   });
   return parseJson<{ ok: boolean }>(res);
+}
+
+export async function fetchGoldPrices(forceSync = false): Promise<{
+  ok: boolean;
+  synced?: boolean;
+  fallback?: boolean;
+  warning?: string;
+  updated_at: string | null;
+  prices: GoldPriceQuote[];
+}> {
+  const res = await fetch('/api/gold-prices', {
+    method: forceSync ? 'POST' : 'GET',
+    cache: 'no-store',
+  });
+  return parseJson<{
+    ok: boolean;
+    synced?: boolean;
+    fallback?: boolean;
+    warning?: string;
+    updated_at: string | null;
+    prices: GoldPriceQuote[];
+  }>(res);
 }
