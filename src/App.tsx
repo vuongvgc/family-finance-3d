@@ -22,6 +22,7 @@ import {
   Sunrise,
   Trees,
   Users,
+  Wrench,
   X,
   Zap,
 } from 'lucide-react';
@@ -49,8 +50,10 @@ import {
   FAMILY_MEMBERS,
   ZONES,
   computeWiniePiggyBalance,
+  formatDateVN,
   formatShortVND,
   formatVND,
+  getMaintenanceStatus,
   isSavingsCategory,
   type ZoneId,
 } from './types/finance';
@@ -67,6 +70,9 @@ const ReportModal = lazy(() =>
 );
 const RecurringModal = lazy(() =>
   import('./components/ui/RecurringModal').then((m) => ({ default: m.RecurringModal }))
+);
+const MaintenanceModal = lazy(() =>
+  import('./components/ui/MaintenanceModal').then((m) => ({ default: m.MaintenanceModal }))
 );
 const FamilySettingsModal = lazy(() =>
   import('./components/ui/FamilySettingsModal').then((m) => ({ default: m.FamilySettingsModal }))
@@ -109,6 +115,7 @@ export default function App() {
     winieGoal,
     memberNames,
     recurringTemplates,
+    maintenanceItems,
     quickAddOpen,
     transactions,
     hydrate,
@@ -138,6 +145,7 @@ export default function App() {
       winieGoal: s.winieGoal,
       memberNames: s.memberNames,
       recurringTemplates: s.recurringTemplates,
+      maintenanceItems: s.maintenanceItems,
       quickAddOpen: s.quickAddOpen,
       transactions: s.transactions,
       hydrate: s.hydrate,
@@ -157,6 +165,7 @@ export default function App() {
   const [isFading, setIsFading] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [recurringOpen, setRecurringOpen] = useState(false);
+  const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportInitialTab, setReportInitialTab] = useState<'overview' | 'ai'>('overview');
   const [goalOpen, setGoalOpen] = useState(false);
@@ -165,6 +174,7 @@ export default function App() {
   const [winiePiggyOpen, setWiniePiggyOpen] = useState(false);
   const [postcard, setPostcard] = useState<{ dataUrl: string; blob: Blob | null } | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
+  const [maintReminderDismissed, setMaintReminderDismissed] = useState(false);
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
   const [show3DBars, setShow3DBars] = useState(false);
   const [quickToast, setQuickToast] = useState<{ label: string; txId: string | null } | null>(null);
@@ -188,25 +198,30 @@ export default function App() {
   }, [hydrate]);
 
   // Support deep-link shortcuts (e.g. iPhone Shortcuts / Back Tap / PWA shortcuts / Push notifications):
-  // /?quick=1 opens QuickAddModal; /?voice=1 opens AI Voice modal; /?report=ai or /?report=overview opens ReportModal.
+  // /?quick=1 opens QuickAddModal; /?voice=1 opens AI Voice modal; /?maintenance=1 opens MaintenanceModal;
+  // /?report=ai or /?report=overview opens ReportModal.
   useEffect(() => {
     if (!session || shortcutHandledRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const wantsQuick = params.get('quick') === '1';
     const wantsVoice = params.get('voice') === '1';
+    const wantsMaintenance = params.get('maintenance') === '1';
     const reportParam = params.get('report');
     const wantsReport = reportParam === 'ai' || reportParam === 'overview';
-    if (!wantsQuick && !wantsVoice && !wantsReport) return;
+    if (!wantsQuick && !wantsVoice && !wantsMaintenance && !wantsReport) return;
 
     shortcutHandledRef.current = true;
     params.delete('quick');
     params.delete('voice');
+    params.delete('maintenance');
     params.delete('report');
     const qs = params.toString();
     const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
     window.history.replaceState({}, '', cleanUrl);
 
-    if (wantsReport) {
+    if (wantsMaintenance) {
+      setMaintenanceOpen(true);
+    } else if (wantsReport) {
       setReportInitialTab(reportParam === 'ai' ? 'ai' : 'overview');
       setReportOpen(true);
     } else if (wantsVoice) {
@@ -322,6 +337,13 @@ export default function App() {
       return !alreadyPaid;
     });
   }, [recurringTemplates, transactions]);
+
+  const dueMaintenanceItems = useMemo(() => {
+    return maintenanceItems
+      .map((item) => ({ item, ...getMaintenanceStatus(item) }))
+      .filter((x) => x.status === 'overdue' || x.status === 'due_soon')
+      .sort((a, b) => a.daysLeft - b.daysLeft);
+  }, [maintenanceItems]);
 
   const quickHabits = useMemo(
     () => computeQuickHabits(transactions, activeMember, deviceMember),
@@ -445,6 +467,7 @@ export default function App() {
     quickAddOpen ||
     reportOpen ||
     recurringOpen ||
+    maintenanceOpen ||
     settingsOpen ||
     goalOpen ||
     mealOpen ||
@@ -550,6 +573,23 @@ export default function App() {
                 className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-sky-600 hover:bg-sky-50 cursor-pointer"
               >
                 <Repeat className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMaintenanceOpen(true)}
+                title="Lịch bảo dưỡng xe, máy lạnh & thiết bị"
+                className="relative w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-orange-600 hover:bg-orange-50 cursor-pointer"
+              >
+                <Wrench className="w-4 h-4" />
+                {dueMaintenanceItems.length > 0 && (
+                  <span
+                    className={`absolute top-1 right-1 w-2 h-2 rounded-full ring-2 ring-white ${
+                      dueMaintenanceItems[0].status === 'overdue'
+                        ? 'bg-rose-500 animate-pulse'
+                        : 'bg-amber-500'
+                    }`}
+                  />
+                )}
               </button>
               <button
                 type="button"
@@ -722,6 +762,51 @@ export default function App() {
             </button>
           </div>
         )}
+
+        {/* Smart Maintenance Schedule Reminder Pill */}
+        {!isInsideRoom && !maintReminderDismissed && dueMaintenanceItems.length > 0 && (
+          <div
+            className={`pointer-events-auto self-start flex items-center gap-2 px-3 py-1.5 rounded-2xl backdrop-blur-md border shadow-md text-xs ${
+              dueMaintenanceItems[0].status === 'overdue'
+                ? 'bg-rose-50/95 border-rose-300'
+                : 'bg-orange-50/95 border-orange-300'
+            }`}
+          >
+            <Wrench
+              className={`w-3.5 h-3.5 shrink-0 ${
+                dueMaintenanceItems[0].status === 'overdue' ? 'text-rose-600' : 'text-orange-600'
+              }`}
+            />
+            <button
+              type="button"
+              onClick={() => setMaintenanceOpen(true)}
+              className={`font-bold text-left hover:underline cursor-pointer ${
+                dueMaintenanceItems[0].status === 'overdue' ? 'text-rose-900' : 'text-orange-900'
+              }`}
+            >
+              {dueMaintenanceItems[0].daysLeft < 0
+                ? `Quá hạn ${Math.abs(dueMaintenanceItems[0].daysLeft)} ngày: `
+                : dueMaintenanceItems[0].daysLeft === 0
+                  ? 'Hôm nay đến hạn: '
+                  : `Còn ${dueMaintenanceItems[0].daysLeft} ngày: `}
+              {dueMaintenanceItems[0].item.title} (
+              {formatDateVN(dueMaintenanceItems[0].item.next_due_at)})
+              {dueMaintenanceItems.length > 1 ? ` +${dueMaintenanceItems.length - 1} việc` : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMaintReminderDismissed(true)}
+              className={`p-0.5 cursor-pointer ${
+                dueMaintenanceItems[0].status === 'overdue'
+                  ? 'text-rose-600 hover:text-rose-900'
+                  : 'text-orange-600 hover:text-orange-900'
+              }`}
+              title="Ẩn nhắc nhở"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 1-Tap Quick Habit Toast with Undo */}
@@ -881,7 +966,9 @@ export default function App() {
       )}
 
       {/* Quick Add, Lazy Modals & Undo Delete Toast */}
-      {!quickAddOpen && !voiceAiOpen && !reportOpen && !settingsOpen && <IosInstallBanner />}
+      {!quickAddOpen && !voiceAiOpen && !reportOpen && !settingsOpen && !maintenanceOpen && (
+        <IosInstallBanner />
+      )}
       <QuickAddModal />
       <Suspense fallback={null}>
         {reportOpen && (
@@ -897,6 +984,9 @@ export default function App() {
         )}
         {recurringOpen && (
           <RecurringModal open={recurringOpen} onClose={() => setRecurringOpen(false)} />
+        )}
+        {maintenanceOpen && (
+          <MaintenanceModal open={maintenanceOpen} onClose={() => setMaintenanceOpen(false)} />
         )}
         {settingsOpen && (
           <FamilySettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />

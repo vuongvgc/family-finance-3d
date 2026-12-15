@@ -815,3 +815,209 @@ export function formatShortVND(amount: number): string {
   }
   return `${amount}đ`;
 }
+
+// ============================================================================
+// Maintenance & Periodic Home/Vehicle Care Schedule
+// ============================================================================
+
+export type MaintenanceCategory = 'car' | 'motorbike' | 'ac' | 'appliance' | 'other';
+
+export interface MaintenanceLogEntry {
+  done_at: string; // YYYY-MM-DD
+  amount?: number;
+  odometer_km?: number;
+  note?: string;
+}
+
+export interface MaintenanceItem {
+  id: string;
+  title: string;
+  category: MaintenanceCategory;
+  interval_months: number;
+  last_done_at: string; // YYYY-MM-DD
+  next_due_at: string; // YYYY-MM-DD
+  remind_before_days: number;
+  estimated_cost?: number;
+  odometer_km?: number;
+  interval_km?: number;
+  member_id: MemberId;
+  zone: ZoneId;
+  expense_category: string;
+  note?: string;
+  history?: MaintenanceLogEntry[];
+}
+
+export const MAINTENANCE_CATEGORY_META: Record<
+  MaintenanceCategory,
+  {
+    label: string;
+    emoji: string;
+    color: string;
+    bgClass: string;
+    defaultZone: ZoneId;
+    defaultExpenseCategory: string;
+    defaultIntervalMonths: number;
+    supportsOdometer?: boolean;
+  }
+> = {
+  car: {
+    label: 'Xe ô tô',
+    emoji: '🚗',
+    color: '#0ea5e9',
+    bgClass: 'bg-sky-100 text-sky-800',
+    defaultZone: 'car',
+    defaultExpenseCategory: 'car_maintenance',
+    defaultIntervalMonths: 6,
+    supportsOdometer: true,
+  },
+  motorbike: {
+    label: 'Xe máy',
+    emoji: '🛵',
+    color: '#ef4444',
+    bgClass: 'bg-rose-100 text-rose-800',
+    defaultZone: 'motorbike',
+    defaultExpenseCategory: 'bike_maintenance',
+    defaultIntervalMonths: 3,
+    supportsOdometer: true,
+  },
+  ac: {
+    label: 'Máy lạnh',
+    emoji: '❄️',
+    color: '#06b6d4',
+    bgClass: 'bg-cyan-100 text-cyan-800',
+    defaultZone: 'home',
+    defaultExpenseCategory: 'utilities',
+    defaultIntervalMonths: 4,
+  },
+  appliance: {
+    label: 'Thiết bị nhà',
+    emoji: '🏡',
+    color: '#f97316',
+    bgClass: 'bg-orange-100 text-orange-800',
+    defaultZone: 'home',
+    defaultExpenseCategory: 'utilities',
+    defaultIntervalMonths: 6,
+  },
+  other: {
+    label: 'Khác',
+    emoji: '🔧',
+    color: '#64748b',
+    bgClass: 'bg-slate-100 text-slate-700',
+    defaultZone: 'home',
+    defaultExpenseCategory: 'utilities',
+    defaultIntervalMonths: 6,
+  },
+};
+
+export interface MaintenancePreset {
+  title: string;
+  category: MaintenanceCategory;
+  interval_months: number;
+  estimated_cost: number;
+  interval_km?: number;
+  remind_before_days: number;
+  member_id: MemberId;
+  note?: string;
+}
+
+export const MAINTENANCE_PRESETS: MaintenancePreset[] = [
+  {
+    title: 'Vệ sinh máy lạnh',
+    category: 'ac',
+    interval_months: 4,
+    estimated_cost: 300_000,
+    remind_before_days: 7,
+    member_id: 'family',
+    note: 'Vệ sinh lưới lọc + bơm gas kiểm tra',
+  },
+  {
+    title: 'Thay nhớt xe máy',
+    category: 'motorbike',
+    interval_months: 3,
+    estimated_cost: 180_000,
+    interval_km: 2000,
+    remind_before_days: 7,
+    member_id: 'vo',
+    note: 'Thay nhớt máy + kiểm tra lốp, phanh',
+  },
+  {
+    title: 'Bảo dưỡng xe ô tô',
+    category: 'car',
+    interval_months: 6,
+    estimated_cost: 2_000_000,
+    interval_km: 5000,
+    remind_before_days: 14,
+    member_id: 'chong',
+    note: 'Thay nhớt, lọc gió, kiểm tra phanh & lốp',
+  },
+  {
+    title: 'Đăng kiểm / Bảo hiểm ô tô',
+    category: 'car',
+    interval_months: 12,
+    estimated_cost: 1_500_000,
+    remind_before_days: 14,
+    member_id: 'chong',
+    note: 'Kiểm tra hạn đăng kiểm & bảo hiểm TNDS',
+  },
+  {
+    title: 'Thay lõi lọc nước',
+    category: 'appliance',
+    interval_months: 6,
+    estimated_cost: 450_000,
+    remind_before_days: 7,
+    member_id: 'family',
+    note: 'Thay bộ lõi thô 1-2-3',
+  },
+  {
+    title: 'Vệ sinh máy giặt',
+    category: 'appliance',
+    interval_months: 6,
+    estimated_cost: 400_000,
+    remind_before_days: 7,
+    member_id: 'family',
+    note: 'Vệ sinh lồng giặt & ống thoát nước',
+  },
+];
+
+export function getTodayDateStr(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function addMonthsToDateStr(dateStr: string, months: number): string {
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return getTodayDateStr();
+  }
+  const [y, m, d] = parts;
+  const targetMonthIndex = m - 1 + Math.max(1, Math.round(months));
+  const targetYear = y + Math.floor(targetMonthIndex / 12);
+  const normalizedMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const lastDayOfTargetMonth = new Date(Date.UTC(targetYear, normalizedMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(d, lastDayOfTargetMonth);
+  return `${targetYear}-${String(normalizedMonth + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
+export function formatDateVN(dateStr: string): string {
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+export function getMaintenanceStatus(
+  item: Pick<MaintenanceItem, 'next_due_at' | 'remind_before_days'>,
+  todayStr: string = getTodayDateStr()
+): { status: 'overdue' | 'due_soon' | 'ok'; daysLeft: number } {
+  const parseUtc = (s: string) => {
+    const [y, m, d] = s.split('-').map(Number);
+    return Date.UTC(y || 2026, (m || 1) - 1, d || 1);
+  };
+  const diffDays = Math.round((parseUtc(item.next_due_at) - parseUtc(todayStr)) / 86_400_000);
+  const remindDays = Math.max(1, Number(item.remind_before_days) || 7);
+  if (diffDays < 0) return { status: 'overdue', daysLeft: diffDays };
+  if (diffDays <= remindDays) return { status: 'due_soon', daysLeft: diffDays };
+  return { status: 'ok', daysLeft: diffDays };
+}

@@ -1,12 +1,16 @@
 import { create } from 'zustand';
 import {
   FAMILY_MEMBERS,
+  MAINTENANCE_CATEGORY_META,
   ZONES,
+  addMonthsToDateStr,
+  getTodayDateStr,
   type AssetItem,
   type DebtItem,
   type DreamGoal,
   type FamilySession,
   type GoldPriceQuote,
+  type MaintenanceItem,
   type MemberFilter,
   type MemberId,
   type PaymentMethod,
@@ -399,6 +403,7 @@ function loadFamilyPrefs(familyCode: string): {
   winieGoal: DreamGoal;
   debtItems: DebtItem[];
   assetItems: AssetItem[];
+  maintenanceItems: MaintenanceItem[];
 } {
   try {
     const raw = localStorage.getItem(`${FAMILY_PREFS_PREFIX}${familyCode}`);
@@ -414,6 +419,7 @@ function loadFamilyPrefs(familyCode: string): {
         winieGoal: loadWinieGoal(familyCode),
         debtItems: Array.isArray(parsed.debtItems) ? parsed.debtItems : [],
         assetItems: Array.isArray(parsed.assetItems) ? parsed.assetItems : [],
+        maintenanceItems: Array.isArray(parsed.maintenanceItems) ? parsed.maintenanceItems : [],
       };
     }
   } catch {
@@ -426,20 +432,32 @@ function loadFamilyPrefs(familyCode: string): {
     winieGoal: loadWinieGoal(familyCode),
     debtItems: [],
     assetItems: [],
+    maintenanceItems: [],
   };
 }
 
 function saveFamilyPrefs(
   familyCode: string,
   prefs: {
-    recurringTemplates: RecurringTemplate[];
-    memberNames: Record<MemberId, string>;
+    recurringTemplates?: RecurringTemplate[];
+    memberNames?: Record<MemberId, string>;
     dreamGoal?: DreamGoal;
     debtItems?: DebtItem[];
     assetItems?: AssetItem[];
+    maintenanceItems?: MaintenanceItem[];
   }
 ) {
-  localStorage.setItem(`${FAMILY_PREFS_PREFIX}${familyCode}`, JSON.stringify(prefs));
+  let existing: Record<string, unknown> = {};
+  try {
+    const raw = localStorage.getItem(`${FAMILY_PREFS_PREFIX}${familyCode}`);
+    if (raw) existing = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    // ignore
+  }
+  localStorage.setItem(
+    `${FAMILY_PREFS_PREFIX}${familyCode}`,
+    JSON.stringify({ ...existing, ...prefs })
+  );
 }
 
 function loadLocalFamilies(): Record<string, LocalFamilyRecord> {
@@ -516,6 +534,7 @@ interface FinanceStore {
   winieGoal: DreamGoal;
   debtItems: DebtItem[];
   assetItems: AssetItem[];
+  maintenanceItems: MaintenanceItem[];
   goldPrices: Record<string, GoldPriceQuote>;
   goldPricesUpdatedAt: string | null;
   goldPricesLoading: boolean;
@@ -567,6 +586,21 @@ interface FinanceStore {
   updateAssetItem: (id: string, patch: Partial<Omit<AssetItem, 'id'>>) => void;
   updateAssetItemAmount: (id: string, amount: number) => void;
   deleteAssetItem: (id: string) => void;
+  addMaintenanceItem: (item: Omit<MaintenanceItem, 'id'>) => void;
+  updateMaintenanceItem: (id: string, patch: Partial<Omit<MaintenanceItem, 'id'>>) => void;
+  deleteMaintenanceItem: (id: string) => void;
+  completeMaintenanceItem: (
+    id: string,
+    opts: {
+      doneAt?: string;
+      actualCost?: number;
+      odometerKm?: number;
+      note?: string;
+      logExpense: boolean;
+      memberId?: MemberId;
+      paymentMethod?: PaymentMethod;
+    }
+  ) => Promise<void>;
   loadGoldPrices: (forceSync?: boolean) => Promise<void>;
   openQuickAdd: (preset?: {
     tx_type?: TransactionType;
@@ -667,6 +701,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   winieGoal: { ...DEFAULT_WINIE_GOAL },
   debtItems: [],
   assetItems: [],
+  maintenanceItems: [],
   goldPrices: initialGoldCache.prices,
   goldPricesUpdatedAt: initialGoldCache.updatedAt,
   goldPricesLoading: false,
@@ -729,6 +764,9 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
               : { ...DEFAULT_DREAM_GOAL },
           debtItems: Array.isArray(res.family.debt_items) ? res.family.debt_items : [],
           assetItems: Array.isArray(res.family.asset_items) ? res.family.asset_items : [],
+          maintenanceItems: Array.isArray(res.family.maintenance_items)
+            ? res.family.maintenance_items
+            : [],
           showIncome: false,
           activeMember: devMember ?? 'all',
           screen: devMember ? 'island' : 'select_member',
@@ -813,6 +851,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         winieGoal: prefs.winieGoal,
         debtItems: prefs.debtItems,
         assetItems: prefs.assetItems,
+        maintenanceItems: prefs.maintenanceItems,
         showIncome: false,
         activeMember: devMember ?? 'all',
         screen: devMember ? 'island' : 'select_member',
@@ -841,6 +880,9 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
             : get().recurringTemplates,
         debtItems: Array.isArray(res.family.debt_items) ? res.family.debt_items : get().debtItems,
         assetItems: Array.isArray(res.family.asset_items) ? res.family.asset_items : get().assetItems,
+        maintenanceItems: Array.isArray(res.family.maintenance_items)
+          ? res.family.maintenance_items
+          : get().maintenanceItems,
       });
     } catch {
       // silent background sync failure (e.g. offline)
@@ -883,6 +925,9 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
               : { ...DEFAULT_DREAM_GOAL },
           debtItems: Array.isArray(res.family.debt_items) ? res.family.debt_items : [],
           assetItems: Array.isArray(res.family.asset_items) ? res.family.asset_items : [],
+          maintenanceItems: Array.isArray(res.family.maintenance_items)
+            ? res.family.maintenance_items
+            : [],
           showIncome: false,
           screen: 'select_member',
           activeMember: 'all',
@@ -1365,6 +1410,149 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       }
     }
     set({ assetItems: nextAssets });
+  },
+  addMaintenanceItem: (item) => {
+    const { session, maintenanceItems } = get();
+    const meta = MAINTENANCE_CATEGORY_META[item.category] ?? MAINTENANCE_CATEGORY_META.other;
+    const intervalMonths = Math.max(1, Math.round(item.interval_months || meta.defaultIntervalMonths));
+    const lastDoneAt = item.last_done_at || getTodayDateStr();
+    const nextDueAt = item.next_due_at || addMonthsToDateStr(lastDoneAt, intervalMonths);
+    const nextItem: MaintenanceItem = {
+      id: `maint-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: item.title.trim() || 'Bảo dưỡng định kỳ',
+      category: item.category,
+      interval_months: intervalMonths,
+      last_done_at: lastDoneAt,
+      next_due_at: nextDueAt,
+      remind_before_days: Math.max(1, Math.round(item.remind_before_days || 7)),
+      estimated_cost:
+        item.estimated_cost && item.estimated_cost > 0
+          ? Math.round(item.estimated_cost)
+          : undefined,
+      odometer_km:
+        item.odometer_km && item.odometer_km > 0 ? Math.round(item.odometer_km) : undefined,
+      interval_km:
+        item.interval_km && item.interval_km > 0 ? Math.round(item.interval_km) : undefined,
+      member_id: item.member_id || 'family',
+      zone: item.zone || meta.defaultZone,
+      expense_category: item.expense_category || meta.defaultExpenseCategory,
+      note: item.note?.trim() || undefined,
+      history: Array.isArray(item.history) ? item.history : [],
+    };
+    const nextList = [nextItem, ...maintenanceItems];
+    if (session) {
+      saveFamilyPrefs(session.family_code, { maintenanceItems: nextList });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { maintenance_items: nextList }).catch(() => {});
+      }
+    }
+    set({ maintenanceItems: nextList });
+  },
+  updateMaintenanceItem: (id, patch) => {
+    const { session, maintenanceItems } = get();
+    const nextList = maintenanceItems.map((m) => {
+      if (m.id !== id) return m;
+      const nextCategory = patch.category ?? m.category;
+      const meta = MAINTENANCE_CATEGORY_META[nextCategory] ?? MAINTENANCE_CATEGORY_META.other;
+      const nextInterval =
+        patch.interval_months !== undefined
+          ? Math.max(1, Math.round(patch.interval_months))
+          : m.interval_months;
+      const nextLastDone = patch.last_done_at ?? m.last_done_at;
+      const nextDue = patch.next_due_at ?? m.next_due_at;
+      return {
+        ...m,
+        ...patch,
+        category: nextCategory,
+        title: (patch.title ?? m.title).trim() || m.title,
+        interval_months: nextInterval,
+        last_done_at: nextLastDone,
+        next_due_at: nextDue,
+        remind_before_days: Math.max(
+          1,
+          Math.round(patch.remind_before_days ?? m.remind_before_days ?? 7)
+        ),
+        zone: patch.zone ?? (patch.category ? meta.defaultZone : m.zone),
+        expense_category:
+          patch.expense_category ??
+          (patch.category ? meta.defaultExpenseCategory : m.expense_category),
+      };
+    });
+    if (session) {
+      saveFamilyPrefs(session.family_code, { maintenanceItems: nextList });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { maintenance_items: nextList }).catch(() => {});
+      }
+    }
+    set({ maintenanceItems: nextList });
+  },
+  deleteMaintenanceItem: (id) => {
+    const { session, maintenanceItems } = get();
+    const nextList = maintenanceItems.filter((m) => m.id !== id);
+    if (session) {
+      saveFamilyPrefs(session.family_code, { maintenanceItems: nextList });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { maintenance_items: nextList }).catch(() => {});
+      }
+    }
+    set({ maintenanceItems: nextList });
+  },
+  completeMaintenanceItem: async (id, opts) => {
+    const { session, maintenanceItems, addTransaction } = get();
+    const target = maintenanceItems.find((m) => m.id === id);
+    if (!target) return;
+
+    const doneAt = opts.doneAt || getTodayDateStr();
+    const cleanCost =
+      opts.actualCost && opts.actualCost > 0 ? Math.round(opts.actualCost) : undefined;
+    const cleanKm =
+      opts.odometerKm && opts.odometerKm > 0 ? Math.round(opts.odometerKm) : undefined;
+    const cleanNote = opts.note?.trim() || undefined;
+    const nextDueAt = addMonthsToDateStr(doneAt, target.interval_months);
+
+    const logEntry = {
+      done_at: doneAt,
+      ...(cleanCost ? { amount: cleanCost } : {}),
+      ...(cleanKm ? { odometer_km: cleanKm } : {}),
+      ...(cleanNote ? { note: cleanNote } : {}),
+    };
+
+    const nextList = maintenanceItems.map((m) => {
+      if (m.id !== id) return m;
+      const prevHistory = Array.isArray(m.history) ? m.history : [];
+      return {
+        ...m,
+        last_done_at: doneAt,
+        next_due_at: nextDueAt,
+        odometer_km: cleanKm ?? m.odometer_km,
+        estimated_cost: cleanCost ?? m.estimated_cost,
+        history: [logEntry, ...prevHistory].slice(0, 12),
+      };
+    });
+
+    if (session) {
+      saveFamilyPrefs(session.family_code, { maintenanceItems: nextList });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { maintenance_items: nextList }).catch(() => {});
+      }
+    }
+    set({ maintenanceItems: nextList });
+
+    if (opts.logExpense && cleanCost && cleanCost > 0) {
+      const meta = MAINTENANCE_CATEGORY_META[target.category] ?? MAINTENANCE_CATEGORY_META.other;
+      const kmSuffix = cleanKm ? ` (${cleanKm.toLocaleString('vi-VN')} km)` : '';
+      const noteSuffix = cleanNote ? ` - ${cleanNote}` : '';
+      await addTransaction({
+        tx_type: 'expense',
+        payment_method: opts.paymentMethod ?? 'cash',
+        member_id: opts.memberId ?? target.member_id ?? 'family',
+        zone: target.zone || meta.defaultZone,
+        category: target.expense_category || meta.defaultExpenseCategory,
+        amount: cleanCost,
+        note: `${target.title}${kmSuffix}${noteSuffix}`,
+        spent_at: new Date(`${doneAt}T12:00:00`).toISOString(),
+      });
+    }
   },
   loadGoldPrices: async (forceSync = false) => {
     set({ goldPricesLoading: true, goldPricesError: null });

@@ -16,6 +16,15 @@ interface RecurringTemplateRow {
   amount?: number;
 }
 
+interface MaintenanceItemRow {
+  id?: string;
+  title?: string;
+  category?: string;
+  next_due_at?: string;
+  remind_before_days?: number;
+  estimated_cost?: number;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -53,7 +62,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ps.remind_if_logged,
         ps.ai_digest,
         f.family_name,
-        f.recurring_templates
+        f.recurring_templates,
+        f.maintenance_items
       from push_subscriptions ps
       join families f on f.id = ps.family_id
     `;
@@ -79,12 +89,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const isEndOfMonthVn = tomorrowVn.getUTCDate() === 1;
     const isSundayVn = nowVn.getUTCDay() === 0;
 
-    // Allow manual override for testing (?mode=ai-weekly or ?mode=ai-monthly)
+    // Allow manual override for testing (?mode=ai-weekly, ?mode=ai-monthly, or ?mode=maintenance)
     const mode = typeof req.query.mode === 'string' ? req.query.mode.trim() : '';
     const forceAiPeriod: 'weekly' | 'monthly' | null =
       mode === 'ai-monthly' ? 'monthly' : mode === 'ai-weekly' ? 'weekly' : null;
-    const scheduledAiPeriod: 'weekly' | 'monthly' | null =
-      forceAiPeriod || (isEndOfMonthVn ? 'monthly' : isSundayVn ? 'weekly' : null);
+    const forceMaintenanceOnly = mode === 'maintenance';
+    const scheduledAiPeriod: 'weekly' | 'monthly' | null = forceMaintenanceOnly
+      ? null
+      : forceAiPeriod || (isEndOfMonthVn ? 'monthly' : isSundayVn ? 'weekly' : null);
 
     const todayStartUtc = new Date(
       Date.UTC(vnYear, vnMonth, todayVnDay, 0, 0, 0) - vnOffsetMs
@@ -95,9 +107,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let skipped = 0;
     let removed = 0;
     let aiSent = 0;
+    let maintenanceSent = 0;
 
-    // 1. Daily 21:00 expense reminder (skip if manual AI-only test mode)
-    if (!forceAiPeriod) {
+    // 1. Daily 21:00 expense reminder (skip if manual AI-only or maintenance-only test mode)
+    if (!forceAiPeriod && !forceMaintenanceOnly) {
       const todayTxs = await sql`
         select family_id, member_id, amount
         from transactions
@@ -215,11 +228,89 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    // 3. Maintenance Schedule Due / Overdue Reminders (car, motorbike, AC, home appliances)
+    if (!forceAiPeriod) {
+      const todayStamp = `${vnYear}-${String(vnMonth + 1).padStart(2, '0')}-${String(todayVnDay).padStart(2, '0')}`;
+      const todayUtcMs = Date.UTC(vnYear, vnMonth, todayVnDay);
+
+      for (const famId of familyIds) {
+        const famSubs = subs.filter((s) => String(s.family_id) === famId);
+        if (famSubs.length === 0) continue;
+
+        const rawItems = famSubs[0].maintenance_items;
+        const items = Array.isArray(rawItems) ? (rawItems as MaintenanceItemRow[]) : [];
+        if (items.length === 0) continue;
+
+        const dueItems: Array<{ title: string; daysLeft: number; dueDateLabel: string }> = [];
+
+        for (const item of items) {
+          if (!item.title || !item.next_due_at) continue;
+          const parts = String(item.next_due_at).split('-').map(Number);
+          if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) continue;
+          const dueUtcMs = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+          const daysLeft = Math.round((dueUtcMs - todayUtcMs) / 86_400_000);
+          const remindBefore = Math.max(1, Number(item.remind_before_days) || 7);
+
+          const shouldNotify = forceMaintenanceOnly
+            ? daysLeft <= remindBefore
+            : daysLeft === remindBefore ||
+              daysLeft === 1 ||
+              daysLeft === 0 ||
+              (daysLeft < 0 && Math.abs(daysLeft) % 7 === 0);
+
+          if (shouldNotify) {
+            const dueDateLabel = `${String(parts[2]).padStart(2, '0')}/${String(parts[1]).padStart(2, '0')}`;
+            dueItems.push({ title: item.title, daysLeft, dueDateLabel });
+          }
+        }
+
+        if (dueItems.length === 0) continue;
+
+        if (!forceMaintenanceOnly) {
+          const claimed = await claimAlertKey(sql, famId, `maintenance-${todayStamp}`);
+          if (!claimed) continue;
+        }
+
+        dueItems.sort((a, b) => a.daysLeft - b.daysLeft);
+        const first = dueItems[0];
+        const extra = dueItems.length > 1 ? ` (+${dueItems.length - 1} việc khác)` : '';
+
+        let title = '🔧 Nhắc lịch bảo dưỡng';
+        let body = '';
+        if (first.daysLeft < 0) {
+          title = '⚠️ Lịch bảo dưỡng đã quá hạn';
+          body = `${first.title} đã quá hạn ${Math.abs(first.daysLeft)} ngày (hạn ${first.dueDateLabel})${extra}. Chạm để xem & cập nhật!`;
+        } else if (first.daysLeft === 0) {
+          title = '🔧 Hôm nay đến hạn bảo dưỡng';
+          body = `${first.title} đến hạn hôm nay (${first.dueDateLabel})${extra}. Chạm để đánh dấu đã xong & ghi chi phí!`;
+        } else {
+          body = `${first.title} còn ${first.daysLeft} ngày nữa đến hạn (${first.dueDateLabel})${extra}. Chạm để xem lịch bảo dưỡng!`;
+        }
+
+        const pushTargets: PushSubRow[] = famSubs.map((s) => ({
+          id: String(s.id),
+          endpoint: String(s.endpoint),
+          p256dh: String(s.p256dh),
+          auth: String(s.auth),
+        }));
+
+        const result = await sendPushToSubscriptions(sql, pushTargets, {
+          title,
+          body,
+          url: '/?maintenance=1',
+          tag: `maintenance-${famId}-${todayStamp}`,
+        });
+        maintenanceSent += result.sent;
+        removed += result.removed;
+      }
+    }
+
     return res.status(200).json({
       ok: true,
       total: subs.length,
       sent,
       aiSent,
+      maintenanceSent,
       aiPeriod: scheduledAiPeriod,
       skipped,
       removed,
