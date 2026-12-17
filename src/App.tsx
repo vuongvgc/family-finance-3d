@@ -413,6 +413,22 @@ export default function App() {
       .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
   }, [importantEvents]);
 
+  // Automatic 3D celebration on today's birthday / wedding / dating anniversary
+  const todayCelebration = useMemo<ActiveCelebration | null>(() => {
+    for (const item of upcomingEvents) {
+      if (item.info.status !== 'today') continue;
+      const theme = resolveCelebrationTheme(item.evt);
+      if (theme) {
+        return {
+          event: item.evt,
+          theme,
+          milestoneYears: item.info.milestoneYears,
+        };
+      }
+    }
+    return null;
+  }, [upcomingEvents]);
+
   const quickHabits = useMemo(
     () => computeQuickHabits(transactions, activeMember, deviceMember),
     [transactions, activeMember, deviceMember]
@@ -528,22 +544,6 @@ export default function App() {
   const activeZoneMeta = isInsideRoom ? ZONES[activeWorld] : null;
   const isInGarage = activeWorld === 'car' || activeWorld === 'motorbike';
   const seasonMeta = getSeasonMeta(selectedMonth, seasonPref);
-
-  // Automatic 3D celebration on today's birthday / wedding / dating anniversary (or manual preview)
-  const todayCelebration = useMemo<ActiveCelebration | null>(() => {
-    for (const item of upcomingEvents) {
-      if (item.info.status !== 'today') continue;
-      const theme = resolveCelebrationTheme(item.evt);
-      if (theme) {
-        return {
-          event: item.evt,
-          theme,
-          milestoneYears: item.info.milestoneYears,
-        };
-      }
-    }
-    return null;
-  }, [upcomingEvents]);
   const activeCelebration = previewCelebration ?? todayCelebration;
 
   // Pause 3D WebGL loop completely (0% GPU/battery) when backgrounded or while typing in modals/drawers!
