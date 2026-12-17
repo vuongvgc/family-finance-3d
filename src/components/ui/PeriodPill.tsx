@@ -14,20 +14,24 @@ export function PeriodPill() {
       }))
     );
 
-  const label =
+  const fullLabel =
     periodMode === 'month'
       ? `T${selectedMonth + 1}/${selectedYear}`
       : `Năm ${selectedYear}`;
+  const compactLabel =
+    periodMode === 'month'
+      ? `T${selectedMonth + 1}/${String(selectedYear).slice(-2)}`
+      : `${selectedYear}`;
 
   return (
-    <div className="pointer-events-auto inline-flex items-center gap-0.5 px-1 py-1 rounded-2xl bg-white/90 backdrop-blur-md shadow-md border border-white/80 shrink-0">
+    <div className="pointer-events-auto inline-flex items-center gap-0 sm:gap-0.5 px-0.5 sm:px-1 py-1 rounded-2xl bg-white/90 backdrop-blur-md shadow-md border border-white/80 shrink-0">
       <button
         type="button"
         onClick={() => stepPeriod(-1)}
         title={periodMode === 'month' ? 'Tháng trước' : 'Năm trước'}
-        className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+        className="w-6 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
       >
-        <ChevronLeft className="w-4 h-4" />
+        <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
       </button>
 
       <button
@@ -36,16 +40,17 @@ export function PeriodPill() {
         title="Bấm để chuyển giữa Tháng và Năm"
         className="px-1 sm:px-1.5 py-1 rounded-xl text-[11px] sm:text-xs font-extrabold text-slate-800 hover:bg-sky-50 hover:text-sky-700 transition-colors whitespace-nowrap cursor-pointer"
       >
-        {label}
+        <span className="sm:hidden">{compactLabel}</span>
+        <span className="hidden sm:inline">{fullLabel}</span>
       </button>
 
       <button
         type="button"
         onClick={() => stepPeriod(1)}
         title={periodMode === 'month' ? 'Tháng sau' : 'Năm sau'}
-        className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+        className="w-6 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
       >
-        <ChevronRight className="w-4 h-4" />
+        <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
       </button>
     </div>
   );

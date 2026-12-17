@@ -632,22 +632,22 @@ export default function App() {
       />
 
       {/* Top Glass HUD (Mobile-first 2-row layout: NEVER overflows 360px-390px!) */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-3 flex flex-col gap-2 max-w-full">
-        {/* Row 1: Back + PeriodPill + 4 Action Icons */}
-        <div className="flex items-center justify-between gap-1">
+      <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-col gap-2 max-w-full">
+        {/* Row 1: Back + PeriodPill + 6 Action Icons (fits comfortably on 360px mobile!) */}
+        <div className="flex items-center justify-between gap-1 min-w-0">
           <button
             type="button"
             onClick={isInsideRoom ? handleBackToIsland : () => setScreen('select_member')}
-            className="pointer-events-auto flex items-center gap-1 px-2.5 sm:px-3 h-9 sm:h-10 rounded-2xl bg-white/90 backdrop-blur-md shadow-md border border-white/80 text-slate-800 font-bold text-[11px] sm:text-xs hover:bg-white shrink-0 cursor-pointer"
+            className="pointer-events-auto flex items-center justify-center gap-1 w-9 sm:w-auto sm:px-3 h-9 sm:h-10 rounded-2xl bg-white/90 backdrop-blur-md shadow-md border border-white/80 text-slate-800 font-bold text-[11px] sm:text-xs hover:bg-white shrink-0 cursor-pointer"
             title={isInsideRoom ? 'Về bản đồ' : 'Đổi người'}
           >
-            <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>{isInsideRoom ? 'Về bản đồ' : 'Đổi người'}</span>
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">{isInsideRoom ? 'Về bản đồ' : 'Đổi người'}</span>
           </button>
 
-          <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5">
+          <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 min-w-0">
             <PeriodPill />
-            <div className="flex items-center gap-0.5 p-1 rounded-2xl bg-white/90 backdrop-blur-md shadow-md border border-white/80">
+            <div className="flex items-center gap-0 sm:gap-0.5 p-0.5 sm:p-1 rounded-2xl bg-white/90 backdrop-blur-md shadow-md border border-white/80 shrink-0">
               <button
                 type="button"
                 onClick={() => setReportOpen(true)}
