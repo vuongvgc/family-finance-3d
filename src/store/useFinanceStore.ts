@@ -4,6 +4,7 @@ import {
   FAMILY_MEMBERS,
   IMPORTANT_EVENT_META,
   MAINTENANCE_CATEGORY_META,
+  WEATHER_CITIES,
   ZONES,
   addMonthsToDateStr,
   getTodayDateStr,
@@ -23,6 +24,7 @@ import {
   type TransactionType,
   type WeatherCityKey,
   type WeatherData,
+  type WeatherLocationConfig,
   type ZoneId,
 } from '../types/finance';
 import { ensureAnonymousAuth, getSupabase, isSupabaseConfigured } from '../lib/supabase';
@@ -555,7 +557,9 @@ interface FinanceStore {
   goldPricesError: string | null;
   weather: WeatherData | null;
   weatherCity: WeatherCityKey;
+  weatherLocation: WeatherLocationConfig;
   weatherLoading: boolean;
+  weatherGpsLoading: boolean;
   weatherError: string | null;
   recurringTemplates: RecurringTemplate[];
   memberNames: Record<MemberId, string>;
@@ -623,8 +627,9 @@ interface FinanceStore {
   updateImportantEvent: (id: string, patch: Partial<Omit<ImportantEvent, 'id'>>) => void;
   deleteImportantEvent: (id: string) => void;
   loadGoldPrices: (forceSync?: boolean) => Promise<void>;
-  loadWeather: (forceSync?: boolean, cityOverride?: WeatherCityKey) => Promise<void>;
+  loadWeather: (forceSync?: boolean, locationOverride?: WeatherLocationConfig) => Promise<void>;
   setWeatherCity: (city: WeatherCityKey) => void;
+  detectGpsWeatherLocation: () => Promise<void>;
   openQuickAdd: (preset?: {
     tx_type?: TransactionType;
     zone?: ZoneId;
@@ -704,26 +709,70 @@ function saveCachedGoldPrices(prices: Record<string, GoldPriceQuote>, updatedAt:
 
 const WEATHER_CACHE_KEY = 'ff3d_weather_cache_v1';
 const WEATHER_CITY_KEY = 'ff3d_weather_city_v1';
+const WEATHER_LOCATION_KEY = 'ff3d_weather_location_v1';
 
-function loadSavedWeatherCity(): WeatherCityKey {
+function presetCityToLocation(cityKey: WeatherCityKey): WeatherLocationConfig {
+  const found = WEATHER_CITIES.find((c) => c.key === cityKey) || WEATHER_CITIES[0];
+  return {
+    mode: 'preset',
+    key: found.key,
+    name: found.name,
+    shortName: found.shortName,
+    latitude: found.latitude,
+    longitude: found.longitude,
+  };
+}
+
+function loadSavedWeatherLocation(): WeatherLocationConfig {
   try {
-    const raw = localStorage.getItem(WEATHER_CITY_KEY);
+    const rawLoc = localStorage.getItem(WEATHER_LOCATION_KEY);
+    if (rawLoc) {
+      const parsed = JSON.parse(rawLoc) as Partial<WeatherLocationConfig>;
+      if (
+        (parsed.mode === 'preset' || parsed.mode === 'gps') &&
+        typeof parsed.key === 'string' &&
+        typeof parsed.name === 'string' &&
+        typeof parsed.latitude === 'number' &&
+        typeof parsed.longitude === 'number'
+      ) {
+        return {
+          mode: parsed.mode,
+          key: parsed.key,
+          name: parsed.name,
+          shortName: parsed.shortName || parsed.name.split(',')[0].trim(),
+          latitude: parsed.latitude,
+          longitude: parsed.longitude,
+        };
+      }
+    }
+    const rawCity = localStorage.getItem(WEATHER_CITY_KEY);
     if (
-      raw === 'hcm' ||
-      raw === 'hanoi' ||
-      raw === 'danang' ||
-      raw === 'cantho' ||
-      raw === 'haiphong' ||
-      raw === 'dalat' ||
-      raw === 'nhatrang' ||
-      raw === 'hue'
+      rawCity === 'hcm' ||
+      rawCity === 'hanoi' ||
+      rawCity === 'danang' ||
+      rawCity === 'cantho' ||
+      rawCity === 'haiphong' ||
+      rawCity === 'dalat' ||
+      rawCity === 'nhatrang' ||
+      rawCity === 'hue'
     ) {
-      return raw;
+      return presetCityToLocation(rawCity);
     }
   } catch {
     // ignore
   }
-  return 'hcm';
+  return presetCityToLocation('hcm');
+}
+
+function saveWeatherLocationLocal(loc: WeatherLocationConfig) {
+  try {
+    localStorage.setItem(WEATHER_LOCATION_KEY, JSON.stringify(loc));
+    if (loc.mode === 'preset') {
+      localStorage.setItem(WEATHER_CITY_KEY, loc.key);
+    }
+  } catch {
+    // ignore quota errors
+  }
 }
 
 function loadCachedWeather(): WeatherData | null {
@@ -746,7 +795,11 @@ function saveCachedWeather(weather: WeatherData) {
 }
 
 const initialGoldCache = loadCachedGoldPrices();
-const initialWeatherCity = loadSavedWeatherCity();
+const initialWeatherLocation = loadSavedWeatherLocation();
+const initialWeatherCity: WeatherCityKey =
+  initialWeatherLocation.mode === 'preset'
+    ? (initialWeatherLocation.key as WeatherCityKey)
+    : 'hcm';
 const initialWeatherCache = loadCachedWeather();
 const initialNow = new Date();
 
@@ -777,7 +830,9 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   goldPricesError: null,
   weather: initialWeatherCache,
   weatherCity: initialWeatherCity,
+  weatherLocation: initialWeatherLocation,
   weatherLoading: false,
+  weatherGpsLoading: false,
   weatherError: null,
   recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
   memberNames: { ...DEFAULT_MEMBER_NAMES },
@@ -850,11 +905,26 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
             Array.isArray(res.family.important_events) && res.family.important_events.length > 0
               ? res.family.important_events
               : DEFAULT_FAMILY_EVENTS,
+          ...(res.family.weather_location
+            ? {
+                weatherLocation: res.family.weather_location,
+                weatherCity:
+                  res.family.weather_location.mode === 'preset'
+                    ? (res.family.weather_location.key as WeatherCityKey)
+                    : get().weatherCity,
+              }
+            : {}),
           showIncome: false,
           activeMember: devMember ?? 'all',
           screen: devMember ? 'island' : 'select_member',
           loading: false,
         });
+        if (res.family.weather_location) {
+          saveWeatherLocationLocal(res.family.weather_location);
+          if (res.family.weather_location.key !== get().weather?.location_key) {
+            void get().loadWeather(false, res.family.weather_location);
+          }
+        }
       } catch {
         localStorage.removeItem(ACTIVE_SESSION_KEY);
         set({ session: null, screen: 'gate', loading: false });
@@ -977,7 +1047,22 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           Array.isArray(res.family.important_events) && res.family.important_events.length > 0
             ? res.family.important_events
             : get().importantEvents,
+        ...(res.family.weather_location
+          ? {
+              weatherLocation: res.family.weather_location,
+              weatherCity:
+                res.family.weather_location.mode === 'preset'
+                  ? (res.family.weather_location.key as WeatherCityKey)
+                  : get().weatherCity,
+            }
+          : {}),
       });
+      if (res.family.weather_location) {
+        saveWeatherLocationLocal(res.family.weather_location);
+        if (res.family.weather_location.key !== get().weather?.location_key) {
+          void get().loadWeather(false, res.family.weather_location);
+        }
+      }
     } catch {
       // silent background sync failure (e.g. offline)
     }
@@ -1026,6 +1111,15 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
             Array.isArray(res.family.important_events) && res.family.important_events.length > 0
               ? res.family.important_events
               : DEFAULT_FAMILY_EVENTS,
+          ...(res.family.weather_location
+            ? {
+                weatherLocation: res.family.weather_location,
+                weatherCity:
+                  res.family.weather_location.mode === 'preset'
+                    ? (res.family.weather_location.key as WeatherCityKey)
+                    : get().weatherCity,
+              }
+            : {}),
           showIncome: false,
           screen: 'select_member',
           activeMember: 'all',
@@ -1033,6 +1127,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           selectedCategory: null,
           loading: false,
         });
+        if (res.family.weather_location) {
+          saveWeatherLocationLocal(res.family.weather_location);
+          void get().loadWeather(false, res.family.weather_location);
+        }
         return;
       } catch (err) {
         set({
@@ -1753,16 +1851,32 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       });
     }
   },
-  loadWeather: async (forceSync = false, cityOverride) => {
-    const city = cityOverride || get().weatherCity;
+  loadWeather: async (forceSync = false, locationOverride) => {
+    const loc = locationOverride || get().weatherLocation;
     set({ weatherLoading: true, weatherError: null });
     try {
-      const res = await fetchWeather(city, forceSync);
+      const res = await fetchWeather(loc, forceSync);
       if (res.weather) {
         saveCachedWeather(res.weather);
+        const resolvedLoc: WeatherLocationConfig =
+          loc.mode === 'gps'
+            ? {
+                ...loc,
+                key: res.weather.location_key,
+                name: res.weather.location_name || loc.name,
+                shortName: (res.weather.location_name || loc.shortName).split(',')[0].trim(),
+                latitude: res.weather.latitude,
+                longitude: res.weather.longitude,
+              }
+            : loc;
+        saveWeatherLocationLocal(resolvedLoc);
         set({
           weather: res.weather,
-          weatherCity: res.weather.location_key || city,
+          weatherLocation: resolvedLoc,
+          weatherCity:
+            resolvedLoc.mode === 'preset'
+              ? (resolvedLoc.key as WeatherCityKey)
+              : get().weatherCity,
           weatherLoading: false,
           weatherError: res.warning || null,
         });
@@ -1781,13 +1895,85 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     }
   },
   setWeatherCity: (city) => {
-    try {
-      localStorage.setItem(WEATHER_CITY_KEY, city);
-    } catch {
-      // ignore
+    const nextLoc = presetCityToLocation(city);
+    saveWeatherLocationLocal(nextLoc);
+    set({ weatherCity: city, weatherLocation: nextLoc, weatherError: null });
+    const { session } = get();
+    if (session?.mode === 'neon' && session.token) {
+      void neonUpdateFamily(session.token, { weather_location: nextLoc }).catch(() => {});
     }
-    set({ weatherCity: city });
-    void get().loadWeather(false, city);
+    void get().loadWeather(false, nextLoc);
+  },
+  detectGpsWeatherLocation: async () => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      set({ weatherError: 'Trình duyệt không hỗ trợ định vị GPS.' });
+      return;
+    }
+    set({ weatherGpsLoading: true, weatherError: null });
+    try {
+      const coords = await new Promise<GeolocationCoordinates>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve(pos.coords),
+          (err) => {
+            if (err.code === err.PERMISSION_DENIED) {
+              reject(new Error('Bạn đã từ chối quyền vị trí. Hãy cho phép GPS trong cài đặt trình duyệt.'));
+            } else if (err.code === err.TIMEOUT) {
+              reject(new Error('Hết thời gian lấy tín hiệu GPS. Vui lòng thử lại.'));
+            } else {
+              reject(new Error('Không lấy được vị trí GPS hiện tại.'));
+            }
+          },
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 5 * 60 * 1000 }
+        );
+      });
+
+      const roundedLat = Math.round(coords.latitude * 100) / 100;
+      const roundedLon = Math.round(coords.longitude * 100) / 100;
+      const tempLoc: WeatherLocationConfig = {
+        mode: 'gps',
+        key: `gps:${roundedLat.toFixed(2)},${roundedLon.toFixed(2)}`,
+        name: '',
+        shortName: 'Vị trí hiện tại',
+        latitude: roundedLat,
+        longitude: roundedLon,
+      };
+
+      const res = await fetchWeather(tempLoc, true);
+      if (res.weather) {
+        const finalLoc: WeatherLocationConfig = {
+          mode: 'gps',
+          key: res.weather.location_key,
+          name: res.weather.location_name,
+          shortName: res.weather.location_name.split(',')[0].trim() || 'Vị trí hiện tại',
+          latitude: res.weather.latitude,
+          longitude: res.weather.longitude,
+        };
+        saveWeatherLocationLocal(finalLoc);
+        saveCachedWeather(res.weather);
+        set({
+          weather: res.weather,
+          weatherLocation: finalLoc,
+          weatherGpsLoading: false,
+          weatherLoading: false,
+          weatherError: res.warning || null,
+        });
+        const { session } = get();
+        if (session?.mode === 'neon' && session.token) {
+          void neonUpdateFamily(session.token, { weather_location: finalLoc }).catch(() => {});
+        }
+      } else {
+        set({
+          weatherGpsLoading: false,
+          weatherError: 'Không lấy được dữ liệu thời tiết cho vị trí GPS.',
+        });
+      }
+    } catch (err) {
+      set({
+        weatherGpsLoading: false,
+        weatherError:
+          err instanceof Error ? err.message : 'Không lấy được vị trí GPS lúc này.',
+      });
+    }
   },
   openQuickAdd: (preset) =>
     set({ quickAddOpen: true, quickAddPreset: preset ?? null, editingTransaction: null }),

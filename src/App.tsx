@@ -36,6 +36,7 @@ import { FamilyGate } from './components/ui/FamilyGate';
 import {
   getSeasonMeta,
   resolveTimeOfDay,
+  type SeasonPref,
   type TimeOfDay,
 } from './lib/worldMeta';
 import { ZoneDetailDrawer } from './components/ui/ZoneDetailDrawer';
@@ -132,7 +133,7 @@ export default function App() {
     maintenanceItems,
     importantEvents,
     weather,
-    weatherCity,
+    weatherLocation,
     quickAddOpen,
     transactions,
     hydrate,
@@ -166,7 +167,7 @@ export default function App() {
       maintenanceItems: s.maintenanceItems,
       importantEvents: s.importantEvents,
       weather: s.weather,
-      weatherCity: s.weatherCity,
+      weatherLocation: s.weatherLocation,
       quickAddOpen: s.quickAddOpen,
       transactions: s.transactions,
       hydrate: s.hydrate,
@@ -201,6 +202,7 @@ export default function App() {
   const [maintReminderDismissed, setMaintReminderDismissed] = useState(false);
   const [eventReminderDismissed, setEventReminderDismissed] = useState(false);
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
+  const [seasonPref, setSeasonPref] = useState<SeasonPref>('auto');
   const [show3DBars, setShow3DBars] = useState(false);
   const [quickToast, setQuickToast] = useState<{ label: string; txId: string | null } | null>(null);
   const quickToastTimerRef = useRef<number | null>(null);
@@ -215,6 +217,19 @@ export default function App() {
   const cycleTimeTheme = () => {
     setTimePref((prev) =>
       prev === 'auto' ? 'night' : prev === 'night' ? 'sunset' : prev === 'sunset' ? 'day' : 'auto'
+    );
+  };
+  const cycleSeasonTheme = () => {
+    setSeasonPref((prev) =>
+      prev === 'auto'
+        ? 'spring'
+        : prev === 'spring'
+          ? 'summer'
+          : prev === 'summer'
+            ? 'autumn'
+            : prev === 'autumn'
+              ? 'winter'
+              : 'auto'
     );
   };
 
@@ -509,7 +524,7 @@ export default function App() {
   const isInsideRoom = activeWorld !== 'island';
   const activeZoneMeta = isInsideRoom ? ZONES[activeWorld] : null;
   const isInGarage = activeWorld === 'car' || activeWorld === 'motorbike';
-  const seasonMeta = getSeasonMeta(selectedMonth);
+  const seasonMeta = getSeasonMeta(selectedMonth, seasonPref);
 
   // Pause 3D WebGL loop completely (0% GPU/battery) when backgrounded or while typing in modals/drawers!
   const isCanvasPaused =
@@ -572,6 +587,7 @@ export default function App() {
               periodMode === 'year' ? session.monthly_budget * 12 : session.monthly_budget
             }
             selectedMonth={selectedMonth}
+            seasonOverride={seasonPref}
             timeOfDay={activeTimeOfDay}
             show3DBars={show3DBars}
             paused={isCanvasPaused}
@@ -736,9 +752,18 @@ export default function App() {
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
                     <Shield className="w-3 h-3" /> {session.family_code}
                   </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                  <button
+                    type="button"
+                    onClick={cycleSeasonTheme}
+                    title={
+                      seasonPref === 'auto'
+                        ? 'Đang tự động theo tháng — Bấm để xem thử Xuân / Hạ / Thu / Đông'
+                        : 'Đang xem thử mùa — Bấm để đổi mùa hoặc về Tự động'
+                    }
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-800 transition-colors cursor-pointer"
+                  >
                     {seasonMeta.badge}
-                  </span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setWeatherOpen(true)}
@@ -753,9 +778,12 @@ export default function App() {
                     <span>
                       {weather
                         ? `${Math.round(weather.temperature)}°C · ${
-                            WEATHER_CITIES.find((c) => c.key === weather.location_key)?.shortName ||
-                            WEATHER_CITIES.find((c) => c.key === weatherCity)?.shortName ||
-                            weather.location_name
+                            weatherLocation.mode === 'gps'
+                              ? weatherLocation.shortName
+                              : WEATHER_CITIES.find((c) => c.key === weather.location_key)
+                                  ?.shortName ||
+                                weatherLocation.shortName ||
+                                weather.location_name
                           }`
                         : 'Thời tiết'}
                     </span>

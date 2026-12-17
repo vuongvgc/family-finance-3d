@@ -7,7 +7,11 @@ import {
   sendPushToSubscriptions,
   type PushSubRow,
 } from './_push.js';
-import { buildWeatherPushPayload, getOrSyncWeather } from './_weather.js';
+import {
+  buildWeatherPushPayload,
+  getOrSyncWeather,
+  type StoredFamilyWeatherLocation,
+} from './_weather.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
@@ -71,6 +75,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ai_digest?: boolean;
         weather_alerts?: boolean;
         city?: string;
+        lat?: number;
+        lon?: number;
+        name?: string;
         endpoint?: string;
         subscription?: {
           endpoint?: string;
@@ -115,7 +122,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             new Date(Date.now() + 7 * 60 * 60 * 1000)
           );
         } else if (body.action === 'test_weather') {
-          const { weather } = await getOrSyncWeather(body.city, { forceSync: false });
+          const famRows = await sql`
+            select weather_location
+            from families
+            where id = ${familyId}
+            limit 1
+          `;
+          const storedLoc = (famRows[0]?.weather_location ||
+            null) as StoredFamilyWeatherLocation | null;
+          const target =
+            typeof body.lat === 'number' && typeof body.lon === 'number'
+              ? { lat: body.lat, lon: body.lon, name: body.name }
+              : storedLoc || body.city;
+          const { weather } = await getOrSyncWeather(target, { forceSync: false });
           payload = buildWeatherPushPayload(weather);
         } else {
           payload = {

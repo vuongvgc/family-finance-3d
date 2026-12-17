@@ -31,6 +31,7 @@ import {
 } from './IslandModels';
 import { ChibiCharacter } from './ChibiCharacter';
 import { getSkyColors, SceneLighting, type TimeOfDay } from './SceneLighting';
+import type { SeasonPref } from '../../lib/worldMeta';
 import { ResponsiveFov } from './ResponsiveFov';
 import { getSeasonMeta, SeasonalDecorations } from './SeasonalDecorations';
 import { LivingWorldEffects } from './LivingWorldEffects';
@@ -56,6 +57,7 @@ interface FamilyIsland3DProps {
   winieGoal: DreamGoal;
   monthlyBudget: number;
   selectedMonth: number;
+  seasonOverride?: SeasonPref;
   timeOfDay?: TimeOfDay;
   show3DBars?: boolean;
   ecoMode?: boolean;
@@ -192,6 +194,7 @@ export function FamilyIsland3D({
   winieGoal,
   monthlyBudget,
   selectedMonth,
+  seasonOverride = 'auto',
   timeOfDay = 'day',
   show3DBars = false,
   ecoMode = false,
@@ -301,8 +304,8 @@ export function FamilyIsland3D({
     weatherCondition === 'rain' ||
     weatherCondition === 'heavy_rain' ||
     weatherCondition === 'thunderstorm';
-  const sky = getSkyColors(timeOfDay, isOverBudget, weatherCondition);
-  const seasonMeta = getSeasonMeta(selectedMonth);
+  const seasonMeta = getSeasonMeta(selectedMonth, seasonOverride);
+  const sky = getSkyColors(timeOfDay, isOverBudget, weatherCondition, seasonMeta.season);
   const activeMemberObj =
     activeMember === 'all'
       ? FAMILY_MEMBERS.find((m) => m.id === topSaverId) ?? FAMILY_MEMBERS[2]
@@ -349,7 +352,7 @@ export function FamilyIsland3D({
       <fog attach="fog" args={[sky.fog, 15, 32]} />
 
       <SceneLighting
-        mood={isOverBudget || isWeatherOvercast ? 'overcast' : 'sunny'}
+        mood={isOverBudget || isWeatherOvercast ? 'overcast' : seasonMeta.lightingMood}
         timeOfDay={timeOfDay}
         sparkles={false}
         ecoMode={ecoMode}
@@ -358,16 +361,21 @@ export function FamilyIsland3D({
       <ResponsiveFov desktopFov={40} mobileFov={55} />
 
       <group position={[0, -0.35, 0]}>
-        {/* Floating Island Grass Top (changes color by season — snowy white in December!) */}
+        {/* Floating Island Grass Top (changes color by season — Spring/Summer/Autumn/Winter!) */}
         <RoundedBox args={[9.6, 0.55, 8.2]} radius={0.25} position={[0, -0.28, 0]} receiveShadow>
           <meshStandardMaterial color={seasonMeta.groundColor} roughness={0.85} />
         </RoundedBox>
 
-        {/* Seasonal & Vietnamese Festival 3D Decorations */}
-        <SeasonalDecorations month={selectedMonth} ecoMode={ecoMode} />
+        {/* 4-Season (Xuân/Hạ/Thu/Đông) & Vietnamese Festival 3D Decorations */}
+        <SeasonalDecorations
+          month={selectedMonth}
+          seasonOverride={seasonOverride}
+          timeOfDay={timeOfDay}
+          ecoMode={ecoMode}
+        />
         {/* Island Earth Underside */}
         <RoundedBox args={[8.9, 0.72, 7.5]} radius={0.3} position={[0, -0.82, 0]}>
-          <meshStandardMaterial color="#c2410c" roughness={0.95} />
+          <meshStandardMaterial color={seasonMeta.earthColor} roughness={0.95} />
         </RoundedBox>
 
         {/* Stone Driveway & Garden Path */}
@@ -375,7 +383,7 @@ export function FamilyIsland3D({
           <meshStandardMaterial color="#e2e8f0" roughness={0.9} />
         </RoundedBox>
         <RoundedBox args={[0.9, 0.06, 2.0]} radius={0.03} position={[-0.7, 0.02, 0.7]} receiveShadow>
-          <meshStandardMaterial color="#fef3c7" roughness={0.9} />
+          <meshStandardMaterial color={seasonMeta.pathColor} roughness={0.9} />
         </RoundedBox>
 
         {/* 1. NGÔI NHÀ */}

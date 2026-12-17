@@ -12,6 +12,7 @@ import type {
   TransactionType,
   WeatherCityKey,
   WeatherData,
+  WeatherLocationConfig,
   ZoneId,
 } from '../types/finance';
 
@@ -27,6 +28,7 @@ export interface NeonFamilyPayload {
   asset_items?: AssetItem[];
   maintenance_items?: MaintenanceItem[];
   important_events?: ImportantEvent[];
+  weather_location?: WeatherLocationConfig | null;
 }
 
 export async function checkNeonCloud(): Promise<{ cloud: boolean; inviteRequired: boolean }> {
@@ -97,6 +99,7 @@ export async function neonUpdateFamily(
     asset_items?: AssetItem[];
     maintenance_items?: MaintenanceItem[];
     important_events?: ImportantEvent[];
+    weather_location?: WeatherLocationConfig | null;
   }
 ) {
   const res = await fetch('/api/family', {
@@ -190,7 +193,7 @@ export async function fetchGoldPrices(forceSync = false): Promise<{
 }
 
 export async function fetchWeather(
-  city?: WeatherCityKey,
+  target?: WeatherCityKey | WeatherLocationConfig,
   forceSync = false
 ): Promise<{
   ok: boolean;
@@ -199,11 +202,33 @@ export async function fetchWeather(
   warning?: string;
   weather: WeatherData;
 }> {
-  const qs = city ? `?city=${encodeURIComponent(city)}` : '';
+  const params = new URLSearchParams();
+  let postBody: Record<string, unknown> | undefined;
+
+  if (typeof target === 'string') {
+    params.set('city', target);
+    postBody = { city: target };
+  } else if (target) {
+    if (target.mode === 'gps') {
+      params.set('lat', String(target.latitude));
+      params.set('lon', String(target.longitude));
+      if (target.name) params.set('name', target.name);
+      postBody = {
+        lat: target.latitude,
+        lon: target.longitude,
+        name: target.name || undefined,
+      };
+    } else {
+      params.set('city', target.key);
+      postBody = { city: target.key };
+    }
+  }
+
+  const qs = params.toString() ? `?${params.toString()}` : '';
   const res = await fetch(`/api/weather${qs}`, {
     method: forceSync ? 'POST' : 'GET',
     headers: forceSync ? { 'Content-Type': 'application/json' } : undefined,
-    body: forceSync && city ? JSON.stringify({ city }) : undefined,
+    body: forceSync && postBody ? JSON.stringify(postBody) : undefined,
     cache: 'no-store',
   });
   return parseJson<{

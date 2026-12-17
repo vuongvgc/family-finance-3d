@@ -4,6 +4,7 @@ import type { DreamGoal, MemberFilter, Transaction, ZoneId } from '../../types/f
 import { FamilyIsland3D } from './FamilyIsland3D';
 import { CanvasPerf } from './CanvasPerf';
 import type { TimeOfDay } from './SceneLighting';
+import type { SeasonPref } from '../../lib/worldMeta';
 import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../lib/devicePerf';
 
 const HomeRoom3D = lazy(() =>
@@ -62,6 +63,7 @@ interface World3DCanvasProps {
   winieGoal: DreamGoal;
   monthlyBudget: number;
   selectedMonth: number;
+  seasonOverride?: SeasonPref;
   timeOfDay: TimeOfDay;
   show3DBars: boolean;
   paused: boolean;
@@ -90,6 +92,7 @@ export function World3DCanvas({
   winieGoal,
   monthlyBudget,
   selectedMonth,
+  seasonOverride = 'auto',
   timeOfDay,
   show3DBars,
   paused,
@@ -131,6 +134,7 @@ export function World3DCanvas({
           winieGoal={winieGoal}
           monthlyBudget={monthlyBudget}
           selectedMonth={selectedMonth}
+          seasonOverride={seasonOverride}
           timeOfDay={timeOfDay}
           show3DBars={show3DBars}
           ecoMode={ecoMode}

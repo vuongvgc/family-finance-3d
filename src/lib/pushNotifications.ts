@@ -207,7 +207,7 @@ export async function sendTestReminder(
   token: string,
   endpoint?: string | null,
   action: 'test' | 'test_ai' | 'test_weather' = 'test',
-  city?: string
+  weatherTarget?: { city?: string; lat?: number; lon?: number; name?: string }
 ): Promise<void> {
   const res = await fetch('/api/push', {
     method: 'POST',
@@ -218,7 +218,11 @@ export async function sendTestReminder(
     body: JSON.stringify({
       action,
       endpoint: endpoint || undefined,
-      city: city || undefined,
+      ...(weatherTarget?.lat !== undefined && weatherTarget?.lon !== undefined
+        ? { lat: weatherTarget.lat, lon: weatherTarget.lon, name: weatherTarget.name }
+        : weatherTarget?.city
+          ? { city: weatherTarget.city }
+          : {}),
     }),
   });
   if (!res.ok) {

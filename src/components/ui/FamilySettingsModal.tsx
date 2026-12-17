@@ -148,8 +148,15 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
     setPushBusy(true);
     setPushMsg(null);
     try {
-      const city = useFinanceStore.getState().weatherCity;
-      await sendTestReminder(session.token, pushStatus?.endpoint, action, city);
+      const loc = useFinanceStore.getState().weatherLocation;
+      await sendTestReminder(
+        session.token,
+        pushStatus?.endpoint,
+        action,
+        loc.mode === 'gps'
+          ? { lat: loc.latitude, lon: loc.longitude, name: loc.name }
+          : { city: loc.key }
+      );
       setPushMsg(
         action === 'test_ai'
           ? '🤖 Đã gửi thử thông báo AI đánh giá chi tiêu! Kiểm tra thanh thông báo nhé.'

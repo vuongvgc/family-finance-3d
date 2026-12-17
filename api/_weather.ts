@@ -19,6 +19,22 @@ export interface WeatherCityPreset {
   longitude: number;
 }
 
+export interface WeatherLocationInput {
+  city?: string | null;
+  lat?: number | null;
+  lon?: number | null;
+  name?: string | null;
+}
+
+export interface StoredFamilyWeatherLocation {
+  mode?: 'preset' | 'gps';
+  key?: string;
+  name?: string;
+  shortName?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
 export const WEATHER_CITY_PRESETS: Record<string, WeatherCityPreset> = {
   hcm: {
     key: 'hcm',
@@ -103,6 +119,122 @@ export function resolveCityPreset(rawCity?: string | null): WeatherCityPreset {
   const envDefault = (process.env.WEATHER_CITY || 'hcm').trim().toLowerCase();
   const key = (rawCity || envDefault || 'hcm').trim().toLowerCase();
   return WEATHER_CITY_PRESETS[key] || WEATHER_CITY_PRESETS[envDefault] || WEATHER_CITY_PRESETS.hcm;
+}
+
+export async function reverseGeocodeVietnamese(
+  latitude: number,
+  longitude: number
+): Promise<{ name: string; shortName: string }> {
+  try {
+    const url = new URL('https://api.bigdatacloud.net/data/reverse-geocode-client');
+    url.searchParams.set('latitude', String(latitude));
+    url.searchParams.set('longitude', String(longitude));
+    url.searchParams.set('localityLanguage', 'vi');
+
+    const res = await fetch(url.toString(), {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        locality?: string;
+        city?: string;
+        principalSubdivision?: string;
+      };
+      const locality = (data.locality || '').trim();
+      const city = (data.city || '').trim();
+      const province = (data.principalSubdivision || '').trim();
+
+      const parts: string[] = [];
+      if (locality) parts.push(locality);
+      if (city && city !== locality) parts.push(city);
+      else if (province && province !== locality) parts.push(province);
+
+      if (parts.length > 0) {
+        const fullName = parts.slice(0, 2).join(', ');
+        const shortName = (locality || city || province).replace(/^Thành phố\s+/i, 'TP. ');
+        return { name: fullName, shortName };
+      }
+    }
+  } catch {
+    // Fallback to coordinate label below
+  }
+  const fallbackLabel = `${latitude.toFixed(2)}°N, ${longitude.toFixed(2)}°E`;
+  return { name: `Vị trí của bạn (${fallbackLabel})`, shortName: 'Vị trí hiện tại' };
+}
+
+export async function resolveWeatherTarget(
+  input?: string | WeatherLocationInput | StoredFamilyWeatherLocation | null
+): Promise<WeatherCityPreset> {
+  if (!input) {
+    return resolveCityPreset();
+  }
+  if (typeof input === 'string') {
+    return resolveCityPreset(input);
+  }
+
+  const lat =
+    'latitude' in input && typeof input.latitude === 'number'
+      ? input.latitude
+      : 'lat' in input && typeof input.lat === 'number'
+        ? input.lat
+        : NaN;
+  const lon =
+    'longitude' in input && typeof input.longitude === 'number'
+      ? input.longitude
+      : 'lon' in input && typeof input.lon === 'number'
+        ? input.lon
+        : NaN;
+
+  const isPresetKey =
+    'key' in input && typeof input.key === 'string' && WEATHER_CITY_PRESETS[input.key];
+  if (isPresetKey && (!('mode' in input) || input.mode === 'preset')) {
+    return WEATHER_CITY_PRESETS[input.key!];
+  }
+
+  if (
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lon >= -180 &&
+    lon <= 180
+  ) {
+    // Round to ~1.1km grid so DB cache deduplicates minor GPS jitter
+    const roundedLat = Math.round(lat * 100) / 100;
+    const roundedLon = Math.round(lon * 100) / 100;
+    const key = `gps:${roundedLat.toFixed(2)},${roundedLon.toFixed(2)}`;
+    const providedName = (input.name || '').trim();
+    if (providedName) {
+      const providedShort =
+        'shortName' in input && typeof input.shortName === 'string' && input.shortName.trim()
+          ? input.shortName.trim()
+          : providedName.split(',')[0].trim();
+      return {
+        key,
+        name: providedName,
+        shortName: providedShort,
+        latitude: roundedLat,
+        longitude: roundedLon,
+      };
+    }
+    const geo = await reverseGeocodeVietnamese(roundedLat, roundedLon);
+    return {
+      key,
+      name: geo.name,
+      shortName: geo.shortName,
+      latitude: roundedLat,
+      longitude: roundedLon,
+    };
+  }
+
+  const cityKey =
+    'city' in input && typeof input.city === 'string'
+      ? input.city
+      : 'key' in input && typeof input.key === 'string'
+        ? input.key
+        : undefined;
+  return resolveCityPreset(cityKey);
 }
 
 export function mapWmoWeatherCode(
@@ -333,7 +465,7 @@ export async function readWeatherFromDb(locationKey: string): Promise<WeatherRow
 }
 
 export async function getOrSyncWeather(
-  cityKey?: string | null,
+  targetInput?: string | WeatherLocationInput | StoredFamilyWeatherLocation | null,
   options?: { forceSync?: boolean; isManual?: boolean }
 ): Promise<{
   weather: WeatherRow;
@@ -341,7 +473,7 @@ export async function getOrSyncWeather(
   fallback?: boolean;
   warning?: string;
 }> {
-  const preset = resolveCityPreset(cityKey);
+  const preset = await resolveWeatherTarget(targetInput);
   const cached = await readWeatherFromDb(preset.key).catch(() => null);
   const ageMs = cached ? Date.now() - new Date(cached.updated_at).getTime() : Infinity;
   const isStale = ageMs > 30 * 60 * 1000; // 30 minutes for real-time weather
@@ -374,7 +506,12 @@ export async function getOrSyncWeather(
     }
   }
 
-  return { weather: cached, synced: false };
+  // If caller passed a fresher display name for the same GPS grid cell, reflect it
+  const weatherOut =
+    preset.name && cached.location_name !== preset.name
+      ? { ...cached, location_name: preset.name }
+      : cached;
+  return { weather: weatherOut, synced: false };
 }
 
 export function buildWeatherPushPayload(weather: WeatherRow): PushPayload {

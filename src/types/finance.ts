@@ -182,21 +182,32 @@ export interface WeatherCityMeta {
   key: WeatherCityKey;
   name: string;
   shortName: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface WeatherLocationConfig {
+  mode: 'preset' | 'gps';
+  key: string;
+  name: string;
+  shortName: string;
+  latitude: number;
+  longitude: number;
 }
 
 export const WEATHER_CITIES: WeatherCityMeta[] = [
-  { key: 'hcm', name: 'TP. Hồ Chí Minh', shortName: 'TP.HCM' },
-  { key: 'hanoi', name: 'Hà Nội', shortName: 'Hà Nội' },
-  { key: 'danang', name: 'Đà Nẵng', shortName: 'Đà Nẵng' },
-  { key: 'cantho', name: 'Cần Thơ', shortName: 'Cần Thơ' },
-  { key: 'haiphong', name: 'Hải Phòng', shortName: 'Hải Phòng' },
-  { key: 'dalat', name: 'Đà Lạt', shortName: 'Đà Lạt' },
-  { key: 'nhatrang', name: 'Nha Trang', shortName: 'Nha Trang' },
-  { key: 'hue', name: 'Huế', shortName: 'Huế' },
+  { key: 'hcm', name: 'TP. Hồ Chí Minh', shortName: 'TP.HCM', latitude: 10.8231, longitude: 106.6297 },
+  { key: 'hanoi', name: 'Hà Nội', shortName: 'Hà Nội', latitude: 21.0285, longitude: 105.8542 },
+  { key: 'danang', name: 'Đà Nẵng', shortName: 'Đà Nẵng', latitude: 16.0544, longitude: 108.2022 },
+  { key: 'cantho', name: 'Cần Thơ', shortName: 'Cần Thơ', latitude: 10.0452, longitude: 105.7469 },
+  { key: 'haiphong', name: 'Hải Phòng', shortName: 'Hải Phòng', latitude: 20.8449, longitude: 106.6881 },
+  { key: 'dalat', name: 'Đà Lạt', shortName: 'Đà Lạt', latitude: 11.9404, longitude: 108.4583 },
+  { key: 'nhatrang', name: 'Nha Trang', shortName: 'Nha Trang', latitude: 12.2388, longitude: 109.1967 },
+  { key: 'hue', name: 'Huế', shortName: 'Huế', latitude: 16.4637, longitude: 107.5909 },
 ];
 
 export interface WeatherData {
-  location_key: WeatherCityKey;
+  location_key: string;
   location_name: string;
   latitude: number;
   longitude: number;

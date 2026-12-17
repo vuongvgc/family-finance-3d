@@ -6,7 +6,20 @@ import {
   sendPushToSubscriptions,
   type PushSubRow,
 } from './_push.js';
-import { buildWeatherPushPayload, getOrSyncWeather } from './_weather.js';
+import {
+  buildWeatherPushPayload,
+  getOrSyncWeather,
+  resolveWeatherTarget,
+  type StoredFamilyWeatherLocation,
+  type WeatherLocationInput,
+  type WeatherRow,
+} from './_weather.js';
+
+function parseOptionalNumber(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : undefined;
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -29,15 +42,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  const cityFromQuery = typeof req.query.city === 'string' ? req.query.city : undefined;
-  const cityFromBody =
-    req.method === 'POST' && req.body && typeof (req.body as { city?: unknown }).city === 'string'
-      ? (req.body as { city: string }).city
-      : undefined;
-  const cityKey = cityFromBody || cityFromQuery;
+  const body = (req.method === 'POST' ? req.body ?? {} : {}) as {
+    city?: string;
+    lat?: number;
+    lon?: number;
+    name?: string;
+  };
+
+  const targetInput: WeatherLocationInput = {
+    city:
+      typeof body.city === 'string'
+        ? body.city
+        : typeof req.query.city === 'string'
+          ? req.query.city
+          : undefined,
+    lat: parseOptionalNumber(body.lat ?? req.query.lat),
+    lon: parseOptionalNumber(body.lon ?? req.query.lon),
+    name:
+      typeof body.name === 'string'
+        ? body.name
+        : typeof req.query.name === 'string'
+          ? req.query.name
+          : undefined,
+  };
 
   try {
-    const result = await getOrSyncWeather(cityKey, {
+    const result = await getOrSyncWeather(targetInput, {
       forceSync: isCronSync,
       isManual: isManualSync,
     });
@@ -47,6 +77,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let pushSkippedReason: string | undefined;
 
     // 06:00 AM daily weather push notification (triggered by Vercel Cron /api/weather?sync=1&notify=1)
+    // Uses each family's saved weather_location (GPS or city preset), falling back to default WEATHER_CITY / hcm.
     if (wantsNotify) {
       const vapid = getVapidConfig();
       if (!vapid.configured) {
@@ -58,9 +89,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const sql = getSql();
 
         const subs = await sql`
-          select id, family_id, endpoint, p256dh, auth, weather_alerts
-          from push_subscriptions
-          where weather_alerts = true
+          select
+            ps.id,
+            ps.family_id,
+            ps.endpoint,
+            ps.p256dh,
+            ps.auth,
+            f.weather_location
+          from push_subscriptions ps
+          join families f on f.id = ps.family_id
+          where ps.weather_alerts = true
         `;
 
         if (subs.length > 0) {
@@ -68,7 +106,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const nowVn = new Date(Date.now() + vnOffsetMs);
           const todayStamp = `${nowVn.getUTCFullYear()}-${String(nowVn.getUTCMonth() + 1).padStart(2, '0')}-${String(nowVn.getUTCDate()).padStart(2, '0')}`;
           const alertKey = `weather-morning-${todayStamp}`;
-          const payload = buildWeatherPushPayload(result.weather);
+
+          // Deduplicate weather fetches across families sharing the same location_key
+          const weatherByLocationKey = new Map<string, WeatherRow>();
+          weatherByLocationKey.set(result.weather.location_key, result.weather);
 
           const familyIds = Array.from(new Set(subs.map((s) => String(s.family_id))));
           for (const famId of familyIds) {
@@ -76,14 +117,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               const claimed = await claimAlertKey(sql, famId, alertKey);
               if (!claimed) continue;
             }
-            const famSubs: PushSubRow[] = subs
-              .filter((s) => String(s.family_id) === famId)
-              .map((s) => ({
-                id: String(s.id),
-                endpoint: String(s.endpoint),
-                p256dh: String(s.p256dh),
-                auth: String(s.auth),
-              }));
+
+            const famRows = subs.filter((s) => String(s.family_id) === famId);
+            const famWeatherLoc = (famRows[0]?.weather_location ||
+              null) as StoredFamilyWeatherLocation | null;
+
+            let famWeather = result.weather;
+            if (famWeatherLoc) {
+              try {
+                const target = await resolveWeatherTarget(famWeatherLoc);
+                const cachedInRun = weatherByLocationKey.get(target.key);
+                if (cachedInRun) {
+                  famWeather = cachedInRun;
+                } else {
+                  const synced = await getOrSyncWeather(famWeatherLoc, { forceSync: true });
+                  weatherByLocationKey.set(synced.weather.location_key, synced.weather);
+                  famWeather = synced.weather;
+                }
+              } catch (famErr) {
+                console.warn('[api/weather] Family weather fetch failed, using default:', famErr);
+              }
+            }
+
+            const payload = buildWeatherPushPayload(famWeather);
+            const famSubs: PushSubRow[] = famRows.map((s) => ({
+              id: String(s.id),
+              endpoint: String(s.endpoint),
+              p256dh: String(s.p256dh),
+              auth: String(s.auth),
+            }));
 
             const sentRes = await sendPushToSubscriptions(sql, famSubs, payload);
             pushSent += sentRes.sent;
