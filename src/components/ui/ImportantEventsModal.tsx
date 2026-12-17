@@ -31,6 +31,7 @@ interface ImportantEventsModalProps {
   open: boolean;
   onClose: () => void;
   onLogExpense?: (evt: ImportantEvent) => void;
+  onPreviewEvent?: (evt: ImportantEvent) => void;
 }
 
 const CATEGORY_ORDER: ImportantEventCategory[] = [
@@ -46,6 +47,7 @@ export function ImportantEventsModal({
   open,
   onClose,
   onLogExpense,
+  onPreviewEvent,
 }: ImportantEventsModalProps) {
   const { importantEvents, addImportantEvent, updateImportantEvent, deleteImportantEvent } =
     useFinanceStore();
@@ -631,15 +633,27 @@ export function ImportantEventsModal({
                     )}
                   </div>
 
-                  {onLogExpense && (
-                    <button
-                      type="button"
-                      onClick={() => onLogExpense(evt)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-pink-50 hover:bg-pink-100 text-pink-700 border border-pink-200 text-[11px] font-extrabold cursor-pointer"
-                    >
-                      <Gift className="w-3 h-3" /> Ghi chi quà / tiệc
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                    {onPreviewEvent &&
+                      (evt.category === 'birthday' || evt.category === 'anniversary') && (
+                        <button
+                          type="button"
+                          onClick={() => onPreviewEvent(evt)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-extrabold cursor-pointer"
+                        >
+                          <Sparkles className="w-3 h-3" /> Xem 3D
+                        </button>
+                      )}
+                    {onLogExpense && (
+                      <button
+                        type="button"
+                        onClick={() => onLogExpense(evt)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-pink-50 hover:bg-pink-100 text-pink-700 border border-pink-200 text-[11px] font-extrabold cursor-pointer"
+                      >
+                        <Gift className="w-3 h-3" /> Ghi chi quà / tiệc
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );

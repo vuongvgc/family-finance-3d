@@ -5,6 +5,7 @@ import { FamilyIsland3D } from './FamilyIsland3D';
 import { CanvasPerf } from './CanvasPerf';
 import type { TimeOfDay } from './SceneLighting';
 import type { SeasonPref } from '../../lib/worldMeta';
+import type { ActiveCelebration } from './EventCelebration3D';
 import { OPTIMAL_DPR, OPTIMAL_GL_CONFIG } from '../../lib/devicePerf';
 
 const HomeRoom3D = lazy(() =>
@@ -64,6 +65,7 @@ interface World3DCanvasProps {
   monthlyBudget: number;
   selectedMonth: number;
   seasonOverride?: SeasonPref;
+  activeCelebration?: ActiveCelebration | null;
   timeOfDay: TimeOfDay;
   show3DBars: boolean;
   paused: boolean;
@@ -72,6 +74,7 @@ interface World3DCanvasProps {
   onSelectCategory: (cat: string | null) => void;
   onOpenGoal: () => void;
   onOpenWiniePiggy: () => void;
+  onOpenEvents?: () => void;
   onEnterForest?: () => void;
   onRegisterCapture?: (fn: (() => string) | null) => void;
 }
@@ -93,6 +96,7 @@ export function World3DCanvas({
   monthlyBudget,
   selectedMonth,
   seasonOverride = 'auto',
+  activeCelebration = null,
   timeOfDay,
   show3DBars,
   paused,
@@ -101,6 +105,7 @@ export function World3DCanvas({
   onSelectCategory,
   onOpenGoal,
   onOpenWiniePiggy,
+  onOpenEvents,
   onEnterForest,
   onRegisterCapture,
 }: World3DCanvasProps) {
@@ -135,12 +140,14 @@ export function World3DCanvas({
           monthlyBudget={monthlyBudget}
           selectedMonth={selectedMonth}
           seasonOverride={seasonOverride}
+          activeCelebration={activeCelebration}
           timeOfDay={timeOfDay}
           show3DBars={show3DBars}
           ecoMode={ecoMode}
           onSelectZone={onSelectZone}
           onOpenGoal={onOpenGoal}
           onOpenWiniePiggy={onOpenWiniePiggy}
+          onOpenEvents={onOpenEvents}
           onEnterForest={onEnterForest}
         />
       )}

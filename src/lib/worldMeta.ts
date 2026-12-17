@@ -1,4 +1,31 @@
-import type { WeatherCondition } from '../types/finance';
+import type { ImportantEvent, WeatherCondition } from '../types/finance';
+
+export type CelebrationTheme = 'birthday' | 'wedding' | 'love';
+
+export interface ActiveCelebration {
+  event: ImportantEvent;
+  theme: CelebrationTheme;
+  milestoneYears?: number;
+  isPreview?: boolean;
+}
+
+export function resolveCelebrationTheme(evt: ImportantEvent): CelebrationTheme | null {
+  if (evt.category === 'birthday') return 'birthday';
+  if (evt.category === 'anniversary') {
+    const text = `${evt.title} ${evt.note || ''}`.toLowerCase();
+    if (
+      text.includes('cưới') ||
+      text.includes('cuoi') ||
+      text.includes('wedding') ||
+      text.includes('kết hôn') ||
+      text.includes('ket hon')
+    ) {
+      return 'wedding';
+    }
+    return 'love';
+  }
+  return null;
+}
 
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 export type SeasonType = 'spring' | 'summer' | 'autumn' | 'winter';

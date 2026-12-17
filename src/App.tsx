@@ -35,7 +35,9 @@ import {
 import { FamilyGate } from './components/ui/FamilyGate';
 import {
   getSeasonMeta,
+  resolveCelebrationTheme,
   resolveTimeOfDay,
+  type ActiveCelebration,
   type SeasonPref,
   type TimeOfDay,
 } from './lib/worldMeta';
@@ -203,6 +205,7 @@ export default function App() {
   const [eventReminderDismissed, setEventReminderDismissed] = useState(false);
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
   const [seasonPref, setSeasonPref] = useState<SeasonPref>('auto');
+  const [previewCelebration, setPreviewCelebration] = useState<ActiveCelebration | null>(null);
   const [show3DBars, setShow3DBars] = useState(false);
   const [quickToast, setQuickToast] = useState<{ label: string; txId: string | null } | null>(null);
   const quickToastTimerRef = useRef<number | null>(null);
@@ -526,6 +529,23 @@ export default function App() {
   const isInGarage = activeWorld === 'car' || activeWorld === 'motorbike';
   const seasonMeta = getSeasonMeta(selectedMonth, seasonPref);
 
+  // Automatic 3D celebration on today's birthday / wedding / dating anniversary (or manual preview)
+  const todayCelebration = useMemo<ActiveCelebration | null>(() => {
+    for (const item of upcomingEvents) {
+      if (item.info.status !== 'today') continue;
+      const theme = resolveCelebrationTheme(item.evt);
+      if (theme) {
+        return {
+          event: item.evt,
+          theme,
+          milestoneYears: item.info.milestoneYears,
+        };
+      }
+    }
+    return null;
+  }, [upcomingEvents]);
+  const activeCelebration = previewCelebration ?? todayCelebration;
+
   // Pause 3D WebGL loop completely (0% GPU/battery) when backgrounded or while typing in modals/drawers!
   const isCanvasPaused =
     !pageVisible ||
@@ -588,6 +608,7 @@ export default function App() {
             }
             selectedMonth={selectedMonth}
             seasonOverride={seasonPref}
+            activeCelebration={activeCelebration}
             timeOfDay={activeTimeOfDay}
             show3DBars={show3DBars}
             paused={isCanvasPaused}
@@ -596,6 +617,7 @@ export default function App() {
             onSelectCategory={setSelectedCategory}
             onOpenGoal={() => setGoalOpen(true)}
             onOpenWiniePiggy={() => setWiniePiggyOpen(true)}
+            onOpenEvents={() => setEventsOpen(true)}
             onEnterForest={() => setScreen('winie_forest')}
             onRegisterCapture={registerCapture}
           />
@@ -857,6 +879,29 @@ export default function App() {
             </button>
           ))}
         </div>
+
+        {/* Preview 3D Celebration Indicator Pill */}
+        {!isInsideRoom && previewCelebration && (
+          <div className="pointer-events-auto self-start flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-pink-50/95 backdrop-blur-md border border-pink-300 shadow-md text-xs">
+            <span>
+              {previewCelebration.theme === 'birthday'
+                ? '🎂'
+                : previewCelebration.theme === 'wedding'
+                  ? '💍'
+                  : '💕'}
+            </span>
+            <span className="font-bold text-pink-900">
+              Đang xem thử hiệu ứng 3D: {previewCelebration.event.title}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPreviewCelebration(null)}
+              className="px-2 py-0.5 rounded-lg bg-pink-200/80 hover:bg-pink-300 text-pink-900 text-[10px] font-extrabold cursor-pointer"
+            >
+              Tắt
+            </button>
+          </div>
+        )}
 
         {/* Smart Upcoming Bill / Credit Card Reminder Pill */}
         {!isInsideRoom && !reminderDismissed && upcomingBills.length > 0 && (
@@ -1147,6 +1192,21 @@ export default function App() {
           <ImportantEventsModal
             open={eventsOpen}
             onClose={() => setEventsOpen(false)}
+            onPreviewEvent={(evt: ImportantEvent) => {
+              const theme = resolveCelebrationTheme(evt);
+              if (!theme) return;
+              const info = getImportantEventOccurrence(evt);
+              setPreviewCelebration({
+                event: evt,
+                theme,
+                milestoneYears: info.milestoneYears,
+                isPreview: true,
+              });
+              setEventsOpen(false);
+              if (activeWorld !== 'island') {
+                enterWorld('island');
+              }
+            }}
             onLogExpense={(evt: ImportantEvent) => {
               const meta = IMPORTANT_EVENT_META[evt.category] ?? IMPORTANT_EVENT_META.other;
               setEventsOpen(false);

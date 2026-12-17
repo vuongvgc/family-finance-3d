@@ -39,6 +39,7 @@ import { TransactionBurst3D } from './TransactionBurst3D';
 import { CutePet3D } from './CutePet3D';
 import { HologramBars3D } from './HologramBars3D';
 import { Fireworks3D } from './Fireworks3D';
+import { EventCelebration3D, type ActiveCelebration } from './EventCelebration3D';
 import { IslandVillageProps } from './IslandVillageProps';
 import { IslandAtmosphere3D } from './IslandAtmosphere3D';
 import { DreamTree3D } from './DreamTree3D';
@@ -58,12 +59,14 @@ interface FamilyIsland3DProps {
   monthlyBudget: number;
   selectedMonth: number;
   seasonOverride?: SeasonPref;
+  activeCelebration?: ActiveCelebration | null;
   timeOfDay?: TimeOfDay;
   show3DBars?: boolean;
   ecoMode?: boolean;
   onSelectZone: (zone: ZoneId | null) => void;
   onOpenGoal: () => void;
   onOpenWiniePiggy: () => void;
+  onOpenEvents?: () => void;
   onEnterForest?: () => void;
 }
 
@@ -195,12 +198,14 @@ export function FamilyIsland3D({
   monthlyBudget,
   selectedMonth,
   seasonOverride = 'auto',
+  activeCelebration = null,
   timeOfDay = 'day',
   show3DBars = false,
   ecoMode = false,
   onSelectZone,
   onOpenGoal,
   onOpenWiniePiggy,
+  onOpenEvents,
   onEnterForest,
 }: FamilyIsland3DProps) {
   const [speechState, setSpeechState] = useState<{ memberId: MemberId; text: string } | null>(null);
@@ -634,9 +639,17 @@ export function FamilyIsland3D({
         {/* Toggleable 3D Hologram Energy Bars */}
         <HologramBars3D visible={show3DBars} zoneTotals={zoneTotals} />
 
-        {/* 3D Fireworks during Night mode on Tết (T1/T2), 30/4 (T4), 2/9 (T9) OR when saving! */}
+        {/* 🎂💍💕 Special Family Celebration 3D (Birthday, Wedding, Dating Anniversary) */}
+        <EventCelebration3D
+          celebration={activeCelebration}
+          ecoMode={ecoMode}
+          onClickBanner={onOpenEvents}
+        />
+
+        {/* 3D Fireworks during Night mode on Tết (T1/T2), 30/4 (T4), 2/9 (T9), Savings OR Special Events! */}
         <Fireworks3D
           active={
+            Boolean(activeCelebration) ||
             (timeOfDay === 'night' &&
               (selectedMonth === 0 ||
                 selectedMonth === 1 ||
