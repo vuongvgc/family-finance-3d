@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Float, RoundedBox, Stars } from '@react-three/drei';
 import * as THREE from 'three';
 import type { TimeOfDay } from './SceneLighting';
+import type { WeatherCondition } from '../../types/finance';
 import { PARTICLE_SCALE } from '../../lib/devicePerf';
 
 const CLOUD_PUFF_MAIN = new THREE.SphereGeometry(0.52, 12, 12);
@@ -12,6 +13,7 @@ const CLOUD_PUFF_LEFT = new THREE.SphereGeometry(0.34, 10, 10);
 interface LivingWorldEffectsProps {
   timeOfDay: TimeOfDay;
   isOverBudget: boolean;
+  weatherCondition?: WeatherCondition;
   ecoMode?: boolean;
 }
 
@@ -116,17 +118,34 @@ const FLOATING_ROCKS: { pos: [number, number, number]; scale: number; speed: num
 export function LivingWorldEffects({
   timeOfDay,
   isOverBudget,
+  weatherCondition,
   ecoMode = false,
 }: LivingWorldEffectsProps) {
   const isNight = timeOfDay === 'night';
-  const cloudColor = isNight ? '#334155' : isOverBudget ? '#cbd5e1' : '#ffffff';
+  const isStormy =
+    weatherCondition === 'heavy_rain' || weatherCondition === 'thunderstorm';
+  const isCloudyOrRainy =
+    isStormy ||
+    weatherCondition === 'cloudy' ||
+    weatherCondition === 'rain' ||
+    weatherCondition === 'drizzle' ||
+    weatherCondition === 'fog';
+  const cloudColor = isNight
+    ? isStormy
+      ? '#1e293b'
+      : '#334155'
+    : isStormy
+      ? '#64748b'
+      : isCloudyOrRainy || isOverBudget
+        ? '#cbd5e1'
+        : '#ffffff';
 
   return (
     <group>
-      {/* Starry Night Sky + Glowing Moon in Night Mode */}
-      {isNight && (
+      {/* Starry Night Sky + Glowing Moon in Night Mode (hidden in heavy rain/storm) */}
+      {isNight && !isStormy && (
         <>
-          {!ecoMode && (
+          {!ecoMode && !isCloudyOrRainy && (
             <Stars
               radius={28}
               depth={20}
@@ -158,6 +177,12 @@ export function LivingWorldEffects({
           <DriftingCloud initialX={-5.5} y={4.2} z={-4.2} speed={0.22} scale={1.1} color={cloudColor} />
           <DriftingCloud initialX={2.8} y={4.7} z={-5.2} speed={0.16} scale={0.9} color={cloudColor} />
           <DriftingCloud initialX={-1.2} y={3.8} z={-6.4} speed={0.28} scale={0.8} color={cloudColor} />
+          {isCloudyOrRainy && (
+            <>
+              <DriftingCloud initialX={-3.4} y={4.9} z={-2.8} speed={0.2} scale={1.2} color={cloudColor} />
+              <DriftingCloud initialX={4.4} y={4.3} z={-3.1} speed={0.25} scale={1.05} color={cloudColor} />
+            </>
+          )}
         </>
       )}
 

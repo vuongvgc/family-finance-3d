@@ -1,3 +1,5 @@
+import type { WeatherCondition } from '../types/finance';
+
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 
 export function resolveTimeOfDay(pref: 'auto' | TimeOfDay): TimeOfDay {
@@ -8,10 +10,36 @@ export function resolveTimeOfDay(pref: 'auto' | TimeOfDay): TimeOfDay {
   return 'day';
 }
 
-export function getSkyColors(time: TimeOfDay, isOvercast = false) {
-  if (time === 'night') return { bg: '#0f172a', fog: '#1e293b' };
-  if (time === 'sunset') return { bg: '#fed7aa', fog: '#fecdd3' };
-  if (isOvercast) return { bg: '#e2e8f0', fog: '#e2e8f0' };
+export function getSkyColors(
+  time: TimeOfDay,
+  isOvercast = false,
+  weatherCondition?: WeatherCondition
+) {
+  if (time === 'night') {
+    if (weatherCondition === 'thunderstorm' || weatherCondition === 'heavy_rain') {
+      return { bg: '#090d1a', fog: '#111827' };
+    }
+    return { bg: '#0f172a', fog: '#1e293b' };
+  }
+  if (time === 'sunset') {
+    if (
+      weatherCondition === 'rain' ||
+      weatherCondition === 'heavy_rain' ||
+      weatherCondition === 'thunderstorm'
+    ) {
+      return { bg: '#cbd5e1', fog: '#94a3b8' };
+    }
+    return { bg: '#fed7aa', fog: '#fecdd3' };
+  }
+  if (weatherCondition === 'thunderstorm' || weatherCondition === 'heavy_rain') {
+    return { bg: '#94a3b8', fog: '#cbd5e1' };
+  }
+  if (weatherCondition === 'rain' || weatherCondition === 'drizzle' || weatherCondition === 'fog') {
+    return { bg: '#cbd5e1', fog: '#e2e8f0' };
+  }
+  if (isOvercast || weatherCondition === 'cloudy') {
+    return { bg: '#e2e8f0', fog: '#e2e8f0' };
+  }
   return { bg: '#dbeafe', fog: '#dbeafe' };
 }
 

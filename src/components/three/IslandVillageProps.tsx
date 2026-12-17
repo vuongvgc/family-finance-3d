@@ -4,6 +4,7 @@ import { Float, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { GlbModel } from './GlbModel';
 import type { TimeOfDay } from './SceneLighting';
+import type { WeatherCondition } from '../../types/finance';
 import { PARTICLE_SCALE } from '../../lib/devicePerf';
 import { playWhooshSound } from '../../lib/soundEffects';
 
@@ -24,6 +25,7 @@ interface IslandVillageProps {
   timeOfDay: TimeOfDay;
   budgetRatio: number; // totalSpent / monthlyBudget
   savingsRatio: number; // 0..1+
+  weatherCondition?: WeatherCondition;
 }
 
 /** Colorful 3D Hot Air Balloon — tap to fire the burner & soar higher! */
@@ -126,18 +128,20 @@ function BudgetRainbow3D() {
   );
 }
 
-/** Gentle 3D Raindrops rendered in 1 single InstancedMesh draw call! */
-function OverBudgetRain3D() {
+/** 3D Raindrops rendered in 1 single InstancedMesh draw call (adapts to real-time weather intensity!) */
+function IslandRain3D({ intensity = 'normal' }: { intensity?: 'light' | 'normal' | 'heavy' }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const drops = useMemo(() => {
-    const count = Math.max(16, Math.round(32 * PARTICLE_SCALE));
+    const baseCount = intensity === 'heavy' ? 68 : intensity === 'light' ? 22 : 38;
+    const speedBase = intensity === 'heavy' ? 2.1 : intensity === 'light' ? 1.15 : 1.5;
+    const count = Math.max(16, Math.round(baseCount * PARTICLE_SCALE));
     return Array.from({ length: count }).map(() => ({
-      x: (Math.random() - 0.5) * 9,
-      z: (Math.random() - 0.5) * 7.5,
+      x: (Math.random() - 0.5) * 9.5,
+      z: (Math.random() - 0.5) * 8.0,
       phase: Math.random(),
-      speed: 1.4 + Math.random() * 0.6,
+      speed: speedBase + Math.random() * 0.65,
     }));
-  }, []);
+  }, [intensity]);
 
   useFrame(({ clock }) => {
     const mesh = meshRef.current;
@@ -185,10 +189,22 @@ export function IslandVillageProps({
   timeOfDay,
   budgetRatio,
   savingsRatio,
+  weatherCondition,
 }: IslandVillageProps) {
   const isLit = timeOfDay === 'night' || timeOfDay === 'sunset';
-  const showRainbow = timeOfDay === 'day' && budgetRatio < 0.8;
-  const showRain = budgetRatio >= 1;
+  const isWeatherRain =
+    weatherCondition === 'drizzle' ||
+    weatherCondition === 'rain' ||
+    weatherCondition === 'heavy_rain' ||
+    weatherCondition === 'thunderstorm';
+  const rainIntensity: 'light' | 'normal' | 'heavy' =
+    weatherCondition === 'heavy_rain' || weatherCondition === 'thunderstorm'
+      ? 'heavy'
+      : weatherCondition === 'drizzle'
+        ? 'light'
+        : 'normal';
+  const showRainbow = timeOfDay === 'day' && budgetRatio < 0.8 && !isWeatherRain;
+  const showRain = isWeatherRain || budgetRatio >= 1;
 
   return (
     <group>
@@ -211,9 +227,9 @@ export function IslandVillageProps({
       {/* Hot Air Balloon rising with Family Savings */}
       <SavingsHotAirBalloon savingsRatio={savingsRatio} />
 
-      {/* Healthy Budget Rainbow OR Over-Budget Rain */}
+      {/* Healthy Budget Rainbow OR Real-Time Weather / Over-Budget Rain */}
       {showRainbow && <BudgetRainbow3D />}
-      {showRain && <OverBudgetRain3D />}
+      {showRain && <IslandRain3D intensity={rainIntensity} />}
     </group>
   );
 }

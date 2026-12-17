@@ -203,13 +203,14 @@ export function FamilyIsland3D({
   const [speechState, setSpeechState] = useState<{ memberId: MemberId; text: string } | null>(null);
   const quoteSeedRef = useRef(0);
   const speechTimerRef = useRef<number | null>(null);
-  const { memberNames, allTransactions, assetItems, debtItems, goldPrices } = useFinanceStore(
+  const { memberNames, allTransactions, assetItems, debtItems, goldPrices, weather } = useFinanceStore(
     useShallow((s) => ({
       memberNames: s.memberNames,
       allTransactions: s.transactions,
       assetItems: s.assetItems,
       debtItems: s.debtItems,
       goldPrices: s.goldPrices,
+      weather: s.weather,
     }))
   );
 
@@ -292,7 +293,15 @@ export function FamilyIsland3D({
 
   const isOverBudget = totalSpent > monthlyBudget;
   const budgetPct = Math.round((totalSpent / Math.max(1, monthlyBudget)) * 100);
-  const sky = getSkyColors(timeOfDay, isOverBudget);
+  const weatherCondition = weather?.condition;
+  const isWeatherOvercast =
+    weatherCondition === 'cloudy' ||
+    weatherCondition === 'fog' ||
+    weatherCondition === 'drizzle' ||
+    weatherCondition === 'rain' ||
+    weatherCondition === 'heavy_rain' ||
+    weatherCondition === 'thunderstorm';
+  const sky = getSkyColors(timeOfDay, isOverBudget, weatherCondition);
   const seasonMeta = getSeasonMeta(selectedMonth);
   const activeMemberObj =
     activeMember === 'all'
@@ -340,7 +349,7 @@ export function FamilyIsland3D({
       <fog attach="fog" args={[sky.fog, 15, 32]} />
 
       <SceneLighting
-        mood={isOverBudget ? 'overcast' : 'sunny'}
+        mood={isOverBudget || isWeatherOvercast ? 'overcast' : 'sunny'}
         timeOfDay={timeOfDay}
         sparkles={false}
         ecoMode={ecoMode}
@@ -595,17 +604,19 @@ export function FamilyIsland3D({
           ecoMode={ecoMode}
         />
 
-        {/* Kenney Fences, Streetlamps, Windmill, Savings Balloon & Budget Rainbow/Rain */}
+        {/* Kenney Fences, Streetlamps, Windmill, Savings Balloon & Real-Time Weather / Budget Rain */}
         <IslandVillageProps
           timeOfDay={timeOfDay}
           budgetRatio={totalSpent / (monthlyBudget || 1)}
           savingsRatio={totalSavings / 10_000_000}
+          weatherCondition={weatherCondition}
         />
 
         {/* Living World: Orbiting Airplane, Drifting Clouds, Floating Rocks & Night Stars */}
         <LivingWorldEffects
           timeOfDay={timeOfDay}
           isOverBudget={isOverBudget}
+          weatherCondition={weatherCondition}
           ecoMode={ecoMode}
         />
 

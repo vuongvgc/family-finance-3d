@@ -50,6 +50,7 @@ import {
   COMMON_MEMBER,
   FAMILY_MEMBERS,
   IMPORTANT_EVENT_META,
+  WEATHER_CITIES,
   ZONES,
   computeWiniePiggyBalance,
   formatDateVN,
@@ -57,6 +58,7 @@ import {
   formatVND,
   getImportantEventOccurrence,
   getMaintenanceStatus,
+  getWeatherEmoji,
   isSavingsCategory,
   type ImportantEvent,
   type ZoneId,
@@ -101,6 +103,9 @@ const VoiceExpenseModal = lazy(() =>
 const WiniePiggyBankModal = lazy(() =>
   import('./components/ui/WiniePiggyBankModal').then((m) => ({ default: m.WiniePiggyBankModal }))
 );
+const WeatherModal = lazy(() =>
+  import('./components/ui/WeatherModal').then((m) => ({ default: m.WeatherModal }))
+);
 const WinieForestWorld = lazy(() =>
   import('./components/three/forest/WinieForestWorld').then((m) => ({
     default: m.WinieForestWorld,
@@ -126,10 +131,13 @@ export default function App() {
     recurringTemplates,
     maintenanceItems,
     importantEvents,
+    weather,
+    weatherCity,
     quickAddOpen,
     transactions,
     hydrate,
     syncNow,
+    loadWeather,
     setScreen,
     setActiveMember,
     enterWorld,
@@ -157,10 +165,13 @@ export default function App() {
       recurringTemplates: s.recurringTemplates,
       maintenanceItems: s.maintenanceItems,
       importantEvents: s.importantEvents,
+      weather: s.weather,
+      weatherCity: s.weatherCity,
       quickAddOpen: s.quickAddOpen,
       transactions: s.transactions,
       hydrate: s.hydrate,
       syncNow: s.syncNow,
+      loadWeather: s.loadWeather,
       setScreen: s.setScreen,
       setActiveMember: s.setActiveMember,
       enterWorld: s.enterWorld,
@@ -184,6 +195,7 @@ export default function App() {
   const [mealOpen, setMealOpen] = useState(false);
   const [voiceAiOpen, setVoiceAiOpen] = useState(false);
   const [winiePiggyOpen, setWiniePiggyOpen] = useState(false);
+  const [weatherOpen, setWeatherOpen] = useState(false);
   const [postcard, setPostcard] = useState<{ dataUrl: string; blob: Blob | null } | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [maintReminderDismissed, setMaintReminderDismissed] = useState(false);
@@ -220,21 +232,25 @@ export default function App() {
     const wantsVoice = params.get('voice') === '1';
     const wantsMaintenance = params.get('maintenance') === '1';
     const wantsEvents = params.get('events') === '1';
+    const wantsWeather = params.get('weather') === '1';
     const reportParam = params.get('report');
     const wantsReport = reportParam === 'ai' || reportParam === 'overview';
-    if (!wantsQuick && !wantsVoice && !wantsMaintenance && !wantsEvents && !wantsReport) return;
+    if (!wantsQuick && !wantsVoice && !wantsMaintenance && !wantsEvents && !wantsWeather && !wantsReport) return;
 
     shortcutHandledRef.current = true;
     params.delete('quick');
     params.delete('voice');
     params.delete('maintenance');
     params.delete('events');
+    params.delete('weather');
     params.delete('report');
     const qs = params.toString();
     const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
     window.history.replaceState({}, '', cleanUrl);
 
-    if (wantsEvents) {
+    if (wantsWeather) {
+      setWeatherOpen(true);
+    } else if (wantsEvents) {
       setEventsOpen(true);
     } else if (wantsMaintenance) {
       setMaintenanceOpen(true);
@@ -258,6 +274,16 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [syncNow]);
+
+  // Periodic real-time weather refresh every 30 minutes while app is open
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadWeather(false);
+      }
+    }, 30 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [loadWeather]);
 
   const handleEnterZoneWorld = (zone: ZoneId | null) => {
     if (!zone) return;
@@ -498,6 +524,7 @@ export default function App() {
     mealOpen ||
     voiceAiOpen ||
     winiePiggyOpen ||
+    weatherOpen ||
     Boolean(postcard) ||
     Boolean(selectedCategory);
 
@@ -712,6 +739,27 @@ export default function App() {
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                     {seasonMeta.badge}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setWeatherOpen(true)}
+                    title={
+                      weather
+                        ? `${weather.location_name}: ${Math.round(weather.temperature)}°C — ${weather.description} (Bấm để xem chi tiết & đổi khu vực)`
+                        : 'Xem thời tiết thời gian thực'
+                    }
+                    className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80 transition-colors cursor-pointer"
+                  >
+                    <span>{getWeatherEmoji(weather?.condition, weather?.is_day ?? true)}</span>
+                    <span>
+                      {weather
+                        ? `${Math.round(weather.temperature)}°C · ${
+                            WEATHER_CITIES.find((c) => c.key === weather.location_key)?.shortName ||
+                            WEATHER_CITIES.find((c) => c.key === weatherCity)?.shortName ||
+                            weather.location_name
+                          }`
+                        : 'Thời tiết'}
+                    </span>
+                  </button>
                   <span className="text-sm font-extrabold text-slate-900">
                     Chi: {formatVND(totalSpent)}
                   </span>
@@ -1110,6 +1158,9 @@ export default function App() {
         )}
         {winiePiggyOpen && (
           <WiniePiggyBankModal open={winiePiggyOpen} onClose={() => setWiniePiggyOpen(false)} />
+        )}
+        {weatherOpen && (
+          <WeatherModal open={weatherOpen} onClose={() => setWeatherOpen(false)} />
         )}
         {postcard && (
           <PostcardModal

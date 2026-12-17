@@ -10,6 +10,8 @@ import type {
   RecurringTemplate,
   Transaction,
   TransactionType,
+  WeatherCityKey,
+  WeatherData,
   ZoneId,
 } from '../types/finance';
 
@@ -184,5 +186,31 @@ export async function fetchGoldPrices(forceSync = false): Promise<{
     warning?: string;
     updated_at: string | null;
     prices: GoldPriceQuote[];
+  }>(res);
+}
+
+export async function fetchWeather(
+  city?: WeatherCityKey,
+  forceSync = false
+): Promise<{
+  ok: boolean;
+  synced?: boolean;
+  fallback?: boolean;
+  warning?: string;
+  weather: WeatherData;
+}> {
+  const qs = city ? `?city=${encodeURIComponent(city)}` : '';
+  const res = await fetch(`/api/weather${qs}`, {
+    method: forceSync ? 'POST' : 'GET',
+    headers: forceSync ? { 'Content-Type': 'application/json' } : undefined,
+    body: forceSync && city ? JSON.stringify({ city }) : undefined,
+    cache: 'no-store',
+  });
+  return parseJson<{
+    ok: boolean;
+    synced?: boolean;
+    fallback?: boolean;
+    warning?: string;
+    weather: WeatherData;
   }>(res);
 }

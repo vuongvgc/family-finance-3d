@@ -7,6 +7,7 @@ import {
   sendPushToSubscriptions,
   type PushSubRow,
 } from './_push.js';
+import { buildWeatherPushPayload, getOrSyncWeather } from './_weather.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
@@ -25,7 +26,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await ensureSchema();
         const sql = getSql();
         const rows = await sql`
-          select member_id, remind_if_logged, budget_alerts, ai_digest
+          select member_id, remind_if_logged, budget_alerts, ai_digest, weather_alerts
           from push_subscriptions
           where family_id = ${familyId} and endpoint = ${endpoint}
           limit 1
@@ -38,6 +39,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           remind_if_logged: Boolean(rows[0]?.remind_if_logged),
           budget_alerts: rows.length > 0 ? Boolean(rows[0]?.budget_alerts) : true,
           ai_digest: rows.length > 0 ? Boolean(rows[0]?.ai_digest) : true,
+          weather_alerts: rows.length > 0 ? Boolean(rows[0]?.weather_alerts) : true,
         });
       }
 
@@ -59,14 +61,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await ensureSchema();
     const sql = getSql();
 
-    // POST /api/push — Subscribe, update preference, or send a test / AI test notification
+    // POST /api/push — Subscribe, update preference, or send a test / AI / weather test notification
     if (req.method === 'POST') {
       const body = (req.body ?? {}) as {
-        action?: 'subscribe' | 'test' | 'test_ai';
+        action?: 'subscribe' | 'test' | 'test_ai' | 'test_weather';
         member_id?: string;
         remind_if_logged?: boolean;
         budget_alerts?: boolean;
         ai_digest?: boolean;
+        weather_alerts?: boolean;
+        city?: string;
         endpoint?: string;
         subscription?: {
           endpoint?: string;
@@ -74,7 +78,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         };
       };
 
-      if (body.action === 'test' || body.action === 'test_ai') {
+      if (body.action === 'test' || body.action === 'test_ai' || body.action === 'test_weather') {
         if (!vapid.configured) {
           return res.status(503).json({
             error: 'Chưa cấu hình VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY trên Vercel.',
@@ -102,20 +106,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(404).json({ error: 'Thiết bị này chưa bật thông báo.' });
         }
 
-        const payload =
-          body.action === 'test_ai'
-            ? await generateAiDigestNotification(
-                sql,
-                familyId,
-                'weekly',
-                new Date(Date.now() + 7 * 60 * 60 * 1000)
-              )
-            : {
-                title: '🔔 Test thông báo thành công!',
-                body: 'Từ nay 21:00 mỗi tối app sẽ nhắc ghi chi tiêu, cảnh báo ngân sách 80%/100% & gửi AI đánh giá tuần/tháng.',
-                url: '/?quick=1',
-                tag: 'test-reminder',
-              };
+        let payload;
+        if (body.action === 'test_ai') {
+          payload = await generateAiDigestNotification(
+            sql,
+            familyId,
+            'weekly',
+            new Date(Date.now() + 7 * 60 * 60 * 1000)
+          );
+        } else if (body.action === 'test_weather') {
+          const { weather } = await getOrSyncWeather(body.city, { forceSync: false });
+          payload = buildWeatherPushPayload(weather);
+        } else {
+          payload = {
+            title: '🔔 Test thông báo thành công!',
+            body: 'Từ nay app sẽ gửi bản tin thời tiết 06:00 sáng, nhắc ghi chi tiêu 21:00 tối, cảnh báo ngân sách & AI đánh giá tuần/tháng.',
+            url: '/?quick=1',
+            tag: 'test-reminder',
+          };
+        }
 
         const { sent } = await sendPushToSubscriptions(sql, rows, payload);
         if (sent === 0) {
@@ -138,15 +147,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const remindIfLogged = Boolean(body.remind_if_logged);
       const budgetAlerts = body.budget_alerts !== false;
       const aiDigest = body.ai_digest !== false;
+      const weatherAlerts = body.weather_alerts !== false;
 
       await sql`
         insert into push_subscriptions (
           id, family_id, member_id, endpoint, p256dh, auth,
-          remind_if_logged, budget_alerts, ai_digest, updated_at
+          remind_if_logged, budget_alerts, ai_digest, weather_alerts, updated_at
         )
         values (
           ${crypto.randomUUID()}, ${familyId}, ${memberId}, ${endpoint}, ${p256dh}, ${auth},
-          ${remindIfLogged}, ${budgetAlerts}, ${aiDigest}, now()
+          ${remindIfLogged}, ${budgetAlerts}, ${aiDigest}, ${weatherAlerts}, now()
         )
         on conflict (endpoint) do update set
           family_id = excluded.family_id,
@@ -156,6 +166,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           remind_if_logged = excluded.remind_if_logged,
           budget_alerts = excluded.budget_alerts,
           ai_digest = excluded.ai_digest,
+          weather_alerts = excluded.weather_alerts,
           updated_at = now()
       `;
 

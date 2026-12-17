@@ -9,6 +9,7 @@ export interface PushStatus {
   remindIfLogged: boolean;
   budgetAlerts: boolean;
   aiDigest: boolean;
+  weatherAlerts: boolean;
   endpoint: string | null;
 }
 
@@ -16,6 +17,7 @@ export interface PushPrefs {
   remindIfLogged: boolean;
   budgetAlerts: boolean;
   aiDigest: boolean;
+  weatherAlerts: boolean;
 }
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -65,6 +67,7 @@ export async function getPushStatus(token: string | undefined): Promise<PushStat
       remindIfLogged: false,
       budgetAlerts: true,
       aiDigest: true,
+      weatherAlerts: true,
       endpoint: null,
     };
   }
@@ -90,6 +93,7 @@ export async function getPushStatus(token: string | undefined): Promise<PushStat
       remind_if_logged?: boolean;
       budget_alerts?: boolean;
       ai_digest?: boolean;
+      weather_alerts?: boolean;
     };
     return {
       supported: true,
@@ -100,6 +104,7 @@ export async function getPushStatus(token: string | undefined): Promise<PushStat
       remindIfLogged: Boolean(data.remind_if_logged),
       budgetAlerts: data.budget_alerts !== false,
       aiDigest: data.ai_digest !== false,
+      weatherAlerts: data.weather_alerts !== false,
       endpoint: currentEndpoint,
     };
   } catch {
@@ -112,6 +117,7 @@ export async function getPushStatus(token: string | undefined): Promise<PushStat
       remindIfLogged: false,
       budgetAlerts: true,
       aiDigest: true,
+      weatherAlerts: true,
       endpoint: currentEndpoint,
     };
   }
@@ -159,6 +165,7 @@ export async function subscribeDailyReminder(
       remind_if_logged: prefs.remindIfLogged,
       budget_alerts: prefs.budgetAlerts,
       ai_digest: prefs.aiDigest,
+      weather_alerts: prefs.weatherAlerts,
       subscription: {
         endpoint: sub.endpoint,
         keys: subJson.keys,
@@ -199,7 +206,8 @@ export async function unsubscribeDailyReminder(token: string): Promise<void> {
 export async function sendTestReminder(
   token: string,
   endpoint?: string | null,
-  action: 'test' | 'test_ai' = 'test'
+  action: 'test' | 'test_ai' | 'test_weather' = 'test',
+  city?: string
 ): Promise<void> {
   const res = await fetch('/api/push', {
     method: 'POST',
@@ -210,6 +218,7 @@ export async function sendTestReminder(
     body: JSON.stringify({
       action,
       endpoint: endpoint || undefined,
+      city: city || undefined,
     }),
   });
   if (!res.ok) {

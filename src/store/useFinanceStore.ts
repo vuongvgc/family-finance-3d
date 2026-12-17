@@ -21,6 +21,8 @@ import {
   type RecurringTemplate,
   type Transaction,
   type TransactionType,
+  type WeatherCityKey,
+  type WeatherData,
   type ZoneId,
 } from '../types/finance';
 import { ensureAnonymousAuth, getSupabase, isSupabaseConfigured } from '../lib/supabase';
@@ -28,6 +30,7 @@ import { loadSoundMuted, saveSoundMuted } from '../lib/soundEffects';
 import {
   checkNeonCloud,
   fetchGoldPrices,
+  fetchWeather,
   neonAddTransaction,
   neonCreateFamily,
   neonDeleteTransaction,
@@ -550,6 +553,10 @@ interface FinanceStore {
   goldPricesUpdatedAt: string | null;
   goldPricesLoading: boolean;
   goldPricesError: string | null;
+  weather: WeatherData | null;
+  weatherCity: WeatherCityKey;
+  weatherLoading: boolean;
+  weatherError: string | null;
   recurringTemplates: RecurringTemplate[];
   memberNames: Record<MemberId, string>;
   quickAddOpen: boolean;
@@ -616,6 +623,8 @@ interface FinanceStore {
   updateImportantEvent: (id: string, patch: Partial<Omit<ImportantEvent, 'id'>>) => void;
   deleteImportantEvent: (id: string) => void;
   loadGoldPrices: (forceSync?: boolean) => Promise<void>;
+  loadWeather: (forceSync?: boolean, cityOverride?: WeatherCityKey) => Promise<void>;
+  setWeatherCity: (city: WeatherCityKey) => void;
   openQuickAdd: (preset?: {
     tx_type?: TransactionType;
     zone?: ZoneId;
@@ -693,7 +702,52 @@ function saveCachedGoldPrices(prices: Record<string, GoldPriceQuote>, updatedAt:
   }
 }
 
+const WEATHER_CACHE_KEY = 'ff3d_weather_cache_v1';
+const WEATHER_CITY_KEY = 'ff3d_weather_city_v1';
+
+function loadSavedWeatherCity(): WeatherCityKey {
+  try {
+    const raw = localStorage.getItem(WEATHER_CITY_KEY);
+    if (
+      raw === 'hcm' ||
+      raw === 'hanoi' ||
+      raw === 'danang' ||
+      raw === 'cantho' ||
+      raw === 'haiphong' ||
+      raw === 'dalat' ||
+      raw === 'nhatrang' ||
+      raw === 'hue'
+    ) {
+      return raw;
+    }
+  } catch {
+    // ignore
+  }
+  return 'hcm';
+}
+
+function loadCachedWeather(): WeatherData | null {
+  try {
+    const raw = localStorage.getItem(WEATHER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as WeatherData;
+    return parsed && typeof parsed.temperature === 'number' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedWeather(weather: WeatherData) {
+  try {
+    localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(weather));
+  } catch {
+    // ignore quota errors
+  }
+}
+
 const initialGoldCache = loadCachedGoldPrices();
+const initialWeatherCity = loadSavedWeatherCity();
+const initialWeatherCache = loadCachedWeather();
 const initialNow = new Date();
 
 export const useFinanceStore = create<FinanceStore>((set, get) => ({
@@ -721,6 +775,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   goldPricesUpdatedAt: initialGoldCache.updatedAt,
   goldPricesLoading: false,
   goldPricesError: null,
+  weather: initialWeatherCache,
+  weatherCity: initialWeatherCity,
+  weatherLoading: false,
+  weatherError: null,
   recurringTemplates: DEFAULT_RECURRING_TEMPLATES,
   memberNames: { ...DEFAULT_MEMBER_NAMES },
   quickAddOpen: false,
@@ -736,6 +794,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
 
   hydrate: async () => {
     void get().loadGoldPrices(false);
+    void get().loadWeather(false);
     const health = await checkNeonCloud();
     const neonReady = health.cloud;
     const detectedCloud: 'neon' | 'supabase' | 'local' = neonReady
@@ -887,7 +946,13 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   },
 
   syncNow: async () => {
-    const { session } = get();
+    const { session, weather } = get();
+    const weatherAgeMs = weather?.updated_at
+      ? Date.now() - new Date(weather.updated_at).getTime()
+      : Infinity;
+    if (weatherAgeMs > 25 * 60 * 1000) {
+      void get().loadWeather(false);
+    }
     if (!session || session.mode !== 'neon' || !session.token) return;
     try {
       const res = await neonFetchFamily(session.token);
@@ -1687,6 +1752,42 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           err instanceof Error ? err.message : 'Không tải được giá vàng hôm nay.',
       });
     }
+  },
+  loadWeather: async (forceSync = false, cityOverride) => {
+    const city = cityOverride || get().weatherCity;
+    set({ weatherLoading: true, weatherError: null });
+    try {
+      const res = await fetchWeather(city, forceSync);
+      if (res.weather) {
+        saveCachedWeather(res.weather);
+        set({
+          weather: res.weather,
+          weatherCity: res.weather.location_key || city,
+          weatherLoading: false,
+          weatherError: res.warning || null,
+        });
+      } else {
+        set({
+          weatherLoading: false,
+          weatherError: res.warning || 'Chưa có dữ liệu thời tiết.',
+        });
+      }
+    } catch (err) {
+      set({
+        weatherLoading: false,
+        weatherError:
+          err instanceof Error ? err.message : 'Không tải được thời tiết lúc này.',
+      });
+    }
+  },
+  setWeatherCity: (city) => {
+    try {
+      localStorage.setItem(WEATHER_CITY_KEY, city);
+    } catch {
+      // ignore
+    }
+    set({ weatherCity: city });
+    void get().loadWeather(false, city);
   },
   openQuickAdd: (preset) =>
     set({ quickAddOpen: true, quickAddPreset: preset ?? null, editingTransaction: null }),

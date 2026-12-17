@@ -158,6 +158,86 @@ export const GOLD_TYPE_LIST: GoldTypeCode[] = [
   'BT9999NTT',
 ];
 
+export type WeatherCondition =
+  | 'clear'
+  | 'partly_cloudy'
+  | 'cloudy'
+  | 'fog'
+  | 'drizzle'
+  | 'rain'
+  | 'heavy_rain'
+  | 'thunderstorm';
+
+export type WeatherCityKey =
+  | 'hcm'
+  | 'hanoi'
+  | 'danang'
+  | 'cantho'
+  | 'haiphong'
+  | 'dalat'
+  | 'nhatrang'
+  | 'hue';
+
+export interface WeatherCityMeta {
+  key: WeatherCityKey;
+  name: string;
+  shortName: string;
+}
+
+export const WEATHER_CITIES: WeatherCityMeta[] = [
+  { key: 'hcm', name: 'TP. Hồ Chí Minh', shortName: 'TP.HCM' },
+  { key: 'hanoi', name: 'Hà Nội', shortName: 'Hà Nội' },
+  { key: 'danang', name: 'Đà Nẵng', shortName: 'Đà Nẵng' },
+  { key: 'cantho', name: 'Cần Thơ', shortName: 'Cần Thơ' },
+  { key: 'haiphong', name: 'Hải Phòng', shortName: 'Hải Phòng' },
+  { key: 'dalat', name: 'Đà Lạt', shortName: 'Đà Lạt' },
+  { key: 'nhatrang', name: 'Nha Trang', shortName: 'Nha Trang' },
+  { key: 'hue', name: 'Huế', shortName: 'Huế' },
+];
+
+export interface WeatherData {
+  location_key: WeatherCityKey;
+  location_name: string;
+  latitude: number;
+  longitude: number;
+  temperature: number;
+  apparent_temperature: number;
+  humidity: number;
+  wind_speed: number;
+  weather_code: number;
+  condition: WeatherCondition;
+  description: string;
+  is_day: boolean;
+  temp_min: number;
+  temp_max: number;
+  rain_chance: number;
+  uv_index: number;
+  source: string;
+  updated_at: string;
+}
+
+export function getWeatherEmoji(condition?: WeatherCondition, isDay = true): string {
+  switch (condition) {
+    case 'clear':
+      return isDay ? '☀️' : '🌙';
+    case 'partly_cloudy':
+      return isDay ? '🌤️' : '☁️';
+    case 'cloudy':
+      return '☁️';
+    case 'fog':
+      return '🌫️';
+    case 'drizzle':
+      return '🌦️';
+    case 'rain':
+      return '🌧️';
+    case 'heavy_rain':
+    case 'thunderstorm':
+      return '⛈️';
+    default:
+      return isDay ? '⛅' : '☁️';
+  }
+}
+
 export interface AssetItem {
   id: string;
   type: AssetType;

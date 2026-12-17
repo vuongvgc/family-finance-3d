@@ -101,6 +101,7 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
           remindIfLogged: pushStatus?.remindIfLogged ?? false,
           budgetAlerts: pushStatus?.budgetAlerts ?? true,
           aiDigest: pushStatus?.aiDigest ?? true,
+          weatherAlerts: pushStatus?.weatherAlerts ?? true,
         });
         setPushStatus((prev) =>
           prev
@@ -116,13 +117,17 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
     }
   };
 
-  const handleTogglePushPref = async (key: 'remindIfLogged' | 'budgetAlerts' | 'aiDigest') => {
+  const handleTogglePushPref = async (
+    key: 'remindIfLogged' | 'budgetAlerts' | 'aiDigest' | 'weatherAlerts'
+  ) => {
     if (!session?.token || !pushStatus?.subscribed || pushBusy) return;
     const nextPrefs = {
       remindIfLogged:
         key === 'remindIfLogged' ? !pushStatus.remindIfLogged : pushStatus.remindIfLogged,
       budgetAlerts: key === 'budgetAlerts' ? !pushStatus.budgetAlerts : pushStatus.budgetAlerts,
       aiDigest: key === 'aiDigest' ? !pushStatus.aiDigest : pushStatus.aiDigest,
+      weatherAlerts:
+        key === 'weatherAlerts' ? !pushStatus.weatherAlerts : pushStatus.weatherAlerts,
     };
     setPushBusy(true);
     setPushMsg(null);
@@ -138,16 +143,19 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
     }
   };
 
-  const handleTestPush = async (action: 'test' | 'test_ai' = 'test') => {
+  const handleTestPush = async (action: 'test' | 'test_ai' | 'test_weather' = 'test') => {
     if (!session?.token || pushBusy) return;
     setPushBusy(true);
     setPushMsg(null);
     try {
-      await sendTestReminder(session.token, pushStatus?.endpoint, action);
+      const city = useFinanceStore.getState().weatherCity;
+      await sendTestReminder(session.token, pushStatus?.endpoint, action, city);
       setPushMsg(
         action === 'test_ai'
           ? '🤖 Đã gửi thử thông báo AI đánh giá chi tiêu! Kiểm tra thanh thông báo nhé.'
-          : '🔔 Đã gửi thông báo thử! Kiểm tra thanh thông báo nhé.'
+          : action === 'test_weather'
+            ? '🌤️ Đã gửi thử bản tin thời tiết 06:00 sáng! Kiểm tra thanh thông báo nhé.'
+            : '🔔 Đã gửi thông báo thử! Kiểm tra thanh thông báo nhé.'
       );
     } catch (err) {
       setPushMsg(err instanceof Error ? err.message : 'Gửi thông báo thử thất bại.');
@@ -344,10 +352,10 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold text-slate-900">
-                    Thông báo thông minh (21:00 & AI)
+                    Thông báo thông minh (06:00 & 21:00)
                   </div>
                   <p className="text-[11px] font-medium text-slate-500 leading-snug">
-                    Nhắc ghi chi tiêu, cảnh báo 80%/100% ngân sách & AI tổng kết tuần/tháng
+                    Thời tiết 06:00 sáng, nhắc ghi chi tiêu 21:00, cảnh báo ngân sách & AI tổng kết
                   </p>
                 </div>
               </div>
@@ -396,6 +404,16 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
                 <label className="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
+                    checked={pushStatus.weatherAlerts}
+                    disabled={pushBusy}
+                    onChange={() => void handleTogglePushPref('weatherAlerts')}
+                    className="rounded accent-amber-600"
+                  />
+                  🌤️ Bản tin thời tiết lúc 06:00 sáng mỗi ngày
+                </label>
+                <label className="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
                     checked={pushStatus.aiDigest}
                     disabled={pushBusy}
                     onChange={() => void handleTogglePushPref('aiDigest')}
@@ -436,6 +454,19 @@ export function FamilySettingsModal({ open, onClose }: FamilySettingsModalProps)
                       <Send className="w-3.5 h-3.5" />
                     )}
                     Gửi thử nhắc nhở
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={() => void handleTestPush('test_weather')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
+                  >
+                    {pushBusy ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    Gửi thử thời tiết 6h
                   </button>
                   <button
                     type="button"

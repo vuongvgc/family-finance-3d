@@ -1,12 +1,16 @@
 {
   "crons": [
     {
-      "path": "/api/send-reminders",
-      "schedule": "0 14 * * *"
+      "path": "/api/weather?sync=1&notify=1",
+      "schedule": "0 23 * * *"
     },
     {
       "path": "/api/gold-prices?sync=1",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/send-reminders",
+      "schedule": "0 14 * * *"
     }
   ],
   "rewrites": [

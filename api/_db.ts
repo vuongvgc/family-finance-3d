@@ -107,6 +107,7 @@ export async function ensureSchema() {
       remind_if_logged boolean not null default false,
       budget_alerts boolean not null default true,
       ai_digest boolean not null default true,
+      weather_alerts boolean not null default true,
       created_at timestamptz not null default now(),
       updated_at timestamptz not null default now()
     )
@@ -115,7 +116,8 @@ export async function ensureSchema() {
   await sql`
     alter table push_subscriptions
       add column if not exists budget_alerts boolean not null default true,
-      add column if not exists ai_digest boolean not null default true
+      add column if not exists ai_digest boolean not null default true,
+      add column if not exists weather_alerts boolean not null default true
   `;
 
   await sql`
@@ -142,6 +144,29 @@ export async function ensureSchema() {
       change_buy bigint not null default 0,
       change_sell bigint not null default 0,
       source text not null default 'vang.today',
+      updated_at timestamptz not null default now()
+    )
+  `;
+
+  await sql`
+    create table if not exists weather_cache (
+      location_key text primary key,
+      location_name text not null,
+      latitude double precision not null,
+      longitude double precision not null,
+      temperature real not null,
+      apparent_temperature real not null,
+      humidity int not null default 0,
+      wind_speed real not null default 0,
+      weather_code int not null default 0,
+      condition text not null default 'clear',
+      description text not null default '',
+      is_day boolean not null default true,
+      temp_min real not null default 0,
+      temp_max real not null default 0,
+      rain_chance int not null default 0,
+      uv_index real not null default 0,
+      source text not null default 'open-meteo',
       updated_at timestamptz not null default now()
     )
   `;
