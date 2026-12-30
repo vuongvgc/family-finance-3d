@@ -17,6 +17,7 @@ import {
   CATEGORIES,
   INCOME_CATEGORIES,
   ZONES,
+  computeFamilySavingsBalance,
   formatShortVND,
   formatVND,
   getMemberDisplayName,
@@ -129,15 +130,15 @@ export function ReportAITab({
   const [addedRecKeys, setAddedRecKeys] = useState<string[]>([]);
 
   const cumulativeSavings = useMemo(
-    () =>
-      Math.max(
-        0,
-        transactions
-          .filter((t) => !isIncomeTransaction(t) && isSavingsCategory(t.category))
-          .reduce((s, t) => s + (t.category === 'savings_withdraw' ? -t.amount : t.amount), 0)
-      ),
+    () => computeFamilySavingsBalance(transactions),
     [transactions]
   );
+
+  // Always include 100% of currently viewed period transactions first, followed by recent history
+  const prioritizedTransactions = useMemo(() => {
+    const periodIds = new Set(periodTx.map((t) => t.id));
+    return [...periodTx, ...transactions.filter((t) => !periodIds.has(t.id))];
+  }, [periodTx, transactions]);
 
   const txMap = useMemo(() => {
     const map = new Map<string, Transaction>();
@@ -232,7 +233,7 @@ export function ReportAITab({
     setQaLoading(true);
     setQaError(null);
     try {
-      const compactTx = transactions.slice(0, 350).map((t) => ({
+      const compactTx = prioritizedTransactions.slice(0, 350).map((t) => ({
         id: t.id,
         d: t.spent_at.slice(0, 10),
         t: isIncomeTransaction(t) ? 'income' : 'expense',
@@ -249,6 +250,7 @@ export function ReportAITab({
         body: JSON.stringify({
           action: 'ask_finance',
           question: q,
+          periodLabel,
           today: new Date().toISOString().slice(0, 10),
           memberNames,
           transactions: compactTx,
@@ -271,7 +273,7 @@ export function ReportAITab({
     setRemovedDupIds([]);
     setAddedRecKeys([]);
     try {
-      const compactTx = transactions.slice(0, 250).map((t) => ({
+      const compactTx = prioritizedTransactions.slice(0, 250).map((t) => ({
         id: t.id,
         d: t.spent_at.slice(0, 10),
         t: isIncomeTransaction(t) ? 'income' : 'expense',
@@ -293,6 +295,7 @@ export function ReportAITab({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'audit_transactions',
+          periodLabel,
           transactions: compactTx,
           existingRecurring,
         }),

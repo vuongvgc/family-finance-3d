@@ -5,6 +5,8 @@ import { useShallow } from 'zustand/react/shallow';
 import {
   FAMILY_MEMBERS,
   computeAssetValueVND,
+  computeCreditCardSettlementSummary,
+  computeFamilySavingsBalance,
   formatShortVND,
   isCategoryForMember,
   resolveTransactionZone,
@@ -66,12 +68,13 @@ export function HomeRoom3D({
   ecoMode = false,
   onSelectCategory,
 }: HomeRoom3DProps) {
-  const { allTransactions, assetItems, debtItems, goldPrices } = useFinanceStore(
+  const { allTransactions, assetItems, debtItems, goldPrices, monthlyClosings } = useFinanceStore(
     useShallow((s) => ({
       allTransactions: s.transactions,
       assetItems: s.assetItems,
       debtItems: s.debtItems,
       goldPrices: s.goldPrices,
+      monthlyClosings: s.monthlyClosings,
     }))
   );
 
@@ -97,14 +100,9 @@ export function HomeRoom3D({
     return map;
   }, [homeTx]);
 
-  // Live all-time wealth & debt metrics (NOT reset by month!) + current period credit card
+  // Live all-time wealth & debt metrics (NOT reset by month!) + unpaid credit card statements
   const balance3D = useMemo(() => {
-    let allTimeNetSavings = 0;
-    for (const t of allTransactions) {
-      if (isIncomeTransaction(t)) continue;
-      if (t.category === 'savings') allTimeNetSavings += t.amount;
-      else if (t.category === 'savings_withdraw') allTimeNetSavings -= t.amount;
-    }
+    const allTimeNetSavings = computeFamilySavingsBalance(allTransactions);
     const landAssets = assetItems
       .filter((a) => a.type === 'land')
       .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
@@ -112,20 +110,24 @@ export function HomeRoom3D({
       .filter((a) => a.type === 'gold')
       .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
     const cashAssets =
-      Math.max(0, allTimeNetSavings) +
+      allTimeNetSavings +
       assetItems
         .filter((a) => a.type !== 'land' && a.type !== 'gold')
         .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
     const totalAssets = landAssets + goldAssets + cashAssets;
 
-    const monthlyCreditCard = transactions
-      .filter(
-        (t) =>
-          !isIncomeTransaction(t) &&
-          t.payment_method === 'credit_card' &&
-          (activeMember === 'all' || t.member_id === activeMember)
-      )
-      .reduce((s, t) => s + t.amount, 0);
+    const ccSummary = computeCreditCardSettlementSummary(allTransactions, monthlyClosings);
+    const monthlyCreditCard =
+      activeMember === 'all'
+        ? ccSummary.totalUnpaidAllTime
+        : transactions
+            .filter(
+              (t) =>
+                !isIncomeTransaction(t) &&
+                t.payment_method === 'credit_card' &&
+                t.member_id === activeMember
+            )
+            .reduce((s, t) => s + t.amount, 0);
 
     const activeDebts = debtItems.filter((d) => d.original_amount > d.paid_amount);
     const debtOriginal = debtItems.reduce((s, d) => s + d.original_amount, 0);
@@ -148,7 +150,7 @@ export function HomeRoom3D({
       debtPaidRatio,
       allDebtsCleared: debtItems.length > 0 && debtRemaining === 0,
     };
-  }, [allTransactions, assetItems, debtItems, goldPrices, transactions, activeMember]);
+  }, [allTransactions, assetItems, debtItems, goldPrices, monthlyClosings, transactions, activeMember]);
 
   const coinCount = Math.min(16, Math.max(2, Math.floor(balance3D.cashAssets / 2_000_000) + 2));
   const goldBarCount =

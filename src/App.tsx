@@ -55,7 +55,9 @@ import {
   IMPORTANT_EVENT_META,
   WEATHER_CITIES,
   ZONES,
+  computeFamilySavingsBalance,
   computeWiniePiggyBalance,
+  findMatchingRecurringTransaction,
   formatDateVN,
   formatShortVND,
   formatVND,
@@ -356,18 +358,7 @@ export default function App() {
 
   // Cumulative family savings across all time (excluding Winie's personal piggy bank) for the 3D Dream Tree goal!
   const cumulativeSavings = useMemo(
-    () =>
-      Math.max(
-        0,
-        transactions
-          .filter(
-            (t) =>
-              t.member_id !== 'winie' &&
-              !isIncomeTransaction(t) &&
-              isSavingsCategory(t.category)
-          )
-          .reduce((s, t) => s + (t.category === 'savings_withdraw' ? -t.amount : t.amount), 0)
-      ),
+    () => computeFamilySavingsBalance(transactions),
     [transactions]
   );
 
@@ -391,11 +382,8 @@ export default function App() {
       if (tpl.tx_type !== 'expense' || !tpl.due_day) return false;
       const diff = tpl.due_day - today;
       if (diff < 0 || diff > 3) return false;
-      // Hide if a matching category + similar note was already recorded this month
-      const alreadyPaid = currentMonthTx.some(
-        (tx) => tx.category === tpl.category && tx.amount === tpl.amount
-      );
-      return !alreadyPaid;
+      // Hide if a matching recurring bill was already recorded this month
+      return !findMatchingRecurringTransaction(tpl, currentMonthTx);
     });
   }, [recurringTemplates, transactions]);
 

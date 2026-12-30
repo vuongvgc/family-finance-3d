@@ -110,6 +110,25 @@ export interface DreamGoal {
   target: number;
 }
 
+export type RolloverTarget = 'family_savings' | 'winie_piggy' | 'none';
+
+export interface MonthlyClosingRecord {
+  period_key: string; // YYYY-MM (1-indexed month)
+  closed_at?: string; // ISO timestamp when month was officially closed
+  rollover_amount?: number;
+  rollover_target?: RolloverTarget;
+  rollover_tx_id?: string;
+  credit_card_settled_at?: string; // ISO timestamp when credit card statement was marked paid
+  credit_card_settled_amount?: number;
+  note?: string;
+}
+
+export type MonthlyClosingsMap = Record<string, MonthlyClosingRecord>;
+
+export function getPeriodKey(year: number, month0: number): string {
+  return `${year}-${String(month0 + 1).padStart(2, '0')}`;
+}
+
 export type AssetType = 'land' | 'gold' | 'cash' | 'stock' | 'crypto' | 'other';
 
 export type GoldTypeCode =
@@ -874,6 +893,22 @@ export function isSavingsCategory(category: string): boolean {
   return category === 'savings' || category === 'savings_withdraw';
 }
 
+/** Computes cumulative family savings balance (deposits - withdrawals), excluding Winie's separate piggy bank. */
+export function computeFamilySavingsBalance(transactions: Transaction[]): number {
+  return Math.max(
+    0,
+    transactions
+      .filter(
+        (t) =>
+          t.member_id !== 'winie' &&
+          t.tx_type !== 'income' &&
+          t.zone !== 'income' &&
+          isSavingsCategory(t.category)
+      )
+      .reduce((s, t) => s + (t.category === 'savings_withdraw' ? -t.amount : t.amount), 0)
+  );
+}
+
 /** Computes Winie's separate all-time piggy bank balance (deposits - withdrawals). */
 export function computeWiniePiggyBalance(transactions: Transaction[]): number {
   return Math.max(
@@ -888,6 +923,81 @@ export function computeWiniePiggyBalance(transactions: Transaction[]): number {
       )
       .reduce((s, t) => s + (t.category === 'savings_withdraw' ? -t.amount : t.amount), 0)
   );
+}
+
+/**
+ * Computes credit card statement totals and unpaid balances per month (YYYY-MM) and across all time.
+ * Settling a credit card statement clears its unpaid debt from Net Worth without double-counting expenses.
+ */
+export function computeCreditCardSettlementSummary(
+  transactions: Transaction[],
+  monthlyClosings: MonthlyClosingsMap = {}
+): {
+  totalUnpaidAllTime: number;
+  byMonth: Record<
+    string,
+    { spent: number; settled: number; unpaid: number; isSettled: boolean; settledAt?: string }
+  >;
+} {
+  const spentByMonth: Record<string, number> = {};
+  for (const tx of transactions) {
+    if (tx.tx_type === 'income' || tx.zone === 'income') continue;
+    if (tx.payment_method !== 'credit_card') continue;
+    const d = new Date(tx.spent_at);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = getPeriodKey(d.getFullYear(), d.getMonth());
+    spentByMonth[key] = (spentByMonth[key] || 0) + tx.amount;
+  }
+
+  const allKeys = new Set<string>([...Object.keys(spentByMonth), ...Object.keys(monthlyClosings)]);
+  const byMonth: Record<
+    string,
+    { spent: number; settled: number; unpaid: number; isSettled: boolean; settledAt?: string }
+  > = {};
+  let totalUnpaidAllTime = 0;
+
+  for (const key of allKeys) {
+    const spent = spentByMonth[key] || 0;
+    const rec = monthlyClosings[key];
+    const hasSettled = Boolean(rec?.credit_card_settled_at);
+    const rawSettled = hasSettled ? (rec?.credit_card_settled_amount ?? spent) : 0;
+    const settled = Math.min(spent, Math.max(0, rawSettled));
+    const unpaid = Math.max(0, spent - settled);
+    totalUnpaidAllTime += unpaid;
+    byMonth[key] = {
+      spent,
+      settled,
+      unpaid,
+      isSettled: spent > 0 && hasSettled && unpaid === 0,
+      settledAt: rec?.credit_card_settled_at,
+    };
+  }
+
+  return { totalUnpaidAllTime, byMonth };
+}
+
+/**
+ * Checks whether a recurring template has already been recorded in the given month's transactions.
+ * Matches same type + category + (normalized note match OR same member & exact amount).
+ */
+export function findMatchingRecurringTransaction(
+  tpl: RecurringTemplate,
+  monthTransactions: Transaction[]
+): Transaction | undefined {
+  const tplIsIncome = tpl.tx_type === 'income' || tpl.zone === 'income';
+  const tplNote = (tpl.note || '').trim().toLowerCase();
+
+  return monthTransactions.find((tx) => {
+    const txIsIncome = tx.tx_type === 'income' || tx.zone === 'income';
+    if (tplIsIncome !== txIsIncome) return false;
+    if (tx.category !== tpl.category) return false;
+
+    const txNote = (tx.note || '').trim().toLowerCase();
+    if (tplNote && txNote && (txNote === tplNote || (tplNote.length >= 5 && txNote.includes(tplNote)))) {
+      return true;
+    }
+    return tx.member_id === tpl.member_id && tx.amount === tpl.amount;
+  });
 }
 
 export function formatVND(amount: number): string {

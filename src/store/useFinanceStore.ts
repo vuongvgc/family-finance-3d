@@ -7,6 +7,7 @@ import {
   WEATHER_CITIES,
   ZONES,
   addMonthsToDateStr,
+  getPeriodKey,
   getTodayDateStr,
   type AssetItem,
   type DebtItem,
@@ -17,9 +18,12 @@ import {
   type MaintenanceItem,
   type MemberFilter,
   type MemberId,
+  type MonthlyClosingRecord,
+  type MonthlyClosingsMap,
   type PaymentMethod,
   type PersonMemberId,
   type RecurringTemplate,
+  type RolloverTarget,
   type Transaction,
   type TransactionType,
   type WeatherCityKey,
@@ -413,6 +417,7 @@ function loadFamilyPrefs(familyCode: string): {
   assetItems: AssetItem[];
   maintenanceItems: MaintenanceItem[];
   importantEvents: ImportantEvent[];
+  monthlyClosings: MonthlyClosingsMap;
 } {
   try {
     const raw = localStorage.getItem(`${FAMILY_PREFS_PREFIX}${familyCode}`);
@@ -433,6 +438,10 @@ function loadFamilyPrefs(familyCode: string): {
           Array.isArray(parsed.importantEvents) && parsed.importantEvents.length > 0
             ? parsed.importantEvents
             : DEFAULT_FAMILY_EVENTS,
+        monthlyClosings:
+          parsed.monthlyClosings && typeof parsed.monthlyClosings === 'object'
+            ? (parsed.monthlyClosings as MonthlyClosingsMap)
+            : {},
       };
     }
   } catch {
@@ -447,6 +456,7 @@ function loadFamilyPrefs(familyCode: string): {
     assetItems: [],
     maintenanceItems: [],
     importantEvents: DEFAULT_FAMILY_EVENTS,
+    monthlyClosings: {},
   };
 }
 
@@ -460,6 +470,7 @@ function saveFamilyPrefs(
     assetItems?: AssetItem[];
     maintenanceItems?: MaintenanceItem[];
     importantEvents?: ImportantEvent[];
+    monthlyClosings?: MonthlyClosingsMap;
   }
 ) {
   let existing: Record<string, unknown> = {};
@@ -551,6 +562,7 @@ interface FinanceStore {
   assetItems: AssetItem[];
   maintenanceItems: MaintenanceItem[];
   importantEvents: ImportantEvent[];
+  monthlyClosings: MonthlyClosingsMap;
   goldPrices: Record<string, GoldPriceQuote>;
   goldPricesUpdatedAt: string | null;
   goldPricesLoading: boolean;
@@ -626,6 +638,18 @@ interface FinanceStore {
   addImportantEvent: (event: Omit<ImportantEvent, 'id'>) => void;
   updateImportantEvent: (id: string, patch: Partial<Omit<ImportantEvent, 'id'>>) => void;
   deleteImportantEvent: (id: string) => void;
+  settleCreditCardStatement: (year: number, month0: number, settledAmount: number) => void;
+  unsettleCreditCardStatement: (year: number, month0: number) => void;
+  closeMonthBooks: (opts: {
+    year: number;
+    month0: number;
+    rolloverTarget: RolloverTarget;
+    rolloverAmount?: number;
+    settleCreditCard?: boolean;
+    creditCardAmount?: number;
+    note?: string;
+  }) => Promise<void>;
+  reopenMonthBooks: (year: number, month0: number) => void;
   loadGoldPrices: (forceSync?: boolean) => Promise<void>;
   loadWeather: (forceSync?: boolean, locationOverride?: WeatherLocationConfig) => Promise<void>;
   setWeatherCity: (city: WeatherCityKey) => void;
@@ -824,6 +848,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   assetItems: [],
   maintenanceItems: [],
   importantEvents: DEFAULT_FAMILY_EVENTS,
+  monthlyClosings: {},
   goldPrices: initialGoldCache.prices,
   goldPricesUpdatedAt: initialGoldCache.updatedAt,
   goldPricesLoading: false,
@@ -905,6 +930,11 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
             Array.isArray(res.family.important_events) && res.family.important_events.length > 0
               ? res.family.important_events
               : DEFAULT_FAMILY_EVENTS,
+          monthlyClosings:
+            res.family.monthly_closings && typeof res.family.monthly_closings === 'object'
+              ? res.family.monthly_closings
+              : loadFamilyPrefs(syncedSession.family_code).monthlyClosings,
+          winieGoal: loadWinieGoal(syncedSession.family_code),
           ...(res.family.weather_location
             ? {
                 weatherLocation: res.family.weather_location,
@@ -946,9 +976,19 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         if (error) throw error;
 
         const devMember = get().deviceMember;
+        const prefs = loadFamilyPrefs(saved.family_code);
         set({
           session: saved,
           transactions: (data ?? []) as Transaction[],
+          recurringTemplates: prefs.recurringTemplates,
+          memberNames: prefs.memberNames,
+          dreamGoal: prefs.dreamGoal,
+          winieGoal: prefs.winieGoal,
+          debtItems: prefs.debtItems,
+          assetItems: prefs.assetItems,
+          maintenanceItems: prefs.maintenanceItems,
+          importantEvents: prefs.importantEvents,
+          monthlyClosings: prefs.monthlyClosings,
           activeMember: devMember ?? 'all',
           screen: devMember ? 'island' : 'select_member',
           loading: false,
@@ -1006,6 +1046,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         assetItems: prefs.assetItems,
         maintenanceItems: prefs.maintenanceItems,
         importantEvents: prefs.importantEvents,
+        monthlyClosings: prefs.monthlyClosings,
         showIncome: false,
         activeMember: devMember ?? 'all',
         screen: devMember ? 'island' : 'select_member',
@@ -1047,6 +1088,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           Array.isArray(res.family.important_events) && res.family.important_events.length > 0
             ? res.family.important_events
             : get().importantEvents,
+        monthlyClosings:
+          res.family.monthly_closings && typeof res.family.monthly_closings === 'object'
+            ? res.family.monthly_closings
+            : get().monthlyClosings,
         ...(res.family.weather_location
           ? {
               weatherLocation: res.family.weather_location,
@@ -1111,6 +1156,11 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
             Array.isArray(res.family.important_events) && res.family.important_events.length > 0
               ? res.family.important_events
               : DEFAULT_FAMILY_EVENTS,
+          monthlyClosings:
+            res.family.monthly_closings && typeof res.family.monthly_closings === 'object'
+              ? res.family.monthly_closings
+              : {},
+          winieGoal: loadWinieGoal(session.family_code),
           ...(res.family.weather_location
             ? {
                 weatherLocation: res.family.weather_location,
@@ -1201,6 +1251,13 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       transactions: record.transactions,
       recurringTemplates: prefs.recurringTemplates,
       memberNames: prefs.memberNames,
+      dreamGoal: prefs.dreamGoal,
+      winieGoal: prefs.winieGoal,
+      debtItems: prefs.debtItems,
+      assetItems: prefs.assetItems,
+      maintenanceItems: prefs.maintenanceItems,
+      importantEvents: prefs.importantEvents,
+      monthlyClosings: prefs.monthlyClosings,
       showIncome: false,
       screen: 'select_member',
       activeMember: 'all',
@@ -2056,6 +2113,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     for (const tpl of chosen) {
       await addTransaction({
         tx_type: tpl.tx_type,
+        payment_method: tpl.payment_method ?? 'cash',
         member_id: tpl.member_id,
         zone: tpl.zone,
         category: tpl.category,
@@ -2065,6 +2123,160 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       });
     }
     return chosen.length;
+  },
+
+  settleCreditCardStatement: (year, month0, settledAmount) => {
+    const { session, monthlyClosings } = get();
+    const key = getPeriodKey(year, month0);
+    const cleanAmt = Math.max(0, Math.round(settledAmount));
+    if (cleanAmt <= 0) return;
+
+    const existing = monthlyClosings[key];
+    const nextRecord: MonthlyClosingRecord = {
+      ...existing,
+      period_key: key,
+      credit_card_settled_at: new Date().toISOString(),
+      credit_card_settled_amount: cleanAmt,
+    };
+    const nextMap: MonthlyClosingsMap = {
+      ...monthlyClosings,
+      [key]: nextRecord,
+    };
+    if (session) {
+      saveFamilyPrefs(session.family_code, { monthlyClosings: nextMap });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { monthly_closings: nextMap }).catch(() => {});
+      }
+    }
+    set({ monthlyClosings: nextMap });
+  },
+
+  unsettleCreditCardStatement: (year, month0) => {
+    const { session, monthlyClosings } = get();
+    const key = getPeriodKey(year, month0);
+    const existing = monthlyClosings[key];
+    if (!existing) return;
+
+    const nextMap: MonthlyClosingsMap = { ...monthlyClosings };
+    const updated: MonthlyClosingRecord = { ...existing };
+    delete updated.credit_card_settled_at;
+    delete updated.credit_card_settled_amount;
+
+    if (!updated.closed_at) {
+      delete nextMap[key];
+    } else {
+      nextMap[key] = updated;
+    }
+
+    if (session) {
+      saveFamilyPrefs(session.family_code, { monthlyClosings: nextMap });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { monthly_closings: nextMap }).catch(() => {});
+      }
+    }
+    set({ monthlyClosings: nextMap });
+  },
+
+  closeMonthBooks: async ({
+    year,
+    month0,
+    rolloverTarget,
+    rolloverAmount = 0,
+    settleCreditCard = false,
+    creditCardAmount = 0,
+    note,
+  }) => {
+    const key = getPeriodKey(year, month0);
+    const cleanRollover =
+      rolloverTarget !== 'none' && rolloverAmount > 0 ? Math.round(rolloverAmount) : 0;
+
+    let rolloverTxId: string | undefined;
+    if (cleanRollover > 0) {
+      const now = new Date();
+      const isCurrentMonth = now.getFullYear() === year && now.getMonth() === month0;
+      const targetDateIso = isCurrentMonth
+        ? now.toISOString()
+        : new Date(year, month0 + 1, 0, 12, 0, 0).toISOString();
+      const memberId: MemberId = rolloverTarget === 'winie_piggy' ? 'winie' : 'family';
+      const defaultNote =
+        rolloverTarget === 'winie_piggy'
+          ? `Thưởng heo đất Winie chốt sổ T${month0 + 1}/${year}`
+          : `Kết chuyển tiền dư chốt sổ T${month0 + 1}/${year}`;
+
+      await get().addTransaction({
+        tx_type: 'expense',
+        payment_method: 'cash',
+        member_id: memberId,
+        zone: 'home',
+        category: 'savings',
+        amount: cleanRollover,
+        note: note?.trim() || defaultNote,
+        spent_at: targetDateIso,
+      });
+      rolloverTxId = get().transactions[0]?.id;
+    }
+
+    const { session, monthlyClosings } = get();
+    const existing = monthlyClosings[key];
+    const nowIso = new Date().toISOString();
+    const cleanCc = Math.max(0, Math.round(creditCardAmount));
+
+    const nextRecord: MonthlyClosingRecord = {
+      ...existing,
+      period_key: key,
+      closed_at: nowIso,
+      rollover_target: cleanRollover > 0 ? rolloverTarget : 'none',
+      rollover_amount: cleanRollover,
+      ...(rolloverTxId ? { rollover_tx_id: rolloverTxId } : {}),
+      ...(settleCreditCard && cleanCc > 0
+        ? {
+            credit_card_settled_at: nowIso,
+            credit_card_settled_amount: cleanCc,
+          }
+        : {}),
+      ...(note?.trim() ? { note: note.trim() } : {}),
+    };
+
+    const nextMap: MonthlyClosingsMap = {
+      ...monthlyClosings,
+      [key]: nextRecord,
+    };
+
+    if (session) {
+      saveFamilyPrefs(session.family_code, { monthlyClosings: nextMap });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { monthly_closings: nextMap }).catch(() => {});
+      }
+    }
+    set({ monthlyClosings: nextMap });
+  },
+
+  reopenMonthBooks: (year, month0) => {
+    const { session, monthlyClosings } = get();
+    const key = getPeriodKey(year, month0);
+    const existing = monthlyClosings[key];
+    if (!existing) return;
+
+    const nextMap: MonthlyClosingsMap = { ...monthlyClosings };
+    const updated: MonthlyClosingRecord = { ...existing };
+    delete updated.closed_at;
+    delete updated.rollover_amount;
+    delete updated.rollover_target;
+    delete updated.rollover_tx_id;
+
+    if (!updated.credit_card_settled_at) {
+      delete nextMap[key];
+    } else {
+      nextMap[key] = updated;
+    }
+
+    if (session) {
+      saveFamilyPrefs(session.family_code, { monthlyClosings: nextMap });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { monthly_closings: nextMap }).catch(() => {});
+      }
+    }
+    set({ monthlyClosings: nextMap });
   },
 
   addTransaction: async ({

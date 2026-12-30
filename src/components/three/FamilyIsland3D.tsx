@@ -8,6 +8,8 @@ import {
   FAMILY_MEMBERS,
   ZONES,
   computeAssetValueVND,
+  computeCreditCardSettlementSummary,
+  computeFamilySavingsBalance,
   formatShortVND,
   getZonesForMember,
   isSavingsCategory,
@@ -18,7 +20,7 @@ import {
   type Transaction,
   type ZoneId,
 } from '../../types/finance';
-import { isIncomeTransaction, useFinanceStore } from '../../store/useFinanceStore';
+import { useFinanceStore } from '../../store/useFinanceStore';
 import {
   CozyHouse,
   CuteCar,
@@ -211,33 +213,34 @@ export function FamilyIsland3D({
   const [speechState, setSpeechState] = useState<{ memberId: MemberId; text: string } | null>(null);
   const quoteSeedRef = useRef(0);
   const speechTimerRef = useRef<number | null>(null);
-  const { memberNames, allTransactions, assetItems, debtItems, goldPrices, weather } = useFinanceStore(
-    useShallow((s) => ({
-      memberNames: s.memberNames,
-      allTransactions: s.transactions,
-      assetItems: s.assetItems,
-      debtItems: s.debtItems,
-      goldPrices: s.goldPrices,
-      weather: s.weather,
-    }))
-  );
+  const { memberNames, allTransactions, assetItems, debtItems, goldPrices, monthlyClosings, weather } =
+    useFinanceStore(
+      useShallow((s) => ({
+        memberNames: s.memberNames,
+        allTransactions: s.transactions,
+        assetItems: s.assetItems,
+        debtItems: s.debtItems,
+        goldPrices: s.goldPrices,
+        monthlyClosings: s.monthlyClosings,
+        weather: s.weather,
+      }))
+    );
 
   const familyNetWorth = useMemo(() => {
-    let netSavings = 0;
-    for (const tx of allTransactions) {
-      if (isIncomeTransaction(tx)) continue;
-      if (tx.category === 'savings') netSavings += tx.amount;
-      else if (tx.category === 'savings_withdraw') netSavings -= tx.amount;
-    }
+    const netSavings = computeFamilySavingsBalance(allTransactions);
     const assetsTotal =
-      Math.max(0, netSavings) +
+      netSavings +
       assetItems.reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
     const debtsRemaining = debtItems.reduce(
       (s, d) => s + Math.max(0, d.original_amount - d.paid_amount),
       0
     );
-    return assetsTotal - debtsRemaining;
-  }, [allTransactions, assetItems, debtItems, goldPrices]);
+    const { totalUnpaidAllTime } = computeCreditCardSettlementSummary(
+      allTransactions,
+      monthlyClosings
+    );
+    return assetsTotal - (debtsRemaining + totalUnpaidAllTime);
+  }, [allTransactions, assetItems, debtItems, goldPrices, monthlyClosings]);
   const allowedZones = useMemo(
     () => new Set(getZonesForMember(activeMember)),
     [activeMember]

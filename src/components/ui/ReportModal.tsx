@@ -1,5 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Camera, Download, Eye, EyeOff, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import {
+  BarChart3,
+  Camera,
+  Check,
+  CheckCircle2,
+  ClipboardCheck,
+  Download,
+  Eye,
+  EyeOff,
+  LockOpen,
+  Pencil,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   ASSET_TYPE_LIST,
@@ -12,18 +29,21 @@ import {
   SPENDER_OPTIONS,
   ZONES,
   computeAssetValueVND,
+  computeCreditCardSettlementSummary,
   computeWiniePiggyBalance,
   formatShortVND,
   formatVND,
   getAssetTypeMeta,
   getMemberDisplayName,
   getMemberMeta,
+  getPeriodKey,
   isSavingsCategory,
   resolveTransactionZone,
   type AssetType,
   type DebtType,
   type GoldTypeCode,
   type GoldUnit,
+  type RolloverTarget,
   type ZoneId,
 } from '../../types/finance';
 import {
@@ -65,6 +85,7 @@ export function ReportModal({
     showIncome,
     memberNames,
     winieGoal,
+    monthlyClosings,
     toggleShowIncome,
     openQuickAdd,
     openEditTransaction,
@@ -75,6 +96,10 @@ export function ReportModal({
     addAssetItem,
     updateAssetItem,
     deleteAssetItem,
+    settleCreditCardStatement,
+    unsettleCreditCardStatement,
+    closeMonthBooks,
+    reopenMonthBooks,
     loadGoldPrices,
   } = useFinanceStore(
     useShallow((s) => ({
@@ -92,6 +117,7 @@ export function ReportModal({
       showIncome: s.showIncome,
       memberNames: s.memberNames,
       winieGoal: s.winieGoal,
+      monthlyClosings: s.monthlyClosings,
       toggleShowIncome: s.toggleShowIncome,
       openQuickAdd: s.openQuickAdd,
       openEditTransaction: s.openEditTransaction,
@@ -102,6 +128,10 @@ export function ReportModal({
       addAssetItem: s.addAssetItem,
       updateAssetItem: s.updateAssetItem,
       deleteAssetItem: s.deleteAssetItem,
+      settleCreditCardStatement: s.settleCreditCardStatement,
+      unsettleCreditCardStatement: s.unsettleCreditCardStatement,
+      closeMonthBooks: s.closeMonthBooks,
+      reopenMonthBooks: s.reopenMonthBooks,
       loadGoldPrices: s.loadGoldPrices,
     }))
   );
@@ -152,6 +182,13 @@ export function ReportModal({
   const [payingDebtId, setPayingDebtId] = useState<string | null>(null);
   const [payAmountStr, setPayAmountStr] = useState('');
 
+  // Month-End Closing Wizard State
+  const [closingOpen, setClosingOpen] = useState(false);
+  const [rolloverTarget, setRolloverTarget] = useState<RolloverTarget>('family_savings');
+  const [rolloverAmountStr, setRolloverAmountStr] = useState('');
+  const [alsoSettleCc, setAlsoSettleCc] = useState(false);
+  const [closingBusy, setClosingBusy] = useState(false);
+
   useEffect(() => {
     setSearchLimit(SEARCH_PAGE_SIZE);
   }, [query, selectedYear, selectedMonth, periodMode]);
@@ -185,6 +222,7 @@ export function ReportModal({
   const summary = useMemo(() => {
     let income = 0;
     let expense = 0;
+    let cashExpense = 0;
     let savings = 0;
     let creditCard = 0;
     let needs = 0; // 50% Thiết yếu
@@ -205,7 +243,8 @@ export function ReportModal({
       if (isIncomeTransaction(tx)) {
         income += tx.amount;
       } else {
-        if (tx.payment_method === 'credit_card') {
+        const isCc = tx.payment_method === 'credit_card';
+        if (isCc) {
           creditCard += tx.amount;
         }
         if (tx.category === 'savings') {
@@ -213,8 +252,12 @@ export function ReportModal({
           future += tx.amount;
         } else if (tx.category === 'savings_withdraw') {
           savings -= tx.amount;
+          future -= tx.amount;
         } else {
           expense += tx.amount;
+          if (!isCc) {
+            cashExpense += tx.amount;
+          }
           byMember[tx.member_id] = (byMember[tx.member_id] || 0) + tx.amount;
           const resolvedZone = resolveTransactionZone(tx);
           if (resolvedZone !== 'income') {
@@ -238,33 +281,45 @@ export function ReportModal({
       }
     }
 
-    const totalOutflow = needs + wants + future || 1;
+    const clampedFuture = Math.max(0, future);
+    const totalOutflow = needs + wants + clampedFuture || 1;
     return {
       income,
       expense,
+      cashExpense,
       savings,
       creditCard,
       needsPct: Math.round((needs / totalOutflow) * 100),
       wantsPct: Math.round((wants / totalOutflow) * 100),
-      futurePct: Math.round((future / totalOutflow) * 100),
+      futurePct: Math.round((clampedFuture / totalOutflow) * 100),
+      cashRemaining: income - cashExpense - savings,
       remaining: income - expense - savings,
       byZone,
       byMember,
     };
   }, [periodTx]);
 
-  // All-time cumulative Balance Sheet (NOT reset by month!)
+  const creditCardSummary = useMemo(
+    () => computeCreditCardSettlementSummary(transactions, monthlyClosings),
+    [transactions, monthlyClosings]
+  );
+
+  // All-time cumulative Balance Sheet (NOT reset by month, excluding Winie's separate piggy bank!)
   const allTimeBalance = useMemo(() => {
     let totalSaved = 0;
     let totalWithdrawn = 0;
     let totalDebtPaidTx = 0;
     for (const tx of transactions) {
       if (isIncomeTransaction(tx)) continue;
-      if (tx.category === 'savings') totalSaved += tx.amount;
-      else if (tx.category === 'savings_withdraw') totalWithdrawn += tx.amount;
-      else if (tx.category === 'debt') totalDebtPaidTx += tx.amount;
+      if (tx.category === 'savings') {
+        if (tx.member_id !== 'winie') totalSaved += tx.amount;
+      } else if (tx.category === 'savings_withdraw') {
+        if (tx.member_id !== 'winie') totalWithdrawn += tx.amount;
+      } else if (tx.category === 'debt') {
+        totalDebtPaidTx += tx.amount;
+      }
     }
-    const netSavings = totalSaved - totalWithdrawn;
+    const netSavings = Math.max(0, totalSaved - totalWithdrawn);
     const landAssets = assetItems
       .filter((a) => a.type === 'land')
       .reduce((s, a) => s + computeAssetValueVND(a, goldPrices), 0);
@@ -336,7 +391,56 @@ export function ReportModal({
   }, [transactions, selectedYear, selectedMonth, session?.monthly_budget]);
 
   const netWorth =
-    allTimeBalance.totalAssets - (allTimeBalance.totalDebtRemaining + summary.creditCard);
+    allTimeBalance.totalAssets -
+    (allTimeBalance.totalDebtRemaining + creditCardSummary.totalUnpaidAllTime);
+
+  const periodKey = getPeriodKey(selectedYear, selectedMonth);
+  const periodClosing = periodMode === 'month' ? monthlyClosings[periodKey] : undefined;
+  const periodCcStatus = periodMode === 'month' ? creditCardSummary.byMonth[periodKey] : undefined;
+  const isPeriodCcSettled = Boolean(periodCcStatus?.isSettled);
+  const periodCcUnpaid =
+    periodMode === 'month'
+      ? (periodCcStatus?.unpaid ?? summary.creditCard)
+      : creditCardSummary.totalUnpaidAllTime;
+
+  // Unpaid credit card statements from PRIOR months carried into this month for payment
+  const priorUnpaidCcMonths = useMemo(() => {
+    if (periodMode !== 'month') return [];
+    return Object.entries(creditCardSummary.byMonth)
+      .filter(([k, info]) => k < periodKey && info.unpaid > 0)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([k, info]) => {
+        const [yStr, mStr] = k.split('-');
+        const year = Number(yStr);
+        const month0 = Number(mStr) - 1;
+        return {
+          key: k,
+          year,
+          month0,
+          label: `T${month0 + 1}/${year}`,
+          spent: info.spent,
+          unpaid: info.unpaid,
+        };
+      });
+  }, [creditCardSummary, periodKey, periodMode]);
+
+  const priorUnpaidCcTotal = useMemo(
+    () => priorUnpaidCcMonths.reduce((s, m) => s + m.unpaid, 0),
+    [priorUnpaidCcMonths]
+  );
+
+  useEffect(() => {
+    setClosingOpen(false);
+    // Default false because credit card statements are typically paid in the following month!
+    setAlsoSettleCc(false);
+    if (summary.remaining > 0) {
+      setRolloverTarget('family_savings');
+      setRolloverAmountStr(summary.remaining.toLocaleString('vi-VN'));
+    } else {
+      setRolloverTarget('none');
+      setRolloverAmountStr('');
+    }
+  }, [selectedYear, selectedMonth, periodMode, summary.remaining]);
 
   const incomeTxList = useMemo(
     () => periodTx.filter((t) => isIncomeTransaction(t)),
@@ -510,7 +614,10 @@ export function ReportModal({
                   </span>
                   <span className="text-slate-500 font-bold text-[11px]">
                     (💎 {formatShortVND(allTimeBalance.totalAssets)} − 📄{' '}
-                    {formatShortVND(allTimeBalance.totalDebtRemaining + summary.creditCard)})
+                    {formatShortVND(
+                      allTimeBalance.totalDebtRemaining + creditCardSummary.totalUnpaidAllTime
+                    )}
+                    )
                   </span>
                 </div>
               </div>
@@ -569,28 +676,425 @@ export function ReportModal({
                   Thu: {showIncome ? formatVND(summary.income) : '••••••••'}
                 </div>
                 <div className="text-xs font-bold text-slate-600 mt-0.5">
-                  Dư: {showIncome ? formatVND(summary.remaining) : '••••••••'}
+                  Dư thực: {showIncome ? formatVND(summary.remaining) : '••••••••'}
                 </div>
+                {showIncome && summary.creditCard > 0 && !isPeriodCcSettled && (
+                  <div className="text-[10px] font-bold text-sky-700 mt-0.5">
+                    💵 Tiền mặt còn trong TK: {formatVND(summary.cashRemaining)}
+                  </div>
+                )}
                 <div className="text-[10px] font-semibold text-emerald-600 mt-1">
-                  Tiết kiệm: {formatVND(summary.savings)}
+                  {summary.savings >= 0
+                    ? `Tiết kiệm: ${formatVND(summary.savings)}`
+                    : `Rút ròng tiết kiệm: ${formatVND(Math.abs(summary.savings))}`}
                 </div>
               </div>
             </div>
 
-            {/* Credit Card Statement Summary Banner */}
+            {/* Prior Month(s) Unpaid Credit Card Statement Due This Month! */}
+            {periodMode === 'month' && priorUnpaidCcMonths.length > 0 && (
+              <div className="px-4 py-3 rounded-2xl bg-amber-50/90 border border-amber-300/90 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-extrabold text-amber-950">
+                      🔔 Sao kê thẻ kỳ trước chờ thanh toán trong {periodLabel}
+                    </div>
+                    <div className="text-[11px] font-medium text-amber-800 mt-0.5">
+                      Khi chuyển khoản trả ngân hàng xong, bấm Tất toán ngay bên dưới:
+                    </div>
+                  </div>
+                  <span className="text-xs font-extrabold text-amber-950 shrink-0">
+                    {formatVND(priorUnpaidCcTotal)}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  {priorUnpaidCcMonths.map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-amber-200 text-xs"
+                    >
+                      <div className="font-bold text-slate-800">
+                        💳 Sao kê {item.label}:{' '}
+                        <span className="font-extrabold text-purple-800">
+                          {formatVND(item.unpaid)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          settleCreditCardStatement(item.year, item.month0, item.spent)
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-extrabold shrink-0 cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" /> Đã trả {item.label}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pt-0.5 text-[11px] font-bold text-slate-700 flex items-center justify-between gap-2">
+                  <span>💵 Tiền mặt khả dụng {periodLabel} sau khi trả thẻ kỳ trước:</span>
+                  <span className="font-extrabold text-slate-900">
+                    {showIncome
+                      ? formatVND(summary.cashRemaining - priorUnpaidCcTotal)
+                      : 'Bấm 👁 Xem'}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Credit Card Statement Summary & 1-Tap Settlement Banner */}
             {summary.creditCard > 0 && (
-              <div className="px-4 py-3 rounded-2xl bg-purple-50 border border-purple-100 flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-extrabold text-purple-800">
-                    💳 Sao kê Thẻ tín dụng {periodLabel}
+              <div
+                className={`px-4 py-3 rounded-2xl border space-y-2 ${
+                  isPeriodCcSettled
+                    ? 'bg-emerald-50/75 border-emerald-200'
+                    : 'bg-purple-50 border-purple-100'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div
+                      className={`text-xs font-extrabold flex items-center gap-1.5 flex-wrap ${
+                        isPeriodCcSettled ? 'text-emerald-900' : 'text-purple-800'
+                      }`}
+                    >
+                      <span>💳 Sao kê Thẻ tín dụng {periodLabel}</span>
+                      {periodMode === 'month' && isPeriodCcSettled && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">
+                          ✓ Đã tất toán
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      className={`text-[11px] font-medium mt-0.5 ${
+                        isPeriodCcSettled ? 'text-emerald-700' : 'text-purple-600'
+                      }`}
+                    >
+                      {isPeriodCcSettled
+                        ? 'Đã thanh toán sao kê — dư nợ thẻ kỳ này không còn trừ vào Tài sản ròng.'
+                        : periodCcStatus && periodCcStatus.settled > 0 && periodCcUnpaid > 0
+                          ? `Đã tất toán ${formatShortVND(periodCcStatus.settled)}, còn phát sinh mới ${formatVND(periodCcUnpaid)}.`
+                          : 'Quẹt thẻ đã tính vào Chi tiêu — sang tháng sau khi trả ngân hàng mới cần bấm Tất toán.'}
+                    </div>
                   </div>
-                  <div className="text-[11px] font-medium text-purple-600">
-                    Gồm các khoản chi có chọn nguồn &ldquo;Thẻ tín dụng&rdquo; (không tính trùng)
+                  <div
+                    className={`text-sm font-extrabold shrink-0 ${
+                      isPeriodCcSettled ? 'text-emerald-800' : 'text-purple-900'
+                    }`}
+                  >
+                    {formatVND(summary.creditCard)}
                   </div>
                 </div>
-                <div className="text-sm font-extrabold text-purple-900 shrink-0">
-                  {formatVND(summary.creditCard)}
-                </div>
+
+                {periodMode === 'month' && (
+                  <div className="flex items-center justify-end gap-2 pt-0.5">
+                    {isPeriodCcSettled ? (
+                      <button
+                        type="button"
+                        onClick={() => unsettleCreditCardStatement(selectedYear, selectedMonth)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-slate-100 border border-emerald-200 text-[11px] font-bold text-slate-600 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Hoàn tác tất toán
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          settleCreditCardStatement(selectedYear, selectedMonth, summary.creditCard)
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-extrabold shadow-xs cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        {periodCcStatus && periodCcStatus.settled > 0
+                          ? `Tất toán bổ sung (${formatShortVND(periodCcUnpaid)})`
+                          : 'Đánh dấu đã tất toán sao kê'}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Month-End Closing & Surplus Rollover Card (Chốt sổ cuối tháng) */}
+            {periodMode === 'month' && (
+              <div
+                className={`p-3.5 rounded-2xl border transition-all ${
+                  periodClosing?.closed_at
+                    ? 'bg-gradient-to-r from-emerald-50 via-teal-50 to-sky-50 border-emerald-200'
+                    : 'bg-gradient-to-r from-indigo-50/80 via-sky-50/70 to-amber-50/60 border-indigo-200/80'
+                }`}
+              >
+                {periodClosing?.closed_at ? (
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-emerald-900">
+                            ✅ Đã chốt sổ {periodLabel}
+                          </div>
+                          <div className="text-[11px] font-semibold text-emerald-700 mt-0.5">
+                            Chốt lúc{' '}
+                            {new Date(periodClosing.closed_at).toLocaleString('vi-VN', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => reopenMonthBooks(selectedYear, selectedMonth)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/90 hover:bg-white border border-emerald-200 text-[11px] font-bold text-slate-600 shrink-0 cursor-pointer"
+                        title="Mở khóa để chỉnh sửa hoặc chốt lại"
+                      >
+                        <LockOpen className="w-3 h-3" /> Mở lại
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
+                      {periodClosing.rollover_amount && periodClosing.rollover_amount > 0 ? (
+                        <span className="px-2.5 py-1 rounded-xl bg-white/90 border border-emerald-200 text-emerald-800">
+                          {periodClosing.rollover_target === 'winie_piggy'
+                            ? `🐷 Đã chuyển +${formatVND(periodClosing.rollover_amount)} vào Heo đất ${memberNames.winie || 'Winie'}`
+                            : `🌱 Đã kết chuyển +${formatVND(periodClosing.rollover_amount)} vào Cây Tài Lộc`}
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-xl bg-white/90 border border-slate-200 text-slate-700">
+                          💵 Giữ nguyên số dư tiền mặt (không chuyển quỹ)
+                        </span>
+                      )}
+                      {summary.creditCard > 0 && isPeriodCcSettled && (
+                        <span className="px-2.5 py-1 rounded-xl bg-white/90 border border-purple-200 text-purple-800">
+                          💳 Đã tất toán sao kê thẻ
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                          <ClipboardCheck className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-slate-900">
+                            Chốt sổ cuối tháng ({periodLabel})
+                          </div>
+                          <div className="text-[11px] font-medium text-slate-600 truncate">
+                            Kết chuyển tiền dư vào tiết kiệm & tất toán sao kê thẻ 1 chạm
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setClosingOpen((v) => !v)}
+                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shrink-0 shadow-xs cursor-pointer"
+                      >
+                        {closingOpen ? 'Thu gọn' : 'Chốt sổ'}
+                      </button>
+                    </div>
+
+                    {closingOpen && (
+                      <div className="p-3 rounded-2xl bg-white border border-indigo-100 space-y-3">
+                        {/* Quick balance summary inside closing panel */}
+                        <div className="grid grid-cols-3 gap-1.5 text-center">
+                          <div className="p-2 rounded-xl bg-emerald-50/80 border border-emerald-100">
+                            <div className="text-[10px] font-bold text-emerald-700">Thu nhập</div>
+                            <div className="text-xs font-extrabold text-emerald-900 mt-0.5">
+                              {showIncome ? formatShortVND(summary.income) : '••••••'}
+                            </div>
+                          </div>
+                          <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/70">
+                            <div className="text-[10px] font-bold text-slate-500">
+                              Tiền mặt còn TK
+                            </div>
+                            <div className="text-xs font-extrabold text-sky-800 mt-0.5">
+                              {showIncome ? formatShortVND(summary.cashRemaining) : '••••••'}
+                            </div>
+                          </div>
+                          <div
+                            className={`p-2 rounded-xl border ${
+                              summary.remaining > 0
+                                ? 'bg-amber-50 border-amber-200'
+                                : 'bg-slate-50 border-slate-200/70'
+                            }`}
+                          >
+                            <div className="text-[10px] font-bold text-amber-800">
+                              Dư thực (trừ thẻ)
+                            </div>
+                            <div className="text-xs font-extrabold text-amber-950 mt-0.5">
+                              {showIncome
+                                ? formatShortVND(summary.remaining)
+                                : 'Bấm 👁 Xem'}
+                            </div>
+                          </div>
+                        </div>
+
+                        {showIncome && summary.creditCard > 0 && !isPeriodCcSettled && (
+                          <div className="px-3 py-2 rounded-xl bg-purple-50/80 border border-purple-200/80 text-[11px] font-semibold text-purple-900 leading-relaxed">
+                            💳 Trong <strong>{formatVND(summary.cashRemaining)}</strong> tiền mặt còn lại, nên để dành{' '}
+                            <strong>{formatVND(summary.creditCard)}</strong> trong TK chờ tháng sau trả sao kê thẻ; phần dư thực có thể cất tiết kiệm an toàn là{' '}
+                            <strong>{formatVND(Math.max(0, summary.remaining))}</strong>.
+                          </div>
+                        )}
+
+                        {!showIncome && (
+                          <button
+                            type="button"
+                            onClick={toggleShowIncome}
+                            className="w-full py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> Hiện Thu nhập & Số tiền dư để đối chiếu chốt sổ
+                          </button>
+                        )}
+
+                        {summary.income === 0 && (
+                          <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900">
+                            💡 Tháng này chưa ghi khoản Thu nhập nào. Bạn nên ghi Lương / Thu nhập trước để tính đúng tiền dư cuối tháng.
+                          </div>
+                        )}
+
+                        {/* Surplus Rollover Destination */}
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-extrabold text-slate-700">
+                            Phân bổ tiền dư cuối tháng vào đâu?
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRolloverTarget('family_savings');
+                                if (!rolloverAmountStr && summary.remaining > 0) {
+                                  setRolloverAmountStr(summary.remaining.toLocaleString('vi-VN'));
+                                }
+                              }}
+                              className={`p-2 rounded-xl border text-[11px] font-extrabold text-center transition-all cursor-pointer ${
+                                rolloverTarget === 'family_savings'
+                                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              🌱 Cây Tài Lộc
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRolloverTarget('winie_piggy');
+                                if (!rolloverAmountStr && summary.remaining > 0) {
+                                  setRolloverAmountStr(summary.remaining.toLocaleString('vi-VN'));
+                                }
+                              }}
+                              className={`p-2 rounded-xl border text-[11px] font-extrabold text-center transition-all cursor-pointer ${
+                                rolloverTarget === 'winie_piggy'
+                                  ? 'bg-pink-600 text-white border-pink-600 shadow-xs'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              🐷 Heo {memberNames.winie || 'Winie'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRolloverTarget('none')}
+                              className={`p-2 rounded-xl border text-[11px] font-extrabold text-center transition-all cursor-pointer ${
+                                rolloverTarget === 'none'
+                                  ? 'bg-slate-800 text-white border-slate-800 shadow-xs'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              💵 Giữ tiền mặt
+                            </button>
+                          </div>
+
+                          {rolloverTarget !== 'none' && (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={rolloverAmountStr}
+                                onChange={(e) => {
+                                  const d = e.target.value.replace(/\D/g, '');
+                                  setRolloverAmountStr(
+                                    d ? Number(d).toLocaleString('vi-VN') : ''
+                                  );
+                                }}
+                                placeholder="Số tiền kết chuyển vào tiết kiệm (VNĐ)"
+                                className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                              />
+                              {showIncome && summary.remaining > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setRolloverAmountStr(summary.remaining.toLocaleString('vi-VN'))
+                                  }
+                                  className="px-2.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold shrink-0 cursor-pointer"
+                                >
+                                  100% dư
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Optional 1-tap settle credit card during closing (unchecked by default!) */}
+                        {summary.creditCard > 0 && !isPeriodCcSettled && (
+                          <label className="flex items-start gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={alsoSettleCc}
+                              onChange={(e) => setAlsoSettleCc(e.target.checked)}
+                              className="w-4 h-4 mt-0.5 accent-purple-600 rounded shrink-0"
+                            />
+                            <span>
+                              💳 Tôi đã thanh toán sớm sao kê thẻ ({formatVND(summary.creditCard)}) ngay trong tháng này{' '}
+                              <span className="font-normal text-slate-500">
+                                (Bỏ trống nếu để sang tháng sau mới trả ngân hàng)
+                              </span>
+                            </span>
+                          </label>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={closingBusy}
+                          onClick={async () => {
+                            setClosingBusy(true);
+                            try {
+                              const cleanRollover =
+                                rolloverTarget !== 'none'
+                                  ? Number(rolloverAmountStr.replace(/\D/g, '')) || 0
+                                  : 0;
+                              await closeMonthBooks({
+                                year: selectedYear,
+                                month0: selectedMonth,
+                                rolloverTarget: cleanRollover > 0 ? rolloverTarget : 'none',
+                                rolloverAmount: cleanRollover,
+                                settleCreditCard:
+                                  summary.creditCard > 0 && !isPeriodCcSettled && alsoSettleCc,
+                                creditCardAmount: summary.creditCard,
+                              });
+                              setClosingOpen(false);
+                            } finally {
+                              setClosingBusy(false);
+                            }
+                          }}
+                          className="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-700 hover:to-emerald-700 disabled:opacity-55 text-white text-xs font-extrabold shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                          {closingBusy
+                            ? 'Đang chốt sổ...'
+                            : `Xác nhận chốt sổ ${periodLabel}`}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -879,7 +1383,7 @@ export function ReportModal({
                 </span>
                 <span>−</span>
                 <span className="px-2 py-0.5 rounded-lg bg-white/10 text-purple-200">
-                  💳 Thẻ: {formatShortVND(summary.creditCard)}
+                  💳 Dư nợ thẻ: {formatShortVND(creditCardSummary.totalUnpaidAllTime)}
                 </span>
               </div>
             </div>
@@ -1472,19 +1976,59 @@ export function ReportModal({
               </div>
             </div>
 
-            {/* 2. Monthly Credit Card Debt Card (Nợ theo tháng!) */}
-            <div className="p-3.5 rounded-2xl bg-purple-50 border border-purple-200 flex items-center justify-between gap-2">
-              <div>
-                <div className="text-xs font-extrabold text-purple-900">
-                  💳 Thẻ tín dụng ({periodLabel} — Nợ theo tháng)
+            {/* 2. Monthly Credit Card Debt Card (Nợ theo tháng & Dư nợ chưa tất toán!) */}
+            <div
+              className={`p-3.5 rounded-2xl border space-y-2 ${
+                summary.creditCard > 0 && isPeriodCcSettled
+                  ? 'bg-emerald-50/75 border-emerald-200'
+                  : 'bg-purple-50 border-purple-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-extrabold text-purple-900 flex items-center gap-1.5 flex-wrap">
+                    <span>💳 Sao kê Thẻ tín dụng ({periodLabel})</span>
+                    {periodMode === 'month' && summary.creditCard > 0 && isPeriodCcSettled && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">
+                        ✓ Đã tất toán
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] font-medium text-purple-700 mt-0.5">
+                    Tổng dư nợ thẻ chưa tất toán (mọi tháng):{' '}
+                    <strong className="text-purple-950">
+                      {formatVND(creditCardSummary.totalUnpaidAllTime)}
+                    </strong>
+                  </div>
                 </div>
-                <div className="text-[11px] font-medium text-purple-700 mt-0.5">
-                  Tự động cộng từ các giao dịch quẹt 💳 Thẻ trong kỳ
+                <div className="text-base font-extrabold text-purple-900 shrink-0">
+                  {formatVND(summary.creditCard)}
                 </div>
               </div>
-              <div className="text-base font-extrabold text-purple-900 shrink-0">
-                {formatVND(summary.creditCard)}
-              </div>
+
+              {periodMode === 'month' && summary.creditCard > 0 && (
+                <div className="flex justify-end">
+                  {isPeriodCcSettled ? (
+                    <button
+                      type="button"
+                      onClick={() => unsettleCreditCardStatement(selectedYear, selectedMonth)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-slate-100 border border-emerald-200 text-[11px] font-bold text-slate-600 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Hoàn tác tất toán {periodLabel}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        settleCreditCardStatement(selectedYear, selectedMonth, summary.creditCard)
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-extrabold cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" /> Đánh dấu đã tất toán {periodLabel}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* 3. Long-term Debt Ledger (Nợ tiền mặt | Nợ ngân hàng | Mua trả góp) */}

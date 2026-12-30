@@ -200,6 +200,7 @@ Quy tắc:
 - Đề xuất 2-3 câu hỏi tiếp theo ngắn gọn, hữu ích.`;
 
       const userPrompt = `Hôm nay: ${String(body.today || '')}
+Kỳ đang mở xem trên báo cáo: ${String(body.periodLabel || 'Hiện tại')}
 Tên thành viên: ${JSON.stringify(body.memberNames ?? {})}
 Câu hỏi: "${question}"
 
@@ -289,10 +290,11 @@ Nhiệm vụ gồm 2 phần:
 Category hợp lệ cho chi tiêu: ${VALID_EXPENSE_CATEGORIES.join(', ')}.
 Category hợp lệ cho thu nhập: ${VALID_INCOME_CATEGORIES.join(', ')}.`;
 
-      const userPrompt = `Danh sách khoản cố định ĐÃ CÓ (không gợi ý trùng lại):
+      const userPrompt = `Kỳ báo cáo đang rà soát: ${String(body.periodLabel || 'Gần đây')}
+Danh sách khoản cố định ĐÃ CÓ (không gợi ý trùng lại):
 ${JSON.stringify(body.existingRecurring ?? [])}
 
-Danh sách giao dịch gần đây (id, d=YYYY-MM-DD, t=tx_type, m=member_id, c=category, a=amount, n=note):
+Danh sách giao dịch (ưu tiên đầy đủ kỳ đang rà soát + các tháng lân cận; id, d=YYYY-MM-DD, t=tx_type, m=member_id, c=category, a=amount, n=note):
 ${JSON.stringify(body.transactions ?? [])}`;
 
       const schema = {

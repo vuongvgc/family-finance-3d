@@ -6,6 +6,7 @@ import type {
   ImportantEvent,
   MaintenanceItem,
   MemberId,
+  MonthlyClosingsMap,
   PaymentMethod,
   RecurringTemplate,
   Transaction,
@@ -29,6 +30,7 @@ export interface NeonFamilyPayload {
   maintenance_items?: MaintenanceItem[];
   important_events?: ImportantEvent[];
   weather_location?: WeatherLocationConfig | null;
+  monthly_closings?: MonthlyClosingsMap;
 }
 
 export async function checkNeonCloud(): Promise<{ cloud: boolean; inviteRequired: boolean }> {
@@ -100,6 +102,7 @@ export async function neonUpdateFamily(
     maintenance_items?: MaintenanceItem[];
     important_events?: ImportantEvent[];
     weather_location?: WeatherLocationConfig | null;
+    monthly_closings?: MonthlyClosingsMap;
   }
 ) {
   const res = await fetch('/api/family', {
