@@ -118,6 +118,12 @@ export function TetPlannerModal({ open, onClose }: TetPlannerModalProps) {
   const [logDateStr, setLogDateStr] = useState(() => getTodayDateStr());
   const [saving, setSaving] = useState(false);
 
+  // Inline checklist edit form
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editItemGroup, setEditItemGroup] = useState<TetGroupId>('shopping');
+  const [editItemTitle, setEditItemTitle] = useState('');
+  const [editItemEstimatedStr, setEditItemEstimatedStr] = useState('');
+
   // Add new checklist item form
   const [showAddItem, setShowAddItem] = useState(false);
   const [newGroup, setNewGroup] = useState<TetGroupId>('shopping');
@@ -302,10 +308,48 @@ export function TetPlannerModal({ open, onClose }: TetPlannerModalProps) {
   };
 
   const handleStartLogItem = (item: TetPlanItem) => {
+    setEditingItemId(null);
     setLoggingItemId(item.id);
     setLogAmountStr(item.estimated > 0 ? item.estimated.toLocaleString('vi-VN') : '');
     setLogPayMethod('cash');
     setLogDateStr(getTodayDateStr());
+  };
+
+  const handleStartEditItem = (item: TetPlanItem) => {
+    setLoggingItemId(null);
+    setEditingItemId(item.id);
+    setEditItemGroup(item.group);
+    setEditItemTitle(item.title);
+    setEditItemEstimatedStr(item.estimated > 0 ? item.estimated.toLocaleString('vi-VN') : '');
+  };
+
+  const handleSaveEditItem = (e: React.FormEvent, itemId: string) => {
+    e.preventDefault();
+    const title = editItemTitle.trim();
+    const est = Number(editItemEstimatedStr.replace(/\D/g, '')) || 0;
+    if (!title) return;
+    const meta = TET_GROUP_META[editItemGroup];
+    savePlan({
+      ...plan,
+      items: plan.items.map((it) => {
+        if (it.id !== itemId) return it;
+        const groupChanged = it.group !== editItemGroup;
+        return {
+          ...it,
+          group: editItemGroup,
+          title,
+          estimated: est,
+          ...(groupChanged
+            ? {
+                member_id: meta.defaultMember,
+                zone: meta.defaultZone,
+                category: meta.defaultCategory,
+              }
+            : {}),
+        };
+      }),
+    });
+    setEditingItemId(null);
   };
 
   const handleConfirmLogItem = async (item: TetPlanItem) => {
@@ -630,11 +674,23 @@ export function TetPlannerModal({ open, onClose }: TetPlannerModalProps) {
                       style={{ width: `${Math.min(100, stats.budgetPct)}%` }}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 font-semibold">
+                  <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-slate-500 font-semibold">
                     <span>
                       Tiến độ: {stats.budgetPct}% • Xong {stats.doneCount}/{plan.items.length} mục
                     </span>
-                    <span>Dự toán: {formatShortVND(stats.totalEstimated)}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span>Tổng dự toán: {formatShortVND(stats.totalEstimated)}</span>
+                      {stats.totalEstimated > 0 && stats.totalEstimated !== plan.budget && (
+                        <button
+                          type="button"
+                          onClick={() => savePlan({ ...plan, budget: stats.totalEstimated })}
+                          className="px-2 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-extrabold cursor-pointer"
+                          title="Cập nhật Ngân sách tổng bằng Tổng dự toán các mục"
+                        >
+                          Đặt làm ngân sách
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -823,6 +879,7 @@ export function TetPlannerModal({ open, onClose }: TetPlannerModalProps) {
                   const linkedTx = item.tx_id ? txById.get(item.tx_id) : undefined;
                   const isDone = Boolean(item.done || linkedTx);
                   const isLogging = loggingItemId === item.id;
+                  const isEditing = editingItemId === item.id;
 
                   return (
                     <div
@@ -881,6 +938,20 @@ export function TetPlannerModal({ open, onClose }: TetPlannerModalProps) {
                           )}
                           <button
                             type="button"
+                            onClick={() =>
+                              isEditing ? setEditingItemId(null) : handleStartEditItem(item)
+                            }
+                            className={`p-1.5 rounded-lg cursor-pointer ${
+                              isEditing
+                                ? 'text-sky-700 bg-sky-100'
+                                : 'text-slate-400 hover:text-sky-600 hover:bg-sky-50'
+                            }`}
+                            title="Sửa tên & ngân sách dự toán mục này"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleDeleteItem(item.id)}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                             title="Xóa khỏi checklist"
@@ -889,6 +960,71 @@ export function TetPlannerModal({ open, onClose }: TetPlannerModalProps) {
                           </button>
                         </div>
                       </div>
+
+                      {/* Inline Edit Item Form */}
+                      {isEditing && (
+                        <form
+                          onSubmit={(e) => handleSaveEditItem(e, item.id)}
+                          className="mt-2.5 pt-2.5 border-t border-slate-100 space-y-2"
+                        >
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                                Nhóm
+                              </label>
+                              <select
+                                value={editItemGroup}
+                                onChange={(e) => setEditItemGroup(e.target.value as TetGroupId)}
+                                className="w-full px-2 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-bold"
+                              >
+                                {TET_GROUPS_ORDER.map((gid) => (
+                                  <option key={gid} value={gid}>
+                                    {TET_GROUP_META[gid].emoji} {TET_GROUP_META[gid].label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                                Ngân sách dự toán (VNĐ)
+                              </label>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={editItemEstimatedStr}
+                                onChange={(e) => {
+                                  const d = e.target.value.replace(/\D/g, '');
+                                  setEditItemEstimatedStr(d ? Number(d).toLocaleString('vi-VN') : '');
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-extrabold"
+                                autoFocus
+                              />
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={editItemTitle}
+                              onChange={(e) => setEditItemTitle(e.target.value)}
+                              className="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold"
+                              required
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setEditingItemId(null)}
+                              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
+                            >
+                              Hủy
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold cursor-pointer"
+                            >
+                              Lưu
+                            </button>
+                          </div>
+                        </form>
+                      )}
 
                       {/* Inline 1-tap log form */}
                       {isLogging && (
