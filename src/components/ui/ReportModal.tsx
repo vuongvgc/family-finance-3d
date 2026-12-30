@@ -30,6 +30,7 @@ import {
   ZONES,
   computeAssetValueVND,
   computeCreditCardSettlementSummary,
+  classifyBudgetBucket,
   computeWiniePiggyBalance,
   formatShortVND,
   formatVND,
@@ -263,20 +264,11 @@ export function ReportModal({
           if (resolvedZone !== 'income') {
             byZone[resolvedZone] += tx.amount;
           }
-          // Classify into 50/30/20 buckets
-          if (tx.category === 'debt' || tx.category === 'edu_parents') {
-            future += tx.amount;
-          } else if (
-            resolvedZone === 'shopping' ||
-            resolvedZone === 'travel' ||
-            tx.category === 'daily_entertainment' ||
-            tx.category === 'friends_hangout' ||
-            tx.category === 'travel_dining'
-          ) {
-            wants += tx.amount;
-          } else {
-            needs += tx.amount;
-          }
+          // Classify into 50/30/20 buckets (Vietnamese household tuned)
+          const bucket = classifyBudgetBucket(tx);
+          if (bucket === 'future') future += tx.amount;
+          else if (bucket === 'wants') wants += tx.amount;
+          else needs += tx.amount;
         }
       }
     }

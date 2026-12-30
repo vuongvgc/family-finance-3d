@@ -1000,6 +1000,61 @@ export function findMatchingRecurringTransaction(
   });
 }
 
+export type BudgetBucket = 'needs' | 'wants' | 'future';
+
+/** Essential shopping categories (family support, baby essentials, household) count as "Needs". */
+const ESSENTIAL_SHOPPING_CATEGORIES = new Set(['shop_gifts', 'shop_winie', 'shop_home']);
+
+/** Classifies an expense into the 50/30/20 rule buckets tuned for Vietnamese households. */
+export function classifyBudgetBucket(
+  tx: Pick<Transaction, 'tx_type' | 'zone' | 'category'>
+): BudgetBucket {
+  if (tx.category === 'savings' || tx.category === 'debt' || tx.category === 'edu_parents') {
+    return 'future';
+  }
+  if (ESSENTIAL_SHOPPING_CATEGORIES.has(tx.category)) return 'needs';
+  const zone = resolveTransactionZone(tx);
+  if (
+    zone === 'shopping' ||
+    zone === 'travel' ||
+    tx.category === 'daily_entertainment' ||
+    tx.category === 'friends_hangout' ||
+    tx.category === 'travel_dining'
+  ) {
+    return 'wants';
+  }
+  return 'needs';
+}
+
+function normalizeNoteForCompare(s: string): string {
+  return s.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Finds a previously logged expense that looks like the one being entered:
+ * same amount + same note within ~1 day, or a large (>=100k) same-category amount within 7 days.
+ */
+export function findPossibleDuplicate(
+  candidate: { amount: number; note: string; category: string; dateStr: string },
+  transactions: Transaction[],
+  excludeId?: string
+): Transaction | undefined {
+  if (!candidate.amount || candidate.amount <= 0) return undefined;
+  const target = new Date(`${candidate.dateStr}T12:00:00`).getTime();
+  if (!Number.isFinite(target)) return undefined;
+  const note = normalizeNoteForCompare(candidate.note || '');
+
+  return transactions.find((t) => {
+    if (t.id === excludeId) return false;
+    if (t.tx_type === 'income' || t.zone === 'income') return false;
+    if (t.amount !== candidate.amount) return false;
+    const diffDays = Math.abs(new Date(t.spent_at).getTime() - target) / 86_400_000;
+    const sameNote = note.length > 0 && normalizeNoteForCompare(t.note || '') === note;
+    if (sameNote && diffDays <= 1.5) return true;
+    return candidate.amount >= 100_000 && t.category === candidate.category && diffDays <= 7;
+  });
+}
+
 export function formatVND(amount: number): string {
   return new Intl.NumberFormat('vi-VN', {
     style: 'currency',

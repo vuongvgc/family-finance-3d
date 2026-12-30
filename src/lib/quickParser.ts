@@ -127,7 +127,7 @@ export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null 
     } else if (/(nhậu|bia|bạn bè|tụ tập|giao lưu)/i.test(lower)) {
       result.zone = 'daily';
       result.category = 'friends_hangout';
-    } else if (/(xem phim|gym|thể thao|cầu lông|game|spa|massage|giải trí)/i.test(lower)) {
+    } else if (/(xem phim|gym|thể thao|cầu lông|game|spa|massage|giải trí|vé số|ve so|hớt tóc|cắt tóc)/i.test(lower)) {
       result.zone = 'daily';
       result.category = 'daily_entertainment';
     } else if (/(khám bệnh|bác sĩ|thuốc|vitamin|tiêm ngừa|y tế)/i.test(lower)) {
@@ -164,7 +164,11 @@ export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null 
     } else if (/(quà|biếu|thuốc bổ|phụ dưỡng)/i.test(lower)) {
       result.zone = 'shopping';
       result.category = 'shop_gifts';
-    } else if (/(cafe|cà phê|ăn sáng|ăn trưa|ăn chiều|ăn tối|trà sữa|phở|bún|hủ tiếu|bánh mì)/i.test(lower)) {
+    } else if (/(sữa đặc|đu đủ|mít|bắp|xoài|chuối|dưa hấu|trái cây|rau củ)/i.test(lower)) {
+      result.zone = 'home';
+      result.category = 'food';
+      if (!result.member_id) result.member_id = 'family';
+    } else if (/(cafe|cà phê|ăn sáng|ăn trưa|ăn chiều|ăn tối|trà sữa|trà tắc|trà đào|nước cam|phở|bún|hủ tiếu|bánh mì|bánh canh|bánh bao|bò bía|cơm tấm|cơm sườn|xôi|cháo|ăn vặt)/i.test(lower)) {
       result.zone = 'daily';
       result.category = 'daily_meals';
     } else if (/(đi chợ|siêu thị|nấu cơm|thịt|cá|rau|trái cây)/i.test(lower)) {
@@ -177,7 +181,7 @@ export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null 
     } else if (/(tai nghe|điện thoại|laptop|công nghệ|sạc|chuột|bàn phím|phụ kiện)/i.test(lower)) {
       result.zone = 'shopping';
       result.category = 'shop_tech';
-    } else if (/(quần áo|giày|đồ chơi|lego|tã|bỉm|sữa|gia dụng|mua)/i.test(lower)) {
+    } else if (/(quần áo|giày|đồ chơi|lego|tã|bỉm|sữa|gia dụng|đồ lót|áo|quần|váy)/i.test(lower)) {
       result.zone = 'shopping';
       if (/(tã|bỉm|sữa|bình sữa)/i.test(lower)) {
         result.category = 'shop_winie';

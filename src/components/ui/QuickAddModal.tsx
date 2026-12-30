@@ -6,6 +6,8 @@ import {
   INCOME_CATEGORIES,
   SPENDER_OPTIONS,
   ZONES,
+  addMonthsToDateStr,
+  findPossibleDuplicate,
   formatVND,
   getCategoriesForMember,
   getMemberDisplayName,
@@ -21,6 +23,7 @@ import { useFinanceStore } from '../../store/useFinanceStore';
 import { playCoinSound } from '../../lib/soundEffects';
 import {
   parseVietnameseMultiEntry,
+  parseVietnameseQuickEntry,
   type ParsedQuickEntry,
 } from '../../lib/quickParser';
 
@@ -35,6 +38,7 @@ export function QuickAddModal() {
     activeMember,
     deviceMember,
     memberNames,
+    transactions,
     closeQuickAdd,
     addTransaction,
     updateTransaction,
@@ -52,6 +56,8 @@ export function QuickAddModal() {
   const [isListening, setIsListening] = useState(false);
   const [dateStr, setDateStr] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
+  const [installments, setInstallments] = useState<number>(1);
+  const categoryTouchedRef = useRef(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
   const supportsVoice =
@@ -143,6 +149,8 @@ export function QuickAddModal() {
     setNote('');
     setQuickLine('');
     setBatchEntries([]);
+    setInstallments(1);
+    categoryTouchedRef.current = false;
     setDateStr(new Date().toISOString().slice(0, 10));
 
     if (quickAddPreset?.autoVoice && supportsVoice) {
@@ -172,6 +180,18 @@ export function QuickAddModal() {
     if (parsed.category) setCategory(parsed.category);
     if (parsed.amount) setAmountStr(parsed.amount.toLocaleString('vi-VN'));
     if (parsed.note) setNote(parsed.note);
+  };
+
+  const handleNoteChange = (val: string) => {
+    setNote(val);
+    // Auto-suggest zone & category from the note unless the user already picked one manually
+    if (editingTransaction || categoryTouchedRef.current || txType !== 'expense') return;
+    const parsed = parseVietnameseQuickEntry(val);
+    if (!parsed?.zone || !parsed.category) return;
+    const allowed = getCategoriesForMember(parsed.zone, memberId);
+    if (!allowed.some((c) => c.id === parsed.category)) return;
+    setZone(parsed.zone);
+    setCategory(parsed.category);
   };
 
   const startVoiceInput = () => {
@@ -257,6 +277,7 @@ export function QuickAddModal() {
   };
 
   const handleZoneChange = (nextZone: ZoneId) => {
+    categoryTouchedRef.current = true;
     setZone(nextZone);
     const firstCat = getCategoriesForMember(nextZone, memberId)[0];
     if (firstCat) setCategory(firstCat.id);
@@ -264,6 +285,7 @@ export function QuickAddModal() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
 
     // Multi-item batch save from voice/text (e.g. "ăn sáng 45k, cafe 35k, sữa winie 650k")
     if (!editingTransaction && batchEntries.length >= 2) {
@@ -325,6 +347,17 @@ export function QuickAddModal() {
 
     if (editingTransaction) {
       await updateTransaction(editingTransaction.id, payload);
+    } else if (txType === 'expense' && paymentMethod === 'credit_card' && installments > 1) {
+      // Credit-card installment plan: one transaction per month, Kỳ i/N
+      const baseNote = payload.note;
+      for (let i = 0; i < installments; i++) {
+        const instDate = i === 0 ? dateStr : addMonthsToDateStr(dateStr, i);
+        await addTransaction({
+          ...payload,
+          note: `${baseNote} (Kỳ ${i + 1}/${installments})`,
+          spent_at: instDate ? `${instDate}T12:00:00` : undefined,
+        });
+      }
     } else {
       await addTransaction(payload);
       if (txType === 'expense' && category === 'savings') {
@@ -336,6 +369,31 @@ export function QuickAddModal() {
   };
 
   const quickAmounts = txType === 'income' ? INCOME_QUICK_AMOUNTS : EXPENSE_QUICK_AMOUNTS;
+  const typedDigits = amountStr.replace(/\D/g, '');
+  const typedNum = Number(typedDigits);
+  // MoMo-style smart chips: typing "17" suggests 17.000 / 170.000 / 1.700.000
+  const smartAmounts =
+    typedDigits.length > 0 && typedDigits.length <= 3 && typedNum > 0
+      ? Array.from(new Set([typedNum * 1_000, typedNum * 10_000, typedNum * 100_000, typedNum * 1_000_000]))
+          .filter((v) => v <= 2_000_000_000)
+          .slice(0, 4)
+      : null;
+
+  const noteForCompare =
+    note.trim() ||
+    (txType === 'income'
+      ? INCOME_CATEGORIES.find((c) => c.id === category)?.label
+      : CATEGORIES.find((c) => c.id === category)?.label) ||
+    '';
+  const possibleDuplicate =
+    txType === 'expense' && typedNum > 0 && batchEntries.length < 2
+      ? findPossibleDuplicate(
+          { amount: typedNum, note: noteForCompare, category, dateStr },
+          transactions,
+          editingTransaction?.id
+        )
+      : undefined;
+  const totalInstallment = typedNum * installments;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-sm p-0 sm:p-4">
@@ -542,7 +600,10 @@ export function QuickAddModal() {
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setCategory(c.id)}
+                  onClick={() => {
+                    categoryTouchedRef.current = true;
+                    setCategory(c.id);
+                  }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     category === c.id
                       ? 'text-white shadow-sm'
@@ -602,7 +663,7 @@ export function QuickAddModal() {
               className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 focus:border-sky-500 focus:bg-white outline-none text-xl font-extrabold text-slate-900"
             />
             <div className="flex flex-wrap gap-1.5 mt-2">
-              {quickAmounts.map((amt) => (
+              {(smartAmounts ?? quickAmounts).map((amt) => (
                 <button
                   key={amt}
                   type="button"
@@ -619,6 +680,37 @@ export function QuickAddModal() {
             </div>
           </div>
 
+          {/* Credit card installment plan */}
+          {txType === 'expense' && paymentMethod === 'credit_card' && !editingTransaction && (
+            <div className="p-2.5 rounded-2xl bg-purple-50/80 border border-purple-200 space-y-1.5">
+              <div className="text-[11px] font-extrabold text-purple-900">
+                💳 Chia trả góp qua thẻ (số tiền phía trên = tiền mỗi kỳ)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[1, 3, 6, 9, 12].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setInstallments(n)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                      installments === n
+                        ? 'bg-purple-600 text-white shadow-sm'
+                        : 'bg-white text-purple-800 border border-purple-200 hover:bg-purple-100'
+                    }`}
+                  >
+                    {n === 1 ? 'Trả 1 lần' : `${n} tháng`}
+                  </button>
+                ))}
+              </div>
+              {installments > 1 && typedNum > 0 && (
+                <div className="text-[11px] font-semibold text-purple-800">
+                  Sẽ tạo {installments} kỳ × {formatVND(typedNum)} = {formatVND(totalInstallment)} (từ tháng
+                  của ngày chọn, mỗi tháng 1 kỳ)
+                </div>
+              )}
+            </div>
+          )}
+
           {/* 5. Ghi chú & Ngày */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div className="sm:col-span-2">
@@ -628,7 +720,7 @@ export function QuickAddModal() {
               <input
                 type="text"
                 value={note}
-                onChange={(e) => setNote(e.target.value)}
+                onChange={(e) => handleNoteChange(e.target.value)}
                 placeholder={
                   txType === 'income' ? 'VD: Lương tháng, thưởng...' : 'VD: Đổ xăng, mua sữa Winie...'
                 }
@@ -647,6 +739,14 @@ export function QuickAddModal() {
               />
             </div>
           </div>
+
+          {possibleDuplicate && (
+            <div className="px-3 py-2 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-900">
+              ⚠️ Ngày {new Date(possibleDuplicate.spent_at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}{' '}
+              đã có khoản “{possibleDuplicate.note || 'cùng số tiền'}” ({formatVND(possibleDuplicate.amount)}) —
+              có thể bạn đang ghi trùng. Kiểm tra trước khi lưu nhé!
+            </div>
+          )}
 
           {activeSuggestions.length > 0 && (
             <div className="flex flex-wrap gap-1.5">

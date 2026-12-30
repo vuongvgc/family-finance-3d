@@ -203,6 +203,7 @@ export default function App() {
   const [weatherOpen, setWeatherOpen] = useState(false);
   const [postcard, setPostcard] = useState<{ dataUrl: string; blob: Blob | null } | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
+  const [monthStartDismissed, setMonthStartDismissed] = useState(false);
   const [maintReminderDismissed, setMaintReminderDismissed] = useState(false);
   const [eventReminderDismissed, setEventReminderDismissed] = useState(false);
   const [timePref, setTimePref] = useState<'auto' | TimeOfDay>('auto');
@@ -213,6 +214,7 @@ export default function App() {
   const quickToastTimerRef = useRef<number | null>(null);
   const captureFnRef = useRef<(() => string) | null>(null);
   const shortcutHandledRef = useRef(false);
+  const habitLockRef = useRef<Record<string, number>>({});
 
   const registerCapture = useCallback((fn: (() => string) | null) => {
     captureFnRef.current = fn;
@@ -387,6 +389,19 @@ export default function App() {
     });
   }, [recurringTemplates, transactions]);
 
+  // Early-month nudge (day 1-5): recurring templates not logged yet this month
+  const monthStartMissing = useMemo(() => {
+    const now = new Date();
+    if (now.getDate() > 5) return [];
+    const currentMonthTx = filterTransactionsByPeriod(
+      transactions,
+      'month',
+      now.getFullYear(),
+      now.getMonth()
+    );
+    return recurringTemplates.filter((tpl) => !findMatchingRecurringTransaction(tpl, currentMonthTx));
+  }, [recurringTemplates, transactions]);
+
   const dueMaintenanceItems = useMemo(() => {
     return maintenanceItems
       .map((item) => ({ item, ...getMaintenanceStatus(item) }))
@@ -423,6 +438,17 @@ export default function App() {
   );
 
   const handleOneTapHabit = async (habit: QuickHabitPreset) => {
+    // Anti double-tap: ignore repeat taps on the same habit within 2s, give instant feedback
+    const nowTs = Date.now();
+    if (nowTs - (habitLockRef.current[habit.id] ?? 0) < 2000) return;
+    habitLockRef.current[habit.id] = nowTs;
+    playCoinSound();
+    setQuickToast({
+      label: `${habit.emoji} ${habit.note} (${formatShortVND(habit.amount)})`,
+      txId: null,
+    });
+    if (quickToastTimerRef.current) window.clearTimeout(quickToastTimerRef.current);
+    quickToastTimerRef.current = window.setTimeout(() => setQuickToast(null), 4500);
     await addTransaction({
       tx_type: 'expense',
       payment_method: 'cash',
@@ -432,14 +458,8 @@ export default function App() {
       amount: habit.amount,
       note: habit.note,
     });
-    playCoinSound();
     const newestId = useFinanceStore.getState().transactions[0]?.id ?? null;
-    setQuickToast({
-      label: `${habit.emoji} ${habit.note} (${formatShortVND(habit.amount)})`,
-      txId: newestId,
-    });
-    if (quickToastTimerRef.current) window.clearTimeout(quickToastTimerRef.current);
-    quickToastTimerRef.current = window.setTimeout(() => setQuickToast(null), 4500);
+    setQuickToast((prev) => (prev ? { ...prev, txId: newestId } : prev));
   };
 
   const pageVisible = usePageVisible();
@@ -907,6 +927,28 @@ export default function App() {
               type="button"
               onClick={() => setReminderDismissed(true)}
               className="p-0.5 text-amber-600 hover:text-amber-900 cursor-pointer"
+              title="Ẩn nhắc nhở"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Early-Month Recurring Reminder Pill (days 1-5) */}
+        {!isInsideRoom && !monthStartDismissed && monthStartMissing.length > 0 && (
+          <div className="pointer-events-auto self-start flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-sky-50/95 backdrop-blur-md border border-sky-300 shadow-md text-xs">
+            <Repeat className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+            <button
+              type="button"
+              onClick={() => setRecurringOpen(true)}
+              className="font-bold text-sky-900 text-left hover:underline cursor-pointer"
+            >
+              Đầu tháng: còn {monthStartMissing.length} khoản cố định chưa ghi — chạm để ghi 1 lần
+            </button>
+            <button
+              type="button"
+              onClick={() => setMonthStartDismissed(true)}
+              className="p-0.5 text-sky-600 hover:text-sky-900 cursor-pointer"
               title="Ẩn nhắc nhở"
             >
               <X className="w-3.5 h-3.5" />
