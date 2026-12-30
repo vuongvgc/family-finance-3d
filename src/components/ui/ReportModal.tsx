@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Lock,
   LockOpen,
   Pencil,
   Plus,
@@ -38,6 +39,7 @@ import {
   getMemberDisplayName,
   getMemberMeta,
   getPeriodKey,
+  isMonthClosed,
   isSavingsCategory,
   resolveTransactionZone,
   type AssetType,
@@ -140,6 +142,7 @@ export function ReportModal({
   const [tab, setTab] = useState<'overview' | 'balance' | 'search' | 'ai'>(initialTab);
   const [query, setQuery] = useState('');
   const [searchLimit, setSearchLimit] = useState(SEARCH_PAGE_SIZE);
+  const [excludeTet, setExcludeTet] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -226,6 +229,8 @@ export function ReportModal({
     let cashExpense = 0;
     let savings = 0;
     let creditCard = 0;
+    let tetExpense = 0;
+    let tetIncome = 0;
     let needs = 0; // 50% Thiết yếu
     let wants = 0; // 30% Hưởng thụ
     let future = 0; // 20% Tích lũy & Phát triển
@@ -241,8 +246,10 @@ export function ReportModal({
     const byMember: Record<string, number> = {};
 
     for (const tx of periodTx) {
+      const isTet = Boolean(tx.tet_year);
       if (isIncomeTransaction(tx)) {
         income += tx.amount;
+        if (isTet) tetIncome += tx.amount;
       } else {
         const isCc = tx.payment_method === 'credit_card';
         if (isCc) {
@@ -256,19 +263,22 @@ export function ReportModal({
           future -= tx.amount;
         } else {
           expense += tx.amount;
+          if (isTet) tetExpense += tx.amount;
           if (!isCc) {
             cashExpense += tx.amount;
           }
-          byMember[tx.member_id] = (byMember[tx.member_id] || 0) + tx.amount;
-          const resolvedZone = resolveTransactionZone(tx);
-          if (resolvedZone !== 'income') {
-            byZone[resolvedZone] += tx.amount;
+          if (!excludeTet || !isTet) {
+            byMember[tx.member_id] = (byMember[tx.member_id] || 0) + tx.amount;
+            const resolvedZone = resolveTransactionZone(tx);
+            if (resolvedZone !== 'income') {
+              byZone[resolvedZone] += tx.amount;
+            }
+            // Classify into 50/30/20 buckets (Vietnamese household tuned)
+            const bucket = classifyBudgetBucket(tx);
+            if (bucket === 'future') future += tx.amount;
+            else if (bucket === 'wants') wants += tx.amount;
+            else needs += tx.amount;
           }
-          // Classify into 50/30/20 buckets (Vietnamese household tuned)
-          const bucket = classifyBudgetBucket(tx);
-          if (bucket === 'future') future += tx.amount;
-          else if (bucket === 'wants') wants += tx.amount;
-          else needs += tx.amount;
         }
       }
     }
@@ -278,6 +288,9 @@ export function ReportModal({
     return {
       income,
       expense,
+      regularExpense: Math.max(0, expense - tetExpense),
+      tetExpense,
+      tetIncome,
       cashExpense,
       savings,
       creditCard,
@@ -289,7 +302,7 @@ export function ReportModal({
       byZone,
       byMember,
     };
-  }, [periodTx]);
+  }, [periodTx, excludeTet]);
 
   const creditCardSummary = useMemo(
     () => computeCreditCardSettlementSummary(transactions, monthlyClosings),
@@ -474,13 +487,14 @@ export function ReportModal({
 
   const totalZoneSum = sortedZones.reduce((s, z) => s + z.amount, 0) || 1;
   const totalMemberSum = Object.values(summary.byMember).reduce((s, v) => s + v, 0) || 1;
+  const displayedExpense = excludeTet ? summary.regularExpense : summary.expense;
   const budgetTarget =
     periodMode === 'year' ? session.monthly_budget * 12 : session.monthly_budget;
-  const budgetPct = Math.min(100, Math.round((summary.expense / (budgetTarget || 1)) * 100));
+  const budgetPct = Math.min(100, Math.round((displayedExpense / (budgetTarget || 1)) * 100));
 
   const momDiffPct =
     prevMonthStats && prevMonthStats.expense > 0
-      ? Math.round(((summary.expense - prevMonthStats.expense) / prevMonthStats.expense) * 100)
+      ? Math.round(((displayedExpense - prevMonthStats.expense) / prevMonthStats.expense) * 100)
       : null;
 
   const handleExport = () => {
@@ -618,10 +632,34 @@ export function ReportModal({
             {/* Privacy-Protected Summary Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
-                <div className="text-[11px] font-bold text-slate-500">Tổng Chi tiêu</div>
-                <div className="text-lg font-extrabold text-slate-900 mt-0.5">
-                  {formatVND(summary.expense)}
+                <div className="flex items-center justify-between gap-1">
+                  <div className="text-[11px] font-bold text-slate-500">
+                    {excludeTet ? 'Chi tiêu sinh hoạt (đã ẩn Tết)' : 'Tổng Chi tiêu'}
+                  </div>
+                  {summary.tetExpense > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setExcludeTet((v) => !v)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold cursor-pointer ${
+                        excludeTet
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-rose-100 text-rose-700 hover:bg-rose-200'
+                      }`}
+                      title="Bật để xem chi tiêu sinh hoạt thường không gồm khoản Tết"
+                    >
+                      {excludeTet ? '🧧 Hiện Tết' : '🧧 Ẩn Tết'}
+                    </button>
+                  )}
                 </div>
+                <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                  {formatVND(displayedExpense)}
+                </div>
+                {summary.tetExpense > 0 && (
+                  <div className="text-[10px] font-bold text-rose-700 mt-0.5">
+                    Sinh hoạt: {formatShortVND(summary.regularExpense)} • 🧧 Tết:{' '}
+                    {formatShortVND(summary.tetExpense)}
+                  </div>
+                )}
                 {momDiffPct !== null && prevMonthStats && (
                   <div
                     className={`inline-block mt-1 text-[11px] font-bold px-2 py-0.5 rounded-full ${
@@ -1129,25 +1167,36 @@ export function ReportModal({
                           <span className="font-extrabold text-emerald-600">
                             +{formatVND(tx.amount)}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose();
-                              openEditTransaction(tx);
-                            }}
-                            title="Sửa thu nhập"
-                            className="p-1 text-slate-400 hover:text-sky-600 cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteTransaction(tx.id)}
-                            title="Xóa thu nhập"
-                            className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {isMonthClosed(monthlyClosings, tx.spent_at) ? (
+                            <span
+                              title="Tháng đã chốt sổ — bấm 'Mở lại' để chỉnh sửa"
+                              className="p-1 text-slate-300 inline-flex items-center"
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                            </span>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  openEditTransaction(tx);
+                                }}
+                                title="Sửa thu nhập"
+                                className="p-1 text-slate-400 hover:text-sky-600 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteTransaction(tx.id)}
+                                title="Xóa thu nhập"
+                                className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     );
@@ -2349,6 +2398,11 @@ export function ReportModal({
                                 💳 Thẻ
                               </span>
                             )}
+                            {tx.tet_year && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                                🧧 Tết {tx.tet_year}
+                              </span>
+                            )}
                             <span className="text-[10px] font-semibold text-slate-400">
                               {dateStr}
                             </span>
@@ -2369,25 +2423,36 @@ export function ReportModal({
                             {isInc || tx.category === 'savings' ? '+' : '-'}
                             {formatVND(tx.amount)}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose();
-                              openEditTransaction(tx);
-                            }}
-                            title="Sửa"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteTransaction(tx.id)}
-                            title="Xóa"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {isMonthClosed(monthlyClosings, tx.spent_at) ? (
+                            <span
+                              title="Tháng đã chốt sổ — bấm 'Mở lại' để chỉnh sửa"
+                              className="p-1.5 rounded-lg text-slate-300 inline-flex items-center"
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                            </span>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  openEditTransaction(tx);
+                                }}
+                                title="Sửa"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteTransaction(tx.id)}
+                                title="Xóa"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     );

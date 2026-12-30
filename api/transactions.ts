@@ -3,6 +3,37 @@ import crypto from 'node:crypto';
 import { ensureSchema, getSql, verifyFamilyToken } from './_db.js';
 import { checkAndSendBudgetAlert } from './_push.js';
 
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function getVnPeriodKey(isoDate: string): string {
+  const d = new Date(isoDate);
+  const vn = new Date(d.getTime() + VN_OFFSET_MS);
+  return `${vn.getUTCFullYear()}-${String(vn.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatPeriodLabel(periodKey: string): string {
+  const [y, m] = periodKey.split('-');
+  return y && m ? `T${Number(m)}/${y}` : periodKey;
+}
+
+async function getClosedPeriodError(
+  sql: ReturnType<typeof getSql>,
+  familyId: string,
+  isoDates: string[]
+): Promise<string | null> {
+  const rows = await sql`
+    select monthly_closings from families where id = ${familyId} limit 1
+  `;
+  const closings = (rows[0]?.monthly_closings ?? {}) as Record<string, { closed_at?: string }>;
+  for (const iso of isoDates) {
+    const key = getVnPeriodKey(iso);
+    if (closings[key]?.closed_at) {
+      return `Tháng ${formatPeriodLabel(key)} đã chốt sổ. Hãy bấm "Mở lại" trong Báo cáo nếu muốn thêm, sửa hoặc xóa giao dịch.`;
+    }
+  }
+  return null;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const token = req.headers['x-family-token'] as string | undefined;
@@ -16,7 +47,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method === 'GET') {
       const txs = await sql`
-        select id, family_id, tx_type, payment_method, member_id, zone, category, amount, note, spent_at
+        select id, family_id, tx_type, payment_method, member_id, zone, category, amount, note, tet_year, spent_at
         from transactions
         where family_id = ${familyId}
         order by spent_at desc
@@ -25,6 +56,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         transactions: txs.map((t) => ({
           ...t,
           amount: Number(t.amount),
+          tet_year: t.tet_year != null ? Number(t.tet_year) : null,
         })),
       });
     }
@@ -38,6 +70,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         category?: string;
         amount?: number;
         note?: string;
+        tet_year?: number | null;
         spent_at?: string;
       };
 
@@ -55,11 +88,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             ? 'credit_card'
             : 'cash';
       const note = (body.note || '').trim();
+      const tetYear =
+        body.tet_year && Number.isFinite(Number(body.tet_year)) && Number(body.tet_year) >= 2020
+          ? Math.round(Number(body.tet_year))
+          : null;
       const spentAt = body.spent_at ? new Date(body.spent_at).toISOString() : new Date().toISOString();
 
+      const closedErr = await getClosedPeriodError(sql, familyId, [spentAt]);
+      if (closedErr) {
+        return res.status(403).json({ error: closedErr });
+      }
+
       await sql`
-        insert into transactions (id, family_id, tx_type, payment_method, member_id, zone, category, amount, note, spent_at)
-        values (${id}, ${familyId}, ${txType}, ${paymentMethod}, ${body.member_id}, ${body.zone}, ${body.category}, ${amount}, ${note}, ${spentAt})
+        insert into transactions (id, family_id, tx_type, payment_method, member_id, zone, category, amount, note, tet_year, spent_at)
+        values (${id}, ${familyId}, ${txType}, ${paymentMethod}, ${body.member_id}, ${body.zone}, ${body.category}, ${amount}, ${note}, ${tetYear}, ${spentAt})
       `;
 
       // Real-time 80% / 100% monthly budget alert (non-blocking on error)
@@ -80,6 +122,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           category: body.category,
           amount,
           note,
+          tet_year: tetYear,
           spent_at: spentAt,
         },
       });
@@ -95,6 +138,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         category?: string;
         amount?: number;
         note?: string;
+        tet_year?: number | null;
         spent_at?: string;
       };
 
@@ -111,7 +155,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             ? 'credit_card'
             : 'cash';
       const note = (body.note || '').trim();
+      const tetYear =
+        body.tet_year && Number.isFinite(Number(body.tet_year)) && Number(body.tet_year) >= 2020
+          ? Math.round(Number(body.tet_year))
+          : null;
       const spentAt = body.spent_at ? new Date(body.spent_at).toISOString() : new Date().toISOString();
+
+      const existingRows = await sql`
+        select spent_at from transactions where id = ${body.id} and family_id = ${familyId} limit 1
+      `;
+      const datesToCheck = [spentAt];
+      if (existingRows[0]?.spent_at) {
+        datesToCheck.push(new Date(String(existingRows[0].spent_at)).toISOString());
+      }
+      const closedErr = await getClosedPeriodError(sql, familyId, datesToCheck);
+      if (closedErr) {
+        return res.status(403).json({ error: closedErr });
+      }
 
       await sql`
         update transactions
@@ -122,6 +182,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             category = ${body.category},
             amount = ${amount},
             note = ${note},
+            tet_year = ${tetYear},
             spent_at = ${spentAt}
         where id = ${body.id} and family_id = ${familyId}
       `;
@@ -143,6 +204,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           category: body.category,
           amount,
           note,
+          tet_year: tetYear,
           spent_at: spentAt,
         },
       });
@@ -152,6 +214,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const id = (req.query.id as string | undefined) || (req.body as { id?: string } | undefined)?.id;
       if (!id) {
         return res.status(400).json({ error: 'Thiếu mã giao dịch cần xóa.' });
+      }
+
+      const existingRows = await sql`
+        select spent_at from transactions where id = ${id} and family_id = ${familyId} limit 1
+      `;
+      if (existingRows[0]?.spent_at) {
+        const closedErr = await getClosedPeriodError(sql, familyId, [
+          new Date(String(existingRows[0].spent_at)).toISOString(),
+        ]);
+        if (closedErr) {
+          return res.status(403).json({ error: closedErr });
+        }
       }
 
       await sql`

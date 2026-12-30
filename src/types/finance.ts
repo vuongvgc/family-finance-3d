@@ -56,6 +56,7 @@ export interface Transaction {
   category: string;
   amount: number;
   note: string;
+  tet_year?: number | null; // Optional Lunar Tết year tag (e.g., 2027) for cross-month Tết tracking
   spent_at: string; // ISO string
 }
 
@@ -127,6 +128,42 @@ export type MonthlyClosingsMap = Record<string, MonthlyClosingRecord>;
 
 export function getPeriodKey(year: number, month0: number): string {
   return `${year}-${String(month0 + 1).padStart(2, '0')}`;
+}
+
+export function getPeriodKeyFromDate(dateInput?: string | Date): string {
+  if (!dateInput) {
+    const now = new Date();
+    return getPeriodKey(now.getFullYear(), now.getMonth());
+  }
+  if (typeof dateInput === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(dateInput.trim())) {
+    return dateInput.trim().slice(0, 7);
+  }
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) {
+    const now = new Date();
+    return getPeriodKey(now.getFullYear(), now.getMonth());
+  }
+  return getPeriodKey(d.getFullYear(), d.getMonth());
+}
+
+export function formatPeriodKeyLabel(periodKey: string): string {
+  const [y, m] = periodKey.split('-');
+  if (!y || !m) return periodKey;
+  return `T${Number(m)}/${y}`;
+}
+
+export function isMonthClosed(
+  monthlyClosings: MonthlyClosingsMap | undefined,
+  dateInput?: string | Date
+): boolean {
+  if (!monthlyClosings) return false;
+  const key = getPeriodKeyFromDate(dateInput);
+  return Boolean(monthlyClosings[key]?.closed_at);
+}
+
+export function getClosedMonthErrorMessage(dateInput?: string | Date): string {
+  const label = formatPeriodKeyLabel(getPeriodKeyFromDate(dateInput));
+  return `Tháng ${label} đã chốt sổ. Hãy bấm "Mở lại" trong Báo cáo nếu muốn thêm, sửa hoặc xóa giao dịch.`;
 }
 
 export type AssetType = 'land' | 'gold' | 'cash' | 'stock' | 'crypto' | 'other';
@@ -1543,5 +1580,280 @@ export function getImportantEventOccurrence(
     milestoneYears,
     solarLabel,
     lunarLabel,
+  };
+}
+
+// ============================================================
+// Tết Nguyên Đán Budget, Checklist & Lì Xì Planner
+// ============================================================
+
+export type TetGroupId =
+  | 'gifts_noi'
+  | 'gifts_ngoai'
+  | 'lixi'
+  | 'shopping'
+  | 'clothes'
+  | 'travel'
+  | 'other';
+
+export interface TetGroupMeta {
+  id: TetGroupId;
+  label: string;
+  shortLabel: string;
+  emoji: string;
+  color: string;
+  bgClass: string;
+  defaultMember: MemberId;
+  defaultZone: ZoneId;
+  defaultCategory: string;
+}
+
+export const TET_GROUP_META: Record<TetGroupId, TetGroupMeta> = {
+  gifts_noi: {
+    id: 'gifts_noi',
+    label: 'Biếu nhà Nội',
+    shortLabel: 'Biếu Nội',
+    emoji: '🎁',
+    color: '#e11d48',
+    bgClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    defaultMember: 'noi',
+    defaultZone: 'shopping',
+    defaultCategory: 'shop_gifts',
+  },
+  gifts_ngoai: {
+    id: 'gifts_ngoai',
+    label: 'Biếu nhà Ngoại',
+    shortLabel: 'Biếu Ngoại',
+    emoji: '🎀',
+    color: '#db2777',
+    bgClass: 'bg-pink-50 text-pink-700 border-pink-200',
+    defaultMember: 'ngoai',
+    defaultZone: 'shopping',
+    defaultCategory: 'shop_gifts',
+  },
+  lixi: {
+    id: 'lixi',
+    label: 'Lì xì Tết',
+    shortLabel: 'Lì xì',
+    emoji: '🧧',
+    color: '#dc2626',
+    bgClass: 'bg-red-50 text-red-700 border-red-200',
+    defaultMember: 'family',
+    defaultZone: 'shopping',
+    defaultCategory: 'shop_gifts',
+  },
+  shopping: {
+    id: 'shopping',
+    label: 'Sắm Tết & Ăn uống',
+    shortLabel: 'Sắm Tết',
+    emoji: '🏮',
+    color: '#d97706',
+    bgClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    defaultMember: 'family',
+    defaultZone: 'home',
+    defaultCategory: 'food',
+  },
+  clothes: {
+    id: 'clothes',
+    label: 'Quần áo & Làm đẹp',
+    shortLabel: 'Quần áo',
+    emoji: '👗',
+    color: '#9333ea',
+    bgClass: 'bg-purple-50 text-purple-700 border-purple-200',
+    defaultMember: 'family',
+    defaultZone: 'shopping',
+    defaultCategory: 'shop_clothes',
+  },
+  travel: {
+    id: 'travel',
+    label: 'Về quê & Du xuân',
+    shortLabel: 'Về quê',
+    emoji: '🚗',
+    color: '#0284c7',
+    bgClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    defaultMember: 'family',
+    defaultZone: 'travel',
+    defaultCategory: 'travel_trip',
+  },
+  other: {
+    id: 'other',
+    label: 'Chi Tết khác',
+    shortLabel: 'Khác',
+    emoji: '✨',
+    color: '#475569',
+    bgClass: 'bg-slate-50 text-slate-700 border-slate-200',
+    defaultMember: 'family',
+    defaultZone: 'shopping',
+    defaultCategory: 'shop_home',
+  },
+};
+
+export interface TetPlanItem {
+  id: string;
+  group: TetGroupId;
+  title: string;
+  estimated: number;
+  member_id: MemberId;
+  zone: ZoneId;
+  category: string;
+  done?: boolean;
+  tx_id?: string; // Linked real transaction ID once logged
+}
+
+export interface TetPlan {
+  year: number; // Lunar New Year (e.g., 2027)
+  budget: number; // Overall Tết budget target (VND)
+  items: TetPlanItem[];
+  lixi_denominations?: Record<string, number>; // e.g., { "50000": 20, "100000": 20, "200000": 10, "500000": 4 }
+  updated_at?: string;
+}
+
+export type TetPlansMap = Record<string, TetPlan>; // Keyed by String(year)
+
+export const LIXI_DENOMINATIONS = [50_000, 100_000, 200_000, 500_000] as const;
+
+const CAN_VN = ['Canh', 'Tân', 'Nhâm', 'Quý', 'Giáp', 'Ất', 'Bính', 'Đinh', 'Mậu', 'Kỷ'];
+const CHI_VN = ['Thân', 'Dậu', 'Tuất', 'Hợi', 'Tý', 'Sửu', 'Dần', 'Mão', 'Thìn', 'Tỵ', 'Ngọ', 'Mùi'];
+
+export function getTetCanChi(lunarYear: number): string {
+  const can = CAN_VN[((lunarYear % 10) + 10) % 10];
+  const chi = CHI_VN[((lunarYear % 12) + 12) % 12];
+  return `${can} ${chi}`;
+}
+
+/**
+ * Returns the active Lunar Tết year to focus on:
+ * - Within 15 days after Mùng 1 Tết of year Y → still Y
+ * - Otherwise if Mùng 1 Tết of year Y has passed (> 15 days ago) → Y + 1
+ */
+export function getActiveTetYear(now: Date = new Date()): number {
+  const ty = now.getFullYear();
+  const tm = now.getMonth() + 1;
+  const td = now.getDate();
+  const todayMs = Date.UTC(ty, tm - 1, td);
+  const tetThisYear = convertLunar2Solar(1, 1, ty, false, 7);
+  const tetThisYearMs = Date.UTC(tetThisYear.year, tetThisYear.month - 1, tetThisYear.day);
+  const daysSince = Math.round((todayMs - tetThisYearMs) / 86_400_000);
+  return daysSince > 15 ? ty + 1 : ty;
+}
+
+export interface TetCountdownInfo {
+  lunarYear: number;
+  canChi: string;
+  mung1SolarStr: string; // YYYY-MM-DD
+  mung1Display: string; // DD/MM/YYYY
+  daysLeft: number; // >0 before Mùng 1, 0 = Mùng 1, <0 after Mùng 1
+}
+
+export function getTetCountdownInfo(lunarYear: number, now: Date = new Date()): TetCountdownInfo {
+  const solar = convertLunar2Solar(1, 1, lunarYear, false, 7);
+  const todayMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const tetMs = Date.UTC(solar.year, solar.month - 1, solar.day);
+  const daysLeft = Math.round((tetMs - todayMs) / 86_400_000);
+  const dd = String(solar.day).padStart(2, '0');
+  const mm = String(solar.month).padStart(2, '0');
+  return {
+    lunarYear,
+    canChi: getTetCanChi(lunarYear),
+    mung1SolarStr: `${solar.year}-${mm}-${dd}`,
+    mung1Display: `${dd}/${mm}/${solar.year}`,
+    daysLeft,
+  };
+}
+
+export function createDefaultTetPlan(lunarYear: number): TetPlan {
+  return {
+    year: lunarYear,
+    budget: 25_000_000,
+    lixi_denominations: {
+      '50000': 20,
+      '100000': 20,
+      '200000': 5,
+      '500000': 2,
+    },
+    items: [
+      {
+        id: `tet-${lunarYear}-noi`,
+        group: 'gifts_noi',
+        title: 'Biếu Tết nhà Nội (tiền + giỏ quà)',
+        estimated: 5_000_000,
+        member_id: 'noi',
+        zone: 'shopping',
+        category: 'shop_gifts',
+      },
+      {
+        id: `tet-${lunarYear}-ngoai`,
+        group: 'gifts_ngoai',
+        title: 'Biếu Tết nhà Ngoại (tiền + giỏ quà)',
+        estimated: 5_000_000,
+        member_id: 'ngoai',
+        zone: 'shopping',
+        category: 'shop_gifts',
+      },
+      {
+        id: `tet-${lunarYear}-lixi`,
+        group: 'lixi',
+        title: 'Bao lì xì Tết (đổi tiền mới)',
+        estimated: 5_000_000,
+        member_id: 'family',
+        zone: 'shopping',
+        category: 'shop_gifts',
+      },
+      {
+        id: `tet-${lunarYear}-food`,
+        group: 'shopping',
+        title: 'Bánh mứt, mâm ngũ quả & tiệc tất niên',
+        estimated: 3_000_000,
+        member_id: 'family',
+        zone: 'home',
+        category: 'food',
+      },
+      {
+        id: `tet-${lunarYear}-decor`,
+        group: 'shopping',
+        title: 'Hoa mai / đào & trang trí nhà cửa',
+        estimated: 1_500_000,
+        member_id: 'family',
+        zone: 'shopping',
+        category: 'shop_home',
+      },
+      {
+        id: `tet-${lunarYear}-winie`,
+        group: 'clothes',
+        title: 'Áo dài & đồ Tết bé Winie',
+        estimated: 1_000_000,
+        member_id: 'winie',
+        zone: 'shopping',
+        category: 'shop_winie',
+      },
+      {
+        id: `tet-${lunarYear}-clothes`,
+        group: 'clothes',
+        title: 'Quần áo Tết & làm đẹp Vợ Chồng',
+        estimated: 2_000_000,
+        member_id: 'family',
+        zone: 'shopping',
+        category: 'shop_clothes',
+      },
+      {
+        id: `tet-${lunarYear}-travel`,
+        group: 'travel',
+        title: 'Xăng xe / Vé về quê & đi chơi du xuân',
+        estimated: 2_000_000,
+        member_id: 'family',
+        zone: 'travel',
+        category: 'travel_trip',
+      },
+      {
+        id: `tet-${lunarYear}-reserve`,
+        group: 'other',
+        title: 'Dự phòng phát sinh Tết (quà, cỗ bàn)',
+        estimated: 500_000,
+        member_id: 'family',
+        zone: 'shopping',
+        category: 'shop_home',
+      },
+    ],
+    updated_at: new Date().toISOString(),
   };
 }

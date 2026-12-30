@@ -9,6 +9,7 @@ import type {
   MonthlyClosingsMap,
   PaymentMethod,
   RecurringTemplate,
+  TetPlansMap,
   Transaction,
   TransactionType,
   WeatherCityKey,
@@ -31,6 +32,7 @@ export interface NeonFamilyPayload {
   important_events?: ImportantEvent[];
   weather_location?: WeatherLocationConfig | null;
   monthly_closings?: MonthlyClosingsMap;
+  tet_plans?: TetPlansMap;
 }
 
 export async function checkNeonCloud(): Promise<{ cloud: boolean; inviteRequired: boolean }> {
@@ -103,6 +105,7 @@ export async function neonUpdateFamily(
     important_events?: ImportantEvent[];
     weather_location?: WeatherLocationConfig | null;
     monthly_closings?: MonthlyClosingsMap;
+    tet_plans?: TetPlansMap;
   }
 ) {
   const res = await fetch('/api/family', {
@@ -126,6 +129,7 @@ export async function neonAddTransaction(
     category: string;
     amount: number;
     note: string;
+    tet_year?: number | null;
     spent_at?: string;
   }
 ) {
@@ -151,6 +155,7 @@ export async function neonUpdateTransaction(
     category: string;
     amount: number;
     note: string;
+    tet_year?: number | null;
     spent_at?: string;
   }
 ) {

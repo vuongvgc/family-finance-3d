@@ -7,8 +7,10 @@ import {
   WEATHER_CITIES,
   ZONES,
   addMonthsToDateStr,
+  getClosedMonthErrorMessage,
   getPeriodKey,
   getTodayDateStr,
+  isMonthClosed,
   type AssetItem,
   type DebtItem,
   type DreamGoal,
@@ -24,6 +26,8 @@ import {
   type PersonMemberId,
   type RecurringTemplate,
   type RolloverTarget,
+  type TetPlan,
+  type TetPlansMap,
   type Transaction,
   type TransactionType,
   type WeatherCityKey,
@@ -418,6 +422,7 @@ function loadFamilyPrefs(familyCode: string): {
   maintenanceItems: MaintenanceItem[];
   importantEvents: ImportantEvent[];
   monthlyClosings: MonthlyClosingsMap;
+  tetPlans: TetPlansMap;
 } {
   try {
     const raw = localStorage.getItem(`${FAMILY_PREFS_PREFIX}${familyCode}`);
@@ -442,6 +447,10 @@ function loadFamilyPrefs(familyCode: string): {
           parsed.monthlyClosings && typeof parsed.monthlyClosings === 'object'
             ? (parsed.monthlyClosings as MonthlyClosingsMap)
             : {},
+        tetPlans:
+          parsed.tetPlans && typeof parsed.tetPlans === 'object'
+            ? (parsed.tetPlans as TetPlansMap)
+            : {},
       };
     }
   } catch {
@@ -457,6 +466,7 @@ function loadFamilyPrefs(familyCode: string): {
     maintenanceItems: [],
     importantEvents: DEFAULT_FAMILY_EVENTS,
     monthlyClosings: {},
+    tetPlans: {},
   };
 }
 
@@ -471,6 +481,7 @@ function saveFamilyPrefs(
     maintenanceItems?: MaintenanceItem[];
     importantEvents?: ImportantEvent[];
     monthlyClosings?: MonthlyClosingsMap;
+    tetPlans?: TetPlansMap;
   }
 ) {
   let existing: Record<string, unknown> = {};
@@ -563,6 +574,7 @@ interface FinanceStore {
   maintenanceItems: MaintenanceItem[];
   importantEvents: ImportantEvent[];
   monthlyClosings: MonthlyClosingsMap;
+  tetPlans: TetPlansMap;
   goldPrices: Record<string, GoldPriceQuote>;
   goldPricesUpdatedAt: string | null;
   goldPricesLoading: boolean;
@@ -581,6 +593,7 @@ interface FinanceStore {
     zone?: ZoneId;
     category?: string;
     autoVoice?: boolean;
+    tet_year?: number | null;
   } | null;
   editingTransaction: Transaction | null;
   lastDeleted: Transaction | null;
@@ -649,7 +662,8 @@ interface FinanceStore {
     creditCardAmount?: number;
     note?: string;
   }) => Promise<void>;
-  reopenMonthBooks: (year: number, month0: number) => void;
+  reopenMonthBooks: (year: number, month0: number) => Promise<void>;
+  upsertTetPlan: (year: number, plan: TetPlan) => void;
   loadGoldPrices: (forceSync?: boolean) => Promise<void>;
   loadWeather: (forceSync?: boolean, locationOverride?: WeatherLocationConfig) => Promise<void>;
   setWeatherCity: (city: WeatherCityKey) => void;
@@ -659,6 +673,7 @@ interface FinanceStore {
     zone?: ZoneId;
     category?: string;
     autoVoice?: boolean;
+    tet_year?: number | null;
   }) => void;
   openEditTransaction: (tx: Transaction) => void;
   closeQuickAdd: () => void;
@@ -681,8 +696,9 @@ interface FinanceStore {
     category: string;
     amount: number;
     note: string;
+    tet_year?: number | null;
     spent_at?: string;
-  }) => Promise<void>;
+  }) => Promise<Transaction | null>;
   updateTransaction: (
     id: string,
     input: {
@@ -693,10 +709,11 @@ interface FinanceStore {
       category: string;
       amount: number;
       note: string;
+      tet_year?: number | null;
       spent_at?: string;
     }
-  ) => Promise<void>;
-  deleteTransaction: (id: string) => Promise<void>;
+  ) => Promise<boolean>;
+  deleteTransaction: (id: string) => Promise<boolean>;
   undoDelete: () => Promise<void>;
   dismissUndo: () => void;
 }
@@ -849,6 +866,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
   maintenanceItems: [],
   importantEvents: DEFAULT_FAMILY_EVENTS,
   monthlyClosings: {},
+  tetPlans: {},
   goldPrices: initialGoldCache.prices,
   goldPricesUpdatedAt: initialGoldCache.updatedAt,
   goldPricesLoading: false,
@@ -934,6 +952,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
             res.family.monthly_closings && typeof res.family.monthly_closings === 'object'
               ? res.family.monthly_closings
               : loadFamilyPrefs(syncedSession.family_code).monthlyClosings,
+          tetPlans:
+            res.family.tet_plans && typeof res.family.tet_plans === 'object'
+              ? res.family.tet_plans
+              : loadFamilyPrefs(syncedSession.family_code).tetPlans,
           winieGoal: loadWinieGoal(syncedSession.family_code),
           ...(res.family.weather_location
             ? {
@@ -989,6 +1011,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           maintenanceItems: prefs.maintenanceItems,
           importantEvents: prefs.importantEvents,
           monthlyClosings: prefs.monthlyClosings,
+          tetPlans: prefs.tetPlans,
           activeMember: devMember ?? 'all',
           screen: devMember ? 'island' : 'select_member',
           loading: false,
@@ -1047,6 +1070,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         maintenanceItems: prefs.maintenanceItems,
         importantEvents: prefs.importantEvents,
         monthlyClosings: prefs.monthlyClosings,
+        tetPlans: prefs.tetPlans,
         showIncome: false,
         activeMember: devMember ?? 'all',
         screen: devMember ? 'island' : 'select_member',
@@ -1092,6 +1116,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           res.family.monthly_closings && typeof res.family.monthly_closings === 'object'
             ? res.family.monthly_closings
             : get().monthlyClosings,
+        tetPlans:
+          res.family.tet_plans && typeof res.family.tet_plans === 'object'
+            ? res.family.tet_plans
+            : get().tetPlans,
         ...(res.family.weather_location
           ? {
               weatherLocation: res.family.weather_location,
@@ -1159,6 +1187,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           monthlyClosings:
             res.family.monthly_closings && typeof res.family.monthly_closings === 'object'
               ? res.family.monthly_closings
+              : {},
+          tetPlans:
+            res.family.tet_plans && typeof res.family.tet_plans === 'object'
+              ? res.family.tet_plans
               : {},
           winieGoal: loadWinieGoal(session.family_code),
           ...(res.family.weather_location
@@ -1258,6 +1290,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       maintenanceItems: prefs.maintenanceItems,
       importantEvents: prefs.importantEvents,
       monthlyClosings: prefs.monthlyClosings,
+      tetPlans: prefs.tetPlans,
       showIncome: false,
       screen: 'select_member',
       activeMember: 'all',
@@ -2110,8 +2143,9 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       ? now.toISOString()
       : new Date(selectedYear, selectedMonth, 1, 12, 0, 0).toISOString();
 
+    let createdCount = 0;
     for (const tpl of chosen) {
-      await addTransaction({
+      const created = await addTransaction({
         tx_type: tpl.tx_type,
         payment_method: tpl.payment_method ?? 'cash',
         member_id: tpl.member_id,
@@ -2121,8 +2155,10 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         note: tpl.note,
         spent_at: targetDate,
       });
+      if (!created) break;
+      createdCount += 1;
     }
-    return chosen.length;
+    return createdCount;
   },
 
   settleCreditCardStatement: (year, month0, settledAmount) => {
@@ -2251,12 +2287,13 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     set({ monthlyClosings: nextMap });
   },
 
-  reopenMonthBooks: (year, month0) => {
-    const { session, monthlyClosings } = get();
+  reopenMonthBooks: async (year, month0) => {
+    const { session, monthlyClosings, transactions } = get();
     const key = getPeriodKey(year, month0);
     const existing = monthlyClosings[key];
     if (!existing) return;
 
+    const rolloverTxId = existing.rollover_tx_id;
     const nextMap: MonthlyClosingsMap = { ...monthlyClosings };
     const updated: MonthlyClosingRecord = { ...existing };
     delete updated.closed_at;
@@ -2273,10 +2310,43 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     if (session) {
       saveFamilyPrefs(session.family_code, { monthlyClosings: nextMap });
       if (session.mode === 'neon' && session.token) {
-        void neonUpdateFamily(session.token, { monthly_closings: nextMap }).catch(() => {});
+        try {
+          await neonUpdateFamily(session.token, { monthly_closings: nextMap });
+        } catch {
+          // Non-fatal: still reopen locally
+        }
       }
     }
     set({ monthlyClosings: nextMap });
+
+    // Remove the auto-created rollover transaction so re-closing won't duplicate it
+    if (rolloverTxId && transactions.some((t) => t.id === rolloverTxId)) {
+      await get().deleteTransaction(rolloverTxId);
+      if (get().lastDeleted?.id === rolloverTxId) {
+        set({ lastDeleted: null });
+      }
+    }
+  },
+
+  upsertTetPlan: (year, plan) => {
+    const { session, tetPlans } = get();
+    const key = String(year);
+    const nextPlan: TetPlan = {
+      ...plan,
+      year,
+      updated_at: new Date().toISOString(),
+    };
+    const nextMap: TetPlansMap = {
+      ...tetPlans,
+      [key]: nextPlan,
+    };
+    if (session) {
+      saveFamilyPrefs(session.family_code, { tetPlans: nextMap });
+      if (session.mode === 'neon' && session.token) {
+        void neonUpdateFamily(session.token, { tet_plans: nextMap }).catch(() => {});
+      }
+    }
+    set({ tetPlans: nextMap });
   },
 
   addTransaction: async ({
@@ -2287,10 +2357,22 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
     category,
     amount,
     note,
+    tet_year = null,
     spent_at,
   }) => {
-    const { session, transactions } = get();
-    if (!session) return;
+    const { session, transactions, monthlyClosings } = get();
+    if (!session) return null;
+
+    const targetSpentAt = spent_at ? new Date(spent_at).toISOString() : new Date().toISOString();
+    if (isMonthClosed(monthlyClosings, targetSpentAt)) {
+      set({ error: getClosedMonthErrorMessage(targetSpentAt) });
+      return null;
+    }
+
+    const cleanTetYear =
+      tet_year && Number.isFinite(Number(tet_year)) && Number(tet_year) >= 2020
+        ? Math.round(Number(tet_year))
+        : null;
 
     const newTx: Transaction = {
       id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -2302,6 +2384,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       category,
       amount,
       note: note.trim(),
+      tet_year: cleanTetYear,
       spent_at: spent_at ? new Date(spent_at).toISOString() : new Date().toISOString(),
     };
 
@@ -2334,14 +2417,16 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           category,
           amount,
           note: newTx.note,
+          tet_year: cleanTetYear,
           spent_at: newTx.spent_at,
         });
         set({ transactions: [res.transaction, ...transactions] });
         triggerBurst();
+        return res.transaction;
       } catch (err) {
         set({ error: err instanceof Error ? err.message : 'Lỗi lưu giao dịch.' });
+        return null;
       }
-      return;
     }
 
     if (session.mode === 'supabase') {
@@ -2364,11 +2449,12 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           .single();
         if (error) {
           set({ error: error.message });
-          return;
+          return null;
         }
-        set({ transactions: [data as Transaction, ...transactions] });
+        const created = { ...(data as Transaction), tet_year: cleanTetYear };
+        set({ transactions: [created, ...transactions] });
         triggerBurst();
-        return;
+        return created;
       }
     }
 
@@ -2380,16 +2466,36 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       families[session.family_code].transactions = updated;
       saveLocalFamilies(families);
     }
+    return newTx;
   },
 
   updateTransaction: async (
     id,
-    { tx_type = 'expense', payment_method = 'cash', member_id, zone, category, amount, note, spent_at }
+    { tx_type = 'expense', payment_method = 'cash', member_id, zone, category, amount, note, tet_year, spent_at }
   ) => {
-    const { session, transactions } = get();
-    if (!session) return;
+    const { session, transactions, monthlyClosings } = get();
+    if (!session) return false;
 
     const existing = transactions.find((t) => t.id === id);
+    if (existing && isMonthClosed(monthlyClosings, existing.spent_at)) {
+      set({ error: getClosedMonthErrorMessage(existing.spent_at) });
+      return false;
+    }
+    const nextSpentAt = spent_at
+      ? new Date(spent_at).toISOString()
+      : existing?.spent_at ?? new Date().toISOString();
+    if (isMonthClosed(monthlyClosings, nextSpentAt)) {
+      set({ error: getClosedMonthErrorMessage(nextSpentAt) });
+      return false;
+    }
+
+    const resolvedTetYear =
+      tet_year !== undefined
+        ? tet_year && Number.isFinite(Number(tet_year)) && Number(tet_year) >= 2020
+          ? Math.round(Number(tet_year))
+          : null
+        : existing?.tet_year ?? null;
+
     const updatedTx: Transaction = {
       id,
       family_id: session.id,
@@ -2400,9 +2506,8 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       category,
       amount,
       note: note.trim(),
-      spent_at: spent_at
-        ? new Date(spent_at).toISOString()
-        : existing?.spent_at ?? new Date().toISOString(),
+      tet_year: resolvedTetYear,
+      spent_at: nextSpentAt,
     };
 
     if (session.mode === 'neon' && session.token) {
@@ -2415,15 +2520,17 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           category,
           amount,
           note: updatedTx.note,
+          tet_year: resolvedTetYear,
           spent_at: updatedTx.spent_at,
         });
         set({
           transactions: transactions.map((t) => (t.id === id ? res.transaction : t)),
         });
+        return true;
       } catch (err) {
         set({ error: err instanceof Error ? err.message : 'Lỗi cập nhật giao dịch.' });
+        return false;
       }
-      return;
     }
 
     if (session.mode === 'supabase') {
@@ -2444,7 +2551,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
           .eq('id', id);
         if (error) {
           set({ error: error.message });
-          return;
+          return false;
         }
       }
     }
@@ -2459,20 +2566,25 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         saveLocalFamilies(families);
       }
     }
+    return true;
   },
 
   deleteTransaction: async (id: string) => {
-    const { session, transactions } = get();
-    if (!session) return;
+    const { session, transactions, monthlyClosings } = get();
+    if (!session) return false;
 
     const targetTx = transactions.find((t) => t.id === id) ?? null;
+    if (targetTx && isMonthClosed(monthlyClosings, targetTx.spent_at)) {
+      set({ error: getClosedMonthErrorMessage(targetTx.spent_at) });
+      return false;
+    }
 
     if (session.mode === 'neon' && session.token) {
       try {
         await neonDeleteTransaction(session.token, id);
       } catch (err) {
         set({ error: err instanceof Error ? err.message : 'Lỗi xóa giao dịch.' });
-        return;
+        return false;
       }
     }
 
@@ -2482,7 +2594,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         const { error } = await supabase.from('transactions').delete().eq('id', id);
         if (error) {
           set({ error: error.message });
-          return;
+          return false;
         }
       }
     }
@@ -2505,6 +2617,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
         saveLocalFamilies(families);
       }
     }
+    return true;
   },
 
   undoDelete: async () => {
@@ -2519,6 +2632,7 @@ export const useFinanceStore = create<FinanceStore>((set, get) => ({
       category: lastDeleted.category,
       amount: lastDeleted.amount,
       note: lastDeleted.note,
+      tet_year: lastDeleted.tet_year ?? null,
       spent_at: lastDeleted.spent_at,
     });
   },

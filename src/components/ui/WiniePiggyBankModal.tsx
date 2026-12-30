@@ -4,6 +4,7 @@ import {
   ArrowUpCircle,
   BookHeart,
   Check,
+  Lock,
   Pencil,
   PiggyBank,
   Sparkles,
@@ -12,8 +13,11 @@ import {
 } from 'lucide-react';
 import {
   computeWiniePiggyBalance,
+  formatPeriodKeyLabel,
   formatShortVND,
   formatVND,
+  getPeriodKeyFromDate,
+  isMonthClosed,
   isSavingsCategory,
 } from '../../types/finance';
 import { isIncomeTransaction, useFinanceStore } from '../../store/useFinanceStore';
@@ -52,6 +56,7 @@ export function WiniePiggyBankModal({ open, onClose }: WiniePiggyBankModalProps)
     transactions,
     winieGoal,
     memberNames,
+    monthlyClosings,
     addTransaction,
     deleteTransaction,
     updateWinieGoal,
@@ -102,15 +107,18 @@ export function WiniePiggyBankModal({ open, onClose }: WiniePiggyBankModalProps)
           ? { emoji: '🐷✨', label: 'Heo mũm mĩm đang lớn', badgeClass: 'bg-rose-100 text-rose-700' }
           : { emoji: '🐷', label: 'Heo con mới tập ăn xu', badgeClass: 'bg-orange-100 text-orange-700' };
 
+  const isDateLocked = isMonthClosed(monthlyClosings, dateStr);
+  const lockedDateLabel = formatPeriodKeyLabel(getPeriodKeyFromDate(dateStr));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numeric = Number(amountStr.replace(/\D/g, ''));
-    if (!numeric || numeric <= 0 || saving) return;
+    if (!numeric || numeric <= 0 || saving || isDateLocked) return;
 
     setSaving(true);
     try {
       const isDeposit = tab === 'deposit';
-      await addTransaction({
+      const created = await addTransaction({
         tx_type: 'expense',
         payment_method: 'cash',
         member_id: 'winie',
@@ -122,6 +130,7 @@ export function WiniePiggyBankModal({ open, onClose }: WiniePiggyBankModalProps)
           (isDeposit ? `Bỏ heo đất ${winieName}` : `Rút heo đất dùng cho ${winieName}`),
         spent_at: dateStr ? `${dateStr}T12:00:00` : undefined,
       });
+      if (!created) return;
 
       if (isDeposit) {
         playCoinSound();
@@ -405,18 +414,32 @@ export function WiniePiggyBankModal({ open, onClose }: WiniePiggyBankModalProps)
                 className="w-full rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-pink-400 px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none"
               />
 
+              {isDateLocked && (
+                <div className="flex items-start gap-2 px-3 py-2 rounded-2xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800">
+                  <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-600" />
+                  <span>
+                    Tháng {lockedDateLabel} đã chốt sổ. Hãy chọn ngày tháng khác hoặc vào Báo cáo →
+                    Mở lại sổ trước khi ghi.
+                  </span>
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={!amountStr || saving}
-                className={`w-full py-3 rounded-2xl font-extrabold text-sm text-white shadow-lg active:scale-[0.99] transition-all cursor-pointer disabled:opacity-45 ${
-                  tab === 'deposit'
-                    ? 'bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 shadow-pink-500/25'
-                    : 'bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-600 hover:to-emerald-700 shadow-teal-500/25'
+                disabled={!amountStr || saving || isDateLocked}
+                className={`w-full py-3 rounded-2xl font-extrabold text-sm text-white shadow-lg active:scale-[0.99] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  isDateLocked
+                    ? 'bg-slate-400 shadow-none'
+                    : tab === 'deposit'
+                      ? 'bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 shadow-pink-500/25'
+                      : 'bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-600 hover:to-emerald-700 shadow-teal-500/25'
                 }`}
               >
-                {tab === 'deposit'
-                  ? `🐷 Bỏ vào Heo Đất ${winieName}`
-                  : `💸 Xác nhận rút từ Heo Đất`}
+                {isDateLocked
+                  ? `🔒 Tháng ${lockedDateLabel} đã chốt sổ`
+                  : tab === 'deposit'
+                    ? `🐷 Bỏ vào Heo Đất ${winieName}`
+                    : `💸 Xác nhận rút từ Heo Đất`}
               </button>
             </form>
           ) : (
@@ -457,14 +480,23 @@ export function WiniePiggyBankModal({ open, onClose }: WiniePiggyBankModalProps)
                           {isWithdraw ? '-' : '+'}
                           {formatShortVND(tx.amount)}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => void deleteTransaction(tx.id)}
-                          aria-label="Xóa mục này"
-                          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {isMonthClosed(monthlyClosings, tx.spent_at) ? (
+                          <span
+                            title="Tháng đã chốt sổ — bấm 'Mở lại' trong Báo cáo để xóa"
+                            className="p-1 rounded-lg text-slate-300 inline-flex items-center"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void deleteTransaction(tx.id)}
+                            aria-label="Xóa mục này"
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

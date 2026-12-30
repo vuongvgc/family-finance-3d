@@ -52,7 +52,8 @@ export async function ensureSchema() {
       add column if not exists maintenance_items jsonb not null default '[]'::jsonb,
       add column if not exists important_events jsonb not null default '[]'::jsonb,
       add column if not exists weather_location jsonb,
-      add column if not exists monthly_closings jsonb not null default '{}'::jsonb
+      add column if not exists monthly_closings jsonb not null default '{}'::jsonb,
+      add column if not exists tet_plans jsonb not null default '{}'::jsonb
   `;
 
   await sql`
@@ -66,9 +67,15 @@ export async function ensureSchema() {
       category text not null,
       amount bigint not null,
       note text not null default '',
+      tet_year int,
       spent_at timestamptz not null default now(),
       created_at timestamptz not null default now()
     )
+  `;
+
+  await sql`
+    alter table transactions
+      add column if not exists tet_year int
   `;
 
   await sql`

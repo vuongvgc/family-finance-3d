@@ -121,7 +121,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (body.action === 'join') {
         const rows = await sql`
-          select id, family_code, family_name, pin_hash, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items, important_events, weather_location, monthly_closings, failed_attempts, locked_until
+          select id, family_code, family_name, pin_hash, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items, important_events, weather_location, monthly_closings, tet_plans, failed_attempts, locked_until
           from families
           where family_code = ${cleanCode}
           limit 1
@@ -174,7 +174,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
 
         const txs = await sql`
-          select id, family_id, tx_type, payment_method, member_id, zone, category, amount, note, spent_at
+          select id, family_id, tx_type, payment_method, member_id, zone, category, amount, note, tet_year, spent_at
           from transactions
           where family_id = ${fam.id}
           order by spent_at desc
@@ -197,10 +197,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             important_events: fam.important_events ?? [],
             weather_location: fam.weather_location ?? null,
             monthly_closings: fam.monthly_closings ?? {},
+            tet_plans: fam.tet_plans ?? {},
           },
           transactions: txs.map((t) => ({
             ...t,
             amount: Number(t.amount),
+            tet_year: t.tet_year != null ? Number(t.tet_year) : null,
           })),
         });
       }
@@ -217,7 +219,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const rows = await sql`
-        select id, family_code, family_name, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items, important_events, weather_location, monthly_closings
+        select id, family_code, family_name, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items, important_events, weather_location, monthly_closings, tet_plans
         from families
         where id = ${familyId}
         limit 1
@@ -228,7 +230,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const fam = rows[0];
 
       const txs = await sql`
-        select id, family_id, tx_type, payment_method, member_id, zone, category, amount, note, spent_at
+        select id, family_id, tx_type, payment_method, member_id, zone, category, amount, note, tet_year, spent_at
         from transactions
         where family_id = ${familyId}
         order by spent_at desc
@@ -249,10 +251,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           important_events: fam.important_events ?? [],
           weather_location: fam.weather_location ?? null,
           monthly_closings: fam.monthly_closings ?? {},
+          tet_plans: fam.tet_plans ?? {},
         },
         transactions: txs.map((t) => ({
           ...t,
           amount: Number(t.amount),
+          tet_year: t.tet_year != null ? Number(t.tet_year) : null,
         })),
       });
     }
@@ -277,10 +281,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         important_events?: unknown[];
         weather_location?: Record<string, unknown> | null;
         monthly_closings?: Record<string, unknown>;
+        tet_plans?: Record<string, unknown>;
       };
 
       const rows = await sql`
-        select family_name, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items, important_events, weather_location, monthly_closings
+        select family_name, monthly_budget, member_names, recurring_templates, dream_goal, debt_items, asset_items, maintenance_items, important_events, weather_location, monthly_closings, tet_plans
         from families
         where id = ${familyId}
         limit 1
@@ -317,6 +322,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             ? JSON.stringify(cur.weather_location)
             : null;
       const nextClosings = JSON.stringify(body.monthly_closings ?? cur.monthly_closings ?? {});
+      const nextTetPlans = JSON.stringify(body.tet_plans ?? cur.tet_plans ?? {});
 
       await sql`
         update families
@@ -330,7 +336,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             maintenance_items = ${nextMaintenance}::jsonb,
             important_events = ${nextEvents}::jsonb,
             weather_location = ${nextWeatherLoc}::jsonb,
-            monthly_closings = ${nextClosings}::jsonb
+            monthly_closings = ${nextClosings}::jsonb,
+            tet_plans = ${nextTetPlans}::jsonb
         where id = ${familyId}
       `;
 

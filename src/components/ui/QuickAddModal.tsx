@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Mic, MicOff, Sparkles, X } from 'lucide-react';
+import { Check, Lock, Mic, MicOff, Sparkles, X } from 'lucide-react';
 import {
   CATEGORIES,
   FAMILY_MEMBERS,
@@ -8,11 +8,15 @@ import {
   ZONES,
   addMonthsToDateStr,
   findPossibleDuplicate,
+  formatPeriodKeyLabel,
   formatVND,
+  getActiveTetYear,
   getCategoriesForMember,
   getMemberDisplayName,
   getMemberMeta,
+  getPeriodKeyFromDate,
   getZonesForMember,
+  isMonthClosed,
   resolveTransactionZone,
   type MemberId,
   type PaymentMethod,
@@ -39,6 +43,7 @@ export function QuickAddModal() {
     deviceMember,
     memberNames,
     transactions,
+    monthlyClosings,
     closeQuickAdd,
     addTransaction,
     updateTransaction,
@@ -57,6 +62,8 @@ export function QuickAddModal() {
   const [dateStr, setDateStr] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
   const [installments, setInstallments] = useState<number>(1);
+  const activeTetYear = useMemo(() => getActiveTetYear(), []);
+  const [tetYear, setTetYear] = useState<number | null>(null);
   const categoryTouchedRef = useRef(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
@@ -107,6 +114,7 @@ export function QuickAddModal() {
       setCategory(editingTransaction.category);
       setAmountStr(editingTransaction.amount.toLocaleString('vi-VN'));
       setNote(editingTransaction.note || '');
+      setTetYear(editingTransaction.tet_year ?? null);
       setDateStr(new Date(editingTransaction.spent_at).toISOString().slice(0, 10));
       return;
     }
@@ -150,6 +158,7 @@ export function QuickAddModal() {
     setQuickLine('');
     setBatchEntries([]);
     setInstallments(1);
+    setTetYear(quickAddPreset?.tet_year ?? null);
     categoryTouchedRef.current = false;
     setDateStr(new Date().toISOString().slice(0, 10));
 
@@ -285,12 +294,13 @@ export function QuickAddModal() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || isPeriodLocked) return;
 
     // Multi-item batch save from voice/text (e.g. "ăn sáng 45k, cafe 35k, sữa winie 650k")
     if (!editingTransaction && batchEntries.length >= 2) {
       setSaving(true);
       const spentAt = dateStr ? `${dateStr}T12:00:00` : undefined;
+      let savedAny = false;
       for (const entry of batchEntries) {
         if (!entry.amount || entry.amount <= 0) continue;
         const entryType: TransactionType = entry.tx_type ?? 'expense';
@@ -308,7 +318,7 @@ export function QuickAddModal() {
           (entryType === 'income'
             ? 'salary'
             : getCategoriesForMember(entryZone as ZoneId, entryMember)[0]?.id ?? 'daily_meals');
-        await addTransaction({
+        const created = await addTransaction({
           tx_type: entryType,
           payment_method: entryType === 'income' ? 'cash' : entry.payment_method ?? 'cash',
           member_id: entryMember,
@@ -316,10 +326,16 @@ export function QuickAddModal() {
           category: entryCat,
           amount: entry.amount,
           note: entry.note,
+          tet_year: tetYear,
           spent_at: spentAt,
         });
+        if (!created) {
+          setSaving(false);
+          return;
+        }
+        savedAny = true;
       }
-      playCoinSound();
+      if (savedAny) playCoinSound();
       setSaving(false);
       closeQuickAdd();
       return;
@@ -342,24 +358,36 @@ export function QuickAddModal() {
       category,
       amount: numericAmount,
       note: note.trim() || fallbackLabel || '',
+      tet_year: tetYear,
       spent_at: dateStr ? `${dateStr}T12:00:00` : undefined,
     };
 
     if (editingTransaction) {
-      await updateTransaction(editingTransaction.id, payload);
+      const ok = await updateTransaction(editingTransaction.id, payload);
+      setSaving(false);
+      if (ok) closeQuickAdd();
+      return;
     } else if (txType === 'expense' && paymentMethod === 'credit_card' && installments > 1) {
       // Credit-card installment plan: one transaction per month, Kỳ i/N
       const baseNote = payload.note;
       for (let i = 0; i < installments; i++) {
         const instDate = i === 0 ? dateStr : addMonthsToDateStr(dateStr, i);
-        await addTransaction({
+        const created = await addTransaction({
           ...payload,
           note: `${baseNote} (Kỳ ${i + 1}/${installments})`,
           spent_at: instDate ? `${instDate}T12:00:00` : undefined,
         });
+        if (!created) {
+          setSaving(false);
+          return;
+        }
       }
     } else {
-      await addTransaction(payload);
+      const created = await addTransaction(payload);
+      if (!created) {
+        setSaving(false);
+        return;
+      }
       if (txType === 'expense' && category === 'savings') {
         playCoinSound();
       }
@@ -394,6 +422,25 @@ export function QuickAddModal() {
         )
       : undefined;
   const totalInstallment = typedNum * installments;
+
+  const lockedPeriodLabels = (() => {
+    const keys = new Set<string>();
+    if (editingTransaction && isMonthClosed(monthlyClosings, editingTransaction.spent_at)) {
+      keys.add(getPeriodKeyFromDate(editingTransaction.spent_at));
+    }
+    if (!editingTransaction && txType === 'expense' && paymentMethod === 'credit_card' && installments > 1) {
+      for (let i = 0; i < installments; i++) {
+        const instDate = i === 0 ? dateStr : addMonthsToDateStr(dateStr, i);
+        if (isMonthClosed(monthlyClosings, instDate)) {
+          keys.add(getPeriodKeyFromDate(instDate));
+        }
+      }
+    } else if (isMonthClosed(monthlyClosings, dateStr)) {
+      keys.add(getPeriodKeyFromDate(dateStr));
+    }
+    return Array.from(keys).map(formatPeriodKeyLabel);
+  })();
+  const isPeriodLocked = lockedPeriodLabels.length > 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-sm p-0 sm:p-4">
@@ -740,6 +787,36 @@ export function QuickAddModal() {
             </div>
           </div>
 
+          {/* 5b. Gắn nhãn Khoản Tết (optional cross-month Tết tag) */}
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-rose-50/60 border border-rose-100">
+            <div className="text-xs font-bold text-rose-800 flex items-center gap-1.5">
+              <span>🧧</span>
+              <span>Gắn vào Sổ Tết {tetYear ?? activeTetYear}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTetYear((cur) => (cur ? null : activeTetYear))}
+              className={`px-3 py-1 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                tetYear
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-rose-100'
+              }`}
+            >
+              {tetYear ? `✓ Tết ${tetYear}` : 'Bật'}
+            </button>
+          </div>
+
+          {isPeriodLocked && (
+            <div className="flex items-start gap-2 px-3 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800">
+              <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-600" />
+              <span>
+                Tháng {lockedPeriodLabels.join(', ')} đã chốt sổ nên không thể{' '}
+                {editingTransaction ? 'chỉnh sửa' : 'ghi thêm'} giao dịch. Hãy chọn tháng khác hoặc
+                vào <strong>Báo cáo → Mở lại</strong> để mở khóa.
+              </span>
+            </div>
+          )}
+
           {possibleDuplicate && (
             <div className="px-3 py-2 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-900">
               ⚠️ Ngày {new Date(possibleDuplicate.spent_at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}{' '}
@@ -768,25 +845,35 @@ export function QuickAddModal() {
           <div className="p-4 pt-3 border-t border-slate-100 bg-white shrink-0">
             <button
               type="submit"
-              disabled={saving}
-              className={`w-full py-3.5 rounded-2xl text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] disabled:opacity-60 cursor-pointer ${
-                txType === 'income'
-                  ? 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-emerald-500/25'
-                  : 'bg-gradient-to-r from-sky-500 to-indigo-600 shadow-sky-500/25'
+              disabled={saving || isPeriodLocked}
+              className={`w-full py-3.5 rounded-2xl text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                isPeriodLocked
+                  ? 'bg-slate-400 shadow-none'
+                  : txType === 'income'
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-emerald-500/25'
+                    : 'bg-gradient-to-r from-sky-500 to-indigo-600 shadow-sky-500/25'
               }`}
             >
-              <Check className="w-4 h-4" />{' '}
-              {saving
-                ? 'Đang lưu...'
-                : editingTransaction
-                  ? 'Lưu thay đổi'
-                  : batchEntries.length >= 2
-                    ? `Lưu tất cả (${batchEntries.length}) • ${formatVND(
-                        batchEntries.reduce((s, e) => s + (e.amount || 0), 0)
-                      )}`
-                    : txType === 'income'
-                      ? 'Lưu thu nhập'
-                      : 'Lưu chi tiêu'}
+              {isPeriodLocked ? (
+                <>
+                  <Lock className="w-4 h-4" /> Tháng {lockedPeriodLabels.join(', ')} đã chốt sổ
+                </>
+              ) : (
+                <>
+                  <Check className="w-4 h-4" />{' '}
+                  {saving
+                    ? 'Đang lưu...'
+                    : editingTransaction
+                      ? 'Lưu thay đổi'
+                      : batchEntries.length >= 2
+                        ? `Lưu tất cả (${batchEntries.length}) • ${formatVND(
+                            batchEntries.reduce((s, e) => s + (e.amount || 0), 0)
+                          )}`
+                        : txType === 'income'
+                          ? 'Lưu thu nhập'
+                          : 'Lưu chi tiêu'}
+                </>
+              )}
             </button>
           </div>
         </form>

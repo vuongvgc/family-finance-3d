@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   CATEGORIES,
@@ -8,6 +8,7 @@ import {
   getCategoriesForMember,
   getMemberDisplayName,
   getMemberMeta,
+  isMonthClosed,
   resolveTransactionZone,
   type ZoneId,
 } from '../../types/finance';
@@ -29,6 +30,7 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
     periodMode,
     selectedYear,
     selectedMonth,
+    monthlyClosings,
     deleteTransaction,
     openQuickAdd,
     openEditTransaction,
@@ -40,6 +42,7 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
       periodMode: s.periodMode,
       selectedYear: s.selectedYear,
       selectedMonth: s.selectedMonth,
+      monthlyClosings: s.monthlyClosings,
       deleteTransaction: s.deleteTransaction,
       openQuickAdd: s.openQuickAdd,
       openEditTransaction: s.openEditTransaction,
@@ -281,22 +284,33 @@ export function ZoneDetailDrawer({ zone, initialCategory, onClose }: ZoneDetailD
                         {cat?.isPositive ? '+' : '-'}
                         {formatVND(tx.amount)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => openEditTransaction(tx)}
-                        title="Chỉnh sửa giao dịch"
-                        className="p-2 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition-colors cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteTransaction(tx.id)}
-                        title="Xóa giao dịch"
-                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {isMonthClosed(monthlyClosings, tx.spent_at) ? (
+                        <span
+                          title="Tháng đã chốt sổ — bấm 'Mở lại' trong Báo cáo để sửa/xóa"
+                          className="p-2 rounded-lg text-slate-300 inline-flex items-center"
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditTransaction(tx)}
+                            title="Chỉnh sửa giao dịch"
+                            className="p-2 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteTransaction(tx.id)}
+                            title="Xóa giao dịch"
+                            className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 );

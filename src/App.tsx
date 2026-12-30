@@ -111,6 +111,9 @@ const WiniePiggyBankModal = lazy(() =>
 const WeatherModal = lazy(() =>
   import('./components/ui/WeatherModal').then((m) => ({ default: m.WeatherModal }))
 );
+const TetPlannerModal = lazy(() =>
+  import('./components/ui/TetPlannerModal').then((m) => ({ default: m.TetPlannerModal }))
+);
 const WinieForestWorld = lazy(() =>
   import('./components/three/forest/WinieForestWorld').then((m) => ({
     default: m.WinieForestWorld,
@@ -140,6 +143,8 @@ export default function App() {
     weatherLocation,
     quickAddOpen,
     transactions,
+    error,
+    clearError,
     hydrate,
     syncNow,
     loadWeather,
@@ -174,6 +179,8 @@ export default function App() {
       weatherLocation: s.weatherLocation,
       quickAddOpen: s.quickAddOpen,
       transactions: s.transactions,
+      error: s.error,
+      clearError: s.clearError,
       hydrate: s.hydrate,
       syncNow: s.syncNow,
       loadWeather: s.loadWeather,
@@ -201,6 +208,7 @@ export default function App() {
   const [voiceAiOpen, setVoiceAiOpen] = useState(false);
   const [winiePiggyOpen, setWiniePiggyOpen] = useState(false);
   const [weatherOpen, setWeatherOpen] = useState(false);
+  const [tetOpen, setTetOpen] = useState(false);
   const [postcard, setPostcard] = useState<{ dataUrl: string; blob: Blob | null } | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [monthStartDismissed, setMonthStartDismissed] = useState(false);
@@ -437,19 +445,18 @@ export default function App() {
     [transactions, activeMember, deviceMember]
   );
 
+  useEffect(() => {
+    if (!error) return;
+    const timer = window.setTimeout(() => clearError(), 6000);
+    return () => window.clearTimeout(timer);
+  }, [error, clearError]);
+
   const handleOneTapHabit = async (habit: QuickHabitPreset) => {
     // Anti double-tap: ignore repeat taps on the same habit within 2s, give instant feedback
     const nowTs = Date.now();
     if (nowTs - (habitLockRef.current[habit.id] ?? 0) < 2000) return;
     habitLockRef.current[habit.id] = nowTs;
-    playCoinSound();
-    setQuickToast({
-      label: `${habit.emoji} ${habit.note} (${formatShortVND(habit.amount)})`,
-      txId: null,
-    });
-    if (quickToastTimerRef.current) window.clearTimeout(quickToastTimerRef.current);
-    quickToastTimerRef.current = window.setTimeout(() => setQuickToast(null), 4500);
-    await addTransaction({
+    const created = await addTransaction({
       tx_type: 'expense',
       payment_method: 'cash',
       member_id: habit.member_id,
@@ -458,8 +465,14 @@ export default function App() {
       amount: habit.amount,
       note: habit.note,
     });
-    const newestId = useFinanceStore.getState().transactions[0]?.id ?? null;
-    setQuickToast((prev) => (prev ? { ...prev, txId: newestId } : prev));
+    if (!created) return;
+    playCoinSound();
+    setQuickToast({
+      label: `${habit.emoji} ${habit.note} (${formatShortVND(habit.amount)})`,
+      txId: created.id,
+    });
+    if (quickToastTimerRef.current) window.clearTimeout(quickToastTimerRef.current);
+    quickToastTimerRef.current = window.setTimeout(() => setQuickToast(null), 4500);
   };
 
   const pageVisible = usePageVisible();
@@ -568,6 +581,7 @@ export default function App() {
     voiceAiOpen ||
     winiePiggyOpen ||
     weatherOpen ||
+    tetOpen ||
     Boolean(postcard) ||
     Boolean(selectedCategory);
 
@@ -1036,6 +1050,23 @@ export default function App() {
         )}
       </div>
 
+      {/* Global Store Error Banner (e.g. closed-month lock or sync errors) */}
+      {error && (
+        <div className="pointer-events-none fixed top-4 inset-x-0 z-[70] flex justify-center px-4">
+          <div className="pointer-events-auto max-w-md flex items-start gap-2.5 px-3.5 py-2.5 rounded-2xl bg-rose-600 text-white shadow-xl border border-rose-400/50 text-xs font-bold">
+            <span className="leading-snug">🔒 {error}</span>
+            <button
+              type="button"
+              onClick={clearError}
+              aria-label="Đóng thông báo lỗi"
+              className="p-0.5 rounded-lg text-rose-100 hover:text-white hover:bg-rose-500/50 shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 1-Tap Quick Habit Toast with Undo */}
       {quickToast && (
         <div className="pointer-events-none fixed bottom-32 inset-x-0 z-40 flex justify-center px-4">
@@ -1123,6 +1154,17 @@ export default function App() {
                   </button>
                 </>
               )}
+
+              {/* Sổ Tết 🧧 shortcut (always accessible on island!) */}
+              <button
+                type="button"
+                onClick={() => setTetOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-700 hover:to-amber-600 text-white shadow-md border border-amber-300/60 text-xs font-extrabold active:scale-95 transition-all cursor-pointer"
+                title="Mở Sổ chi tiêu & Ngân sách Tết"
+              >
+                <span>🧧</span>
+                <span>Sổ Tết</span>
+              </button>
 
               {/* Desktop-only convenience pills (hidden on <640px mobile to keep screen super clean!) */}
               <button
@@ -1279,6 +1321,9 @@ export default function App() {
         )}
         {weatherOpen && (
           <WeatherModal open={weatherOpen} onClose={() => setWeatherOpen(false)} />
+        )}
+        {tetOpen && (
+          <TetPlannerModal open={tetOpen} onClose={() => setTetOpen(false)} />
         )}
         {postcard && (
           <PostcardModal

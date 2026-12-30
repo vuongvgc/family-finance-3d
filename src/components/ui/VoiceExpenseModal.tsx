@@ -6,6 +6,7 @@ import {
   CreditCard,
   ImagePlus,
   Loader2,
+  Lock,
   Mic,
   Plus,
   RotateCcw,
@@ -22,8 +23,11 @@ import {
   INCOME_CATEGORIES,
   SPENDER_OPTIONS,
   ZONES,
+  formatPeriodKeyLabel,
   formatVND,
   getMemberDisplayName,
+  getPeriodKeyFromDate,
+  isMonthClosed,
   type MemberId,
   type PaymentMethod,
   type TransactionType,
@@ -150,7 +154,8 @@ function resolveZoneForCategory(txType: TransactionType, categoryId: string): Zo
 }
 
 export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalProps) {
-  const { activeMember, deviceMember, memberNames, addTransaction } = useFinanceStore();
+  const { activeMember, deviceMember, memberNames, monthlyClosings, addTransaction } =
+    useFinanceStore();
 
   const [stage, setStage] = useState<Stage>('capture');
   const [captureMode, setCaptureMode] = useState<CaptureMode>('voice');
@@ -480,11 +485,22 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
     [validItems]
   );
   const invalidCount = items.length - validItems.length;
+  const closedPeriodLabels = useMemo(() => {
+    const keys = new Set<string>();
+    for (const item of validItems) {
+      if (isMonthClosed(monthlyClosings, item.date || undefined)) {
+        keys.add(getPeriodKeyFromDate(item.date || undefined));
+      }
+    }
+    return Array.from(keys).map(formatPeriodKeyLabel);
+  }, [validItems, monthlyClosings]);
+  const hasClosedItems = closedPeriodLabels.length > 0;
 
   const handleConfirmSave = async () => {
-    if (validItems.length === 0 || saving) return;
+    if (validItems.length === 0 || saving || hasClosedItems) return;
     setSaving(true);
     try {
+      let savedCount = 0;
       for (const item of validItems) {
         const spentAt = item.date ? `${item.date}T12:00:00` : undefined;
         const catLabel =
@@ -492,7 +508,7 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
             ? INCOME_CATEGORIES.find((c) => c.id === item.category)?.label
             : CATEGORIES.find((c) => c.id === item.category)?.label;
 
-        await addTransaction({
+        const created = await addTransaction({
           tx_type: item.tx_type,
           payment_method: item.tx_type === 'income' ? 'cash' : item.payment_method,
           member_id: item.member_id,
@@ -502,9 +518,16 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
           note: item.note.trim() || catLabel || 'Khoản chi',
           spent_at: spentAt,
         });
+        if (!created) {
+          setErrorMsg(
+            `Không thể lưu khoản "${item.note || catLabel || 'giao dịch'}" vì tháng này đã chốt sổ hoặc có lỗi đồng bộ.`
+          );
+          return;
+        }
+        savedCount += 1;
       }
       playCoinSound();
-      onSaved?.(validItems.length, totalExpense);
+      onSaved?.(savedCount, totalExpense);
       onClose();
     } finally {
       setSaving(false);
@@ -978,6 +1001,16 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
                         </select>
                       </div>
 
+                      {isMonthClosed(monthlyClosings, item.date || undefined) && (
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-rose-700">
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Tháng {formatPeriodKeyLabel(getPeriodKeyFromDate(item.date || undefined))} đã
+                            chốt sổ — đổi sang ngày tháng khác hoặc mở lại sổ trong Báo cáo
+                          </span>
+                        </div>
+                      )}
+
                       {warn && (
                         <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-700">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -1021,6 +1054,15 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
         {/* Footer in Review Stage */}
         {stage === 'review' && (
           <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/90 space-y-2.5">
+            {hasClosedItems && (
+              <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800">
+                <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-600" />
+                <span>
+                  Có khoản thuộc tháng {closedPeriodLabels.join(', ')} đã chốt sổ. Vui lòng đổi ngày
+                  hoặc vào Báo cáo → Mở lại sổ trước khi lưu.
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between text-xs">
               <div className="font-bold text-slate-600">
                 Tổng cộng ({validItems.length} khoản hợp lệ
@@ -1037,11 +1079,19 @@ export function VoiceExpenseModal({ open, onClose, onSaved }: VoiceExpenseModalP
             </div>
             <button
               type="button"
-              disabled={validItems.length === 0 || saving}
+              disabled={validItems.length === 0 || saving || hasClosedItems}
               onClick={() => void handleConfirmSave()}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-lg shadow-emerald-500/25 active:scale-[0.99] transition-all cursor-pointer"
+              className={`w-full flex items-center justify-center gap-2 py-3 rounded-2xl disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-lg active:scale-[0.99] transition-all cursor-pointer ${
+                hasClosedItems
+                  ? 'bg-slate-400 shadow-none'
+                  : 'bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 shadow-emerald-500/25'
+              }`}
             >
-              {saving ? (
+              {hasClosedItems ? (
+                <>
+                  <Lock className="w-4 h-4" /> Tháng {closedPeriodLabels.join(', ')} đã chốt sổ
+                </>
+              ) : saving ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" /> Đang lưu...
                 </>
