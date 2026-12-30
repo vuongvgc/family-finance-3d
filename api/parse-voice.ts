@@ -52,7 +52,7 @@ const EXPENSE_CATEGORY_TO_ZONE: Record<string, ZoneId> = {
   shop_beauty: 'shopping',
   shop_tech: 'shopping',
   shop_home: 'shopping',
-  shop_gifts: 'shopping',
+  shop_gifts: 'home',
   // education
   edu_winie: 'education',
   edu_winie_skills: 'education',
@@ -90,7 +90,7 @@ Danh mục CHI TIÊU (tx_type = "expense"):
 - shop_beauty: Mỹ phẩm, skincare, làm tóc, nail
 - shop_tech: Công nghệ, điện thoại, phụ kiện, app
 - shop_home: Đồ gia dụng, nước giặt, đồ bếp, decor
-- shop_gifts: Quà biếu Nội / Ngoại, phụ dưỡng ông bà
+- shop_gifts: Phụ dưỡng & Biếu Nội / Ngoại hằng tháng, gửi tiền ông bà, quà biếu (thuộc khu Ngôi Nhà)
 - edu_winie: Học phí trường Winie, bán trú
 - edu_winie_skills: Lớp tiếng Anh, năng khiếu, sách truyện Winie
 - edu_parents: Khóa học, công cụ AI, phần mềm làm việc Ba/Mẹ

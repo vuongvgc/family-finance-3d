@@ -89,13 +89,14 @@ export function HomeRoom3D({
   );
 
   const totals = useMemo(() => {
-    const map = { food: 0, utilities: 0, savings: 0, debt: 0 };
+    const map = { food: 0, utilities: 0, savings: 0, debt: 0, gifts: 0 };
     for (const t of homeTx) {
       if (t.category === 'food') map.food += t.amount;
       if (t.category === 'utilities') map.utilities += t.amount;
       if (t.category === 'savings') map.savings += t.amount;
       if (t.category === 'savings_withdraw') map.savings -= t.amount;
       if (t.category === 'debt') map.debt += t.amount;
+      if (t.category === 'shop_gifts') map.gifts += t.amount;
     }
     return map;
   }, [homeTx]);
@@ -552,6 +553,26 @@ export function HomeRoom3D({
                 <meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={0.4} />
               </mesh>
             </Float>
+          </RoomStation>
+        )}
+
+        {/* STATION 5: 🎁 PHỤ DƯỠNG & BIẾU NỘI / NGOẠI */}
+        {isCategoryForMember('shop_gifts', activeMember) && (
+          <RoomStation
+            position={[0, 0, 2.25]}
+            labelPosition={[0, 1.55, 0]}
+            emoji="🎁"
+            label="Biếu Nội / Ngoại"
+            amount={totals.gifts}
+            accentColor="#14b8a6"
+            isSelected={selectedCategory === 'shop_gifts'}
+            onSelect={() => onSelectCategory('shop_gifts')}
+          >
+            <Suspense fallback={null}>
+              <GlbModel url="/models/holiday/present-a.glb" position={[-0.3, 0, 0.08]} targetSize={0.78} />
+              <GlbModel url="/models/holiday/present-b.glb" position={[0.34, 0, 0.16]} targetSize={0.68} />
+              <GlbModel url="/models/holiday/present-a.glb" position={[0.04, 0, -0.3]} rotation={[0, 0.5, 0]} targetSize={0.6} />
+            </Suspense>
           </RoomStation>
         )}
 

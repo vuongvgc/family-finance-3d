@@ -49,7 +49,6 @@ export function ShopRoom3D({
         .reduce((s, t) => s + t.amount, 0),
       tech: filtered.filter((t) => t.category === 'shop_tech').reduce((s, t) => s + t.amount, 0),
       home: filtered.filter((t) => t.category === 'shop_home').reduce((s, t) => s + t.amount, 0),
-      gifts: filtered.filter((t) => t.category === 'shop_gifts').reduce((s, t) => s + t.amount, 0),
     };
   }, [transactions, activeMember]);
 
@@ -270,26 +269,6 @@ export function ShopRoom3D({
               <GlbModel url="/models/furniture/dining-table.glb" position={[-0.1, 0, 0]} targetSize={1.15} />
               <GlbModel url="/models/furniture/coffee-machine.glb" position={[-0.1, 0.66, 0]} targetSize={0.5} />
               <GlbModel url="/models/mini-market/shopping-cart.glb" position={[0.72, 0, 0.35]} rotation={[0, -0.4, 0]} targetSize={0.82} />
-            </Suspense>
-          </RoomStation>
-        )}
-
-        {/* STATION 7: 🎁 QUÀ BIẾU NỘI / NGOẠI */}
-        {isCategoryForMember('shop_gifts', activeMember) && (
-          <RoomStation
-            position={[2.0, 0, 2.05]}
-            labelPosition={[0, 1.9, 0]}
-            emoji="🎁"
-            label="Quà Nội / Ngoại"
-            amount={totals.gifts}
-            accentColor="#14b8a6"
-            isSelected={selectedCategory === 'shop_gifts'}
-            onSelect={() => onSelectCategory('shop_gifts')}
-          >
-            <Suspense fallback={null}>
-              <GlbModel url="/models/holiday/present-a.glb" position={[-0.32, 0, 0.1]} targetSize={0.82} />
-              <GlbModel url="/models/holiday/present-b.glb" position={[0.38, 0, 0.2]} targetSize={0.72} />
-              <GlbModel url="/models/holiday/present-a.glb" position={[0.05, 0, -0.35]} rotation={[0, 0.5, 0]} targetSize={0.65} />
             </Suspense>
           </RoomStation>
         )}

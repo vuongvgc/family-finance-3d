@@ -396,7 +396,7 @@ export function TetPlannerModal({ open, onClose }: TetPlannerModalProps) {
       tx_type: 'expense',
       payment_method: 'cash',
       member_id: 'family',
-      zone: 'shopping',
+      zone: 'home',
       category: 'shop_gifts',
       amount: lixiCalc.totalVnd,
       note: `Đổi tiền lì xì Tết ${tetYear} (${breakdown})`,

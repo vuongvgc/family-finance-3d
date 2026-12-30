@@ -161,8 +161,8 @@ export function parseVietnameseQuickEntry(raw: string): ParsedQuickEntry | null 
           ? 'edu_parents_books'
           : 'edu_parents';
       }
-    } else if (/(quà|biếu|thuốc bổ|phụ dưỡng)/i.test(lower)) {
-      result.zone = 'shopping';
+    } else if (/(quà|biếu|thuốc bổ|phụ dưỡng|cho nội|cho ngoại|gửi nội|gửi ngoại|gửi ông bà|cho ông bà)/i.test(lower)) {
+      result.zone = 'home';
       result.category = 'shop_gifts';
     } else if (/(sữa đặc|đu đủ|mít|bắp|xoài|chuối|dưa hấu|trái cây|rau củ)/i.test(lower)) {
       result.zone = 'home';

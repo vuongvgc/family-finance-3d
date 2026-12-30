@@ -291,7 +291,7 @@ function createSampleTransactions(familyId: string): Transaction[] {
       id: 'tx-11',
       family_id: familyId,
       member_id: 'noi',
-      zone: 'shopping',
+      zone: 'home',
       category: 'shop_gifts',
       amount: 500_000,
       note: 'Nội mua quà cho Winie',

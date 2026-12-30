@@ -542,7 +542,7 @@ export const ZONES: Record<ZoneId, ZoneMeta> = {
   home: {
     id: 'home',
     label: 'Ngôi Nhà',
-    subtitle: 'Đi chợ & Cơm nhà, Điện/Nước/WiFi, Tiết kiệm & Nợ',
+    subtitle: 'Đi chợ, Điện/Nước, Biếu Nội/Ngoại, Tiết kiệm & Nợ',
     color: '#f97316',
     emoji: '🏡',
   },
@@ -570,7 +570,7 @@ export const ZONES: Record<ZoneId, ZoneMeta> = {
   shopping: {
     id: 'shopping',
     label: 'Mua Sắm',
-    subtitle: 'Đồ Winie, cá nhân, gia dụng & quà biếu',
+    subtitle: 'Đồ Winie, cá nhân & đồ gia dụng',
     color: '#ec4899',
     emoji: '🛍️',
   },
@@ -637,6 +637,15 @@ export const CATEGORIES: CategoryMeta[] = [
     bgClass: 'bg-rose-100 text-rose-700',
     forMembers: ['family', 'chong', 'vo'],
     suggestions: ['Trả góp ngân hàng', 'Thanh toán thẻ tín dụng', 'Trả góp điện máy'],
+  },
+  {
+    id: 'shop_gifts',
+    zone: 'home',
+    label: 'Phụ dưỡng & Biếu Nội / Ngoại',
+    color: '#14b8a6',
+    bgClass: 'bg-teal-100 text-teal-700',
+    forMembers: ['family', 'ngoai', 'noi', 'chong', 'vo'],
+    suggestions: ['Biếu Nội hằng tháng', 'Biếu Ngoại hằng tháng', 'Phụ dưỡng ông bà', 'Thuốc bổ & quà biếu'],
   },
 
   // 2. Daily Life & Entertainment (Sinh hoạt hằng ngày & Giải trí)
@@ -798,15 +807,6 @@ export const CATEGORIES: CategoryMeta[] = [
     bgClass: 'bg-violet-100 text-violet-700',
     forMembers: ['family', 'vo', 'chong'],
     suggestions: ['Đồ bếp / siêu thị', 'Nước giặt & đồ sinh hoạt', 'Đồ decor nhà'],
-  },
-  {
-    id: 'shop_gifts',
-    zone: 'shopping',
-    label: 'Quà Nội / Ngoại',
-    color: '#14b8a6',
-    bgClass: 'bg-teal-100 text-teal-700',
-    forMembers: ['family', 'ngoai', 'noi', 'chong', 'vo'],
-    suggestions: ['Biếu Nội', 'Biếu Ngoại', 'Thuốc bổ & trái cây', 'Phụ dưỡng ông bà'],
   },
 
   // 6. Education (Cá nhân hóa chi tiết: 2 góc cho Winie, 2 góc cho Ba/Mẹ)
@@ -1358,7 +1358,7 @@ export const IMPORTANT_EVENT_META: Record<
     bgClass: 'bg-pink-100 text-pink-800',
     defaultCalendar: 'solar',
     defaultRemindDays: 7,
-    defaultZone: 'shopping',
+    defaultZone: 'home',
     defaultExpenseCategory: 'shop_gifts',
   },
   anniversary: {
@@ -1617,7 +1617,7 @@ export const TET_GROUP_META: Record<TetGroupId, TetGroupMeta> = {
     color: '#e11d48',
     bgClass: 'bg-rose-50 text-rose-700 border-rose-200',
     defaultMember: 'noi',
-    defaultZone: 'shopping',
+    defaultZone: 'home',
     defaultCategory: 'shop_gifts',
   },
   gifts_ngoai: {
@@ -1628,7 +1628,7 @@ export const TET_GROUP_META: Record<TetGroupId, TetGroupMeta> = {
     color: '#db2777',
     bgClass: 'bg-pink-50 text-pink-700 border-pink-200',
     defaultMember: 'ngoai',
-    defaultZone: 'shopping',
+    defaultZone: 'home',
     defaultCategory: 'shop_gifts',
   },
   lixi: {
@@ -1639,7 +1639,7 @@ export const TET_GROUP_META: Record<TetGroupId, TetGroupMeta> = {
     color: '#dc2626',
     bgClass: 'bg-red-50 text-red-700 border-red-200',
     defaultMember: 'family',
-    defaultZone: 'shopping',
+    defaultZone: 'home',
     defaultCategory: 'shop_gifts',
   },
   shopping: {
@@ -1778,7 +1778,7 @@ export function createDefaultTetPlan(lunarYear: number): TetPlan {
         title: 'Biếu Tết nhà Nội (tiền + giỏ quà)',
         estimated: 5_000_000,
         member_id: 'noi',
-        zone: 'shopping',
+        zone: 'home',
         category: 'shop_gifts',
       },
       {
@@ -1787,7 +1787,7 @@ export function createDefaultTetPlan(lunarYear: number): TetPlan {
         title: 'Biếu Tết nhà Ngoại (tiền + giỏ quà)',
         estimated: 5_000_000,
         member_id: 'ngoai',
-        zone: 'shopping',
+        zone: 'home',
         category: 'shop_gifts',
       },
       {
@@ -1796,7 +1796,7 @@ export function createDefaultTetPlan(lunarYear: number): TetPlan {
         title: 'Bao lì xì Tết (đổi tiền mới)',
         estimated: 5_000_000,
         member_id: 'family',
-        zone: 'shopping',
+        zone: 'home',
         category: 'shop_gifts',
       },
       {
